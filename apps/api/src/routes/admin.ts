@@ -979,7 +979,7 @@ admin.get("/summary", async (c) => {
     return c.json({
       ok: true, stats, series, byModel,
       users: (await pg().query(`SELECT id,email,role,status,email_verified_at,created_at FROM users ORDER BY created_at DESC LIMIT 100`)).rows,
-      plans: await list("plans"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: await list("audit_log"),
+      plans: await list("plans"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: (await pg().query("SELECT a.*, actor.email AS \"actorEmail\" FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id ORDER BY a.created_at DESC LIMIT 100")).rows,
     });
   }
   const cutoff = Date.now() - days * 86400_000;
@@ -1012,7 +1012,7 @@ admin.get("/summary", async (c) => {
     subscriptions: state.db.select().from(subscriptions).orderBy(desc(subscriptions.createdAt)).limit(100).all(),
     invoices: state.db.select().from(invoices).orderBy(desc(invoices.createdAt)).limit(100).all(),
     jobs: state.db.select().from(gpuJobs).orderBy(desc(gpuJobs.createdAt)).limit(100).all(),
-    audit: state.db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(100).all(),
+    audit: state.sqlite.prepare("SELECT a.*, a.created_at AS createdAt, a.actor_user_id AS actorUserId, a.target_type AS targetType, a.target_id AS targetId, a.meta_json AS metaJson, actor.email AS actorEmail FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id ORDER BY a.created_at DESC LIMIT 100").all(),
   });
 });
 
