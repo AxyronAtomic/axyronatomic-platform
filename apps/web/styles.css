@@ -606,3 +606,45 @@ html[data-theme="light"] .cyber-core{background:radial-gradient(ellipse at 18% 5
 .legal-page a:not(.btn){color:var(--cyan);text-underline-offset:3px}
 img{max-width:100%;height:auto}
 @media(max-width:700px){.legal-page{margin-top:6rem !important;padding-inline:1rem !important}body{overflow-x:clip}}
+
+
+/* AdsKeeper: mostrar los cinco widgets simultáneamente, sin carrusel */
+.adskeeper-carousel{
+  height:auto;
+  overflow:visible;
+}
+.adskeeper-carousel-track{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  align-items:start;
+  gap:1rem;
+  width:100%;
+  height:auto;
+  transform:none!important;
+  transition:none;
+  will-change:auto;
+}
+.adskeeper-carousel-track .adskeeper-home-slot,
+.adskeeper-home-slot{
+  width:100%;
+  min-width:0;
+  height:220px;
+  min-height:220px;
+  max-height:220px;
+}
+.adskeeper-carousel-dots{display:none}
+@media(max-width:700px){
+  .adskeeper-carousel-track{
+    grid-template-columns:minmax(0,1fr);
+    gap:1rem;
+    height:auto;
+  }
+  .adskeeper-carousel-track .adskeeper-home-slot,
+  .adskeeper-home-slot{
+    width:100%;
+    height:190px;
+    min-height:190px;
+    max-height:190px;
+  }
+  .adskeeper-carousel{height:auto}
+}
