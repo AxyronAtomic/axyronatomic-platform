@@ -219,6 +219,7 @@ admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (
   return c.json({ ok: true, readOnly: true, count: rows.length, summary, reconciliations: rows });
 });
 
+admin.get("/summary", async (c) => {
   const rawDays = c.req.query("days") ?? "30";
   if (!["7", "30", "90"].includes(rawDays)) return c.json({ ok: false, error: "invalid_days_range" }, 400);
   const days = Number(rawDays);
