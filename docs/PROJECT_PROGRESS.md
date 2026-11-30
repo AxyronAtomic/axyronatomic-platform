@@ -658,3 +658,5 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - PostgreSQL dejó de devolver simultáneamente `read_at/readAt` y `created_at/createdAt`; el frontend no necesita depender de dos formas del mismo dato.
 - El contador `unreadCount` sigue calculándose directamente sobre todas las notificaciones no leídas del usuario.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+- 2026-11-30: admin-data preserva importes monetarios, montos de ledger y totales de auditoría ausentes como `null` en lugar de convertirlos en cero/valor implícito; commit `7cf3e260e0343352d4a17c84c10149675bc6a7ec`.
