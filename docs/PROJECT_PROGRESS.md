@@ -1,3 +1,10 @@
+### Billing: sincronizar cancelación con liquidación de pagos — 2026-11-30
+
+- La cancelación PostgreSQL bloquea primero la factura de renovación pendiente y después la suscripción, respetando el orden de bloqueo usado por la verificación cripto. Esto evita que una cancelación concurrente cambie el estado de la suscripción mientras una liquidación ya está procesando la factura.
+- Una intención Trust Wallet expirada deja de bloquear la cancelación solo si no existe un recibo cripto `pending`; si hay una transacción enviada y pendiente de confirmaciones, la cancelación permanece bloqueada para no aceptar fondos y luego rechazar la renovación por suscripción cancelada.
+- SQLite ahora aplica el mismo criterio temporal para intenciones Trust Wallet expiradas; QvaPay sigue bloqueando la cancelación hasta reconciliar el estado remoto.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
 ### Billing: validar el plan de la suscripción al liquidar renovaciones — 2026-11-30
 
 - La factura de renovación conserva el `planId` que se utilizó al crear la intención de pago. Antes de extender el período y conceder créditos, el webhook ahora bloquea/lee la suscripción y comprueba que siga perteneciendo al mismo plan.
