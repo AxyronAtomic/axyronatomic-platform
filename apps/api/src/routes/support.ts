@@ -160,11 +160,15 @@ support.post("/tickets/:id/replies", async (c) => {
   let found = false;
   if (isPg()) {
     await tx(async (cx) => {
-      const ticket = (await cx.query("SELECT id FROM support_tickets WHERE id=$1 AND user_id=$2 FOR UPDATE", [id,userId])).rows[0];
+      const ticket = (await cx.query("SELECT id,status FROM support_tickets WHERE id=$1 AND user_id=$2 FOR UPDATE", [id,userId])).rows[0];
       if (!ticket) return;
       found = true;
+      const previousStatus = String(ticket.status);
       await cx.query("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES($1,$2,$3,$4,FALSE,$5)", [messageId,id,userId,parsed.data.message,now]);
       await cx.query("UPDATE support_tickets SET status='open',updated_at=$1 WHERE id=$2", [now,id]);
+      if (previousStatus !== "open") {
+        await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'support.ticket_status_changed','support_ticket',$3,$4::jsonb,$5)", [randomUUID(),userId,id,JSON.stringify({ previousStatus, status: "open", source: "customer_reply" }),now]);
+      }
       await cx.query(
         "INSERT INTO support_notification_outbox(id,kind,title,message,href,created_at) VALUES($1,$2,$3,$4,$5,$6)",
         ["support:customer-reply:" + messageId, "support_customer_reply", "Nueva respuesta de cliente", "Un cliente ha respondido al ticket " + id + ".", "/admin.html", now],
@@ -172,11 +176,15 @@ support.post("/tickets/:id/replies", async (c) => {
     });
   } else {
     state.sqlite.transaction(() => {
-      const ticket = state.sqlite.prepare("SELECT id FROM support_tickets WHERE id=? AND user_id=?").get(id,userId);
+      const ticket = state.sqlite.prepare("SELECT id,status FROM support_tickets WHERE id=? AND user_id=?").get(id,userId) as any;
       if (!ticket) return;
       found = true;
+      const previousStatus = String(ticket.status);
       state.sqlite.prepare("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES(?,?,?,?,0,?)").run(messageId,id,userId,parsed.data.message,now.getTime());
       state.sqlite.prepare("UPDATE support_tickets SET status='open',updated_at=? WHERE id=?").run(now.getTime(),id);
+      if (previousStatus !== "open") {
+        state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'support.ticket_status_changed','support_ticket',?,?,?)").run(randomUUID(),userId,id,JSON.stringify({ previousStatus, status: "open", source: "customer_reply" }),now.getTime());
+      }
     }).immediate();
   }
   if (!found) return c.json({ ok: false, error: "ticket_not_found" }, 404);
