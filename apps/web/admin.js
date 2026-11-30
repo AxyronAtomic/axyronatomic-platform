@@ -369,7 +369,21 @@ V.soporte = async el => {
       `<button class="btn btn-ghost sm" data-ticket="${e(t.id)}">Ver conversación</button>`
     ]))}<p class="muted">${n(d.total)} tickets registrados.</p></section>` + outboxPanel;
 };
-V.auditoria = LV('Auditoría', 'Acciones realizadas por administradores.', 'audit', ['Fecha', 'Administrador', 'Acción', 'Objetivo', 'IP'], a => [fd(a.date), e(a.admin), e(a.action), e(a.target), e(a.ip)], { actions: CSV });
+V.auditoria = async el => {
+  const scope = S.auditScope || '';
+  const query = S.q2.audit || '';
+  const pageNumber = S.pg.audit || 1;
+  const d = await api('audit', { query: { page: pageNumber, limit: 10, q: query, scope } });
+  const pages = Math.max(1, Math.ceil(d.total / 10));
+  const filters = [['', 'Todas'], ['support', 'Soporte']];
+  el.innerHTML = head('Auditoría', 'Acciones administrativas registradas. El filtro de soporte incluye respuestas, cambios de estado y reintentos de notificaciones.', CSV) +
+    `<div class="filters">${filters.map(([value, label]) => `<button class="pill-btn ${scope === value ? 'on' : ''}" type="button" data-audit-scope="${value}">${label}</button>`).join('')}</div>` +
+    `<div class="toolbar"><input id="lq" type="search" placeholder="Buscar en la auditoría…" value="${e(query)}" aria-label="Buscar en la auditoría"></div>` +
+    `<section class="panel">${table(['Fecha', 'Administrador', 'Acción', 'Objetivo', 'IP'], d.items.map(a => [fd(a.date), e(a.admin), e(a.action), e(a.target), e(a.ip)]))}<div class="pager"><button class="btn btn-outline" data-pg="-1" ${pageNumber <= 1 ? 'disabled' : ''}>Anterior</button><span>Página ${pageNumber} de ${pages} · ${n(d.total)} registros</span><button class="btn btn-outline" data-pg="1" ${pageNumber >= pages ? 'disabled' : ''}>Siguiente</button></div></section>`;
+  $('#lq').onkeydown = ev => { if (ev.key === 'Enter') { S.q2.audit = ev.target.value; S.pg.audit = 1; show(); } };
+  $('[data-audit-scope]').forEach(button => button.onclick = () => { S.auditScope = button.dataset.auditScope; S.pg.audit = 1; show(); });
+  $('[data-pg]').forEach(button => button.onclick = () => { S.pg.audit = pageNumber + Number(button.dataset.pg); show(); });
+};
 V.seguridad = async el => {
   const s = await api('security');
   const checks = (s.readiness?.checks || []).filter(x => ['postgresql', 'cors', 'trusted_proxy', 'authorized_model', 'email_delivery', 'object_storage', 'gpu_execution_gate'].includes(x.id));
