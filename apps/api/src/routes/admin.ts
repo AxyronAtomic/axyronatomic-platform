@@ -382,6 +382,9 @@ admin.post("/plans", requirePermission("billing:manage"), async (c) => {
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(1).max(10000000), currency: z.enum(["USD"]).default("USD"), interval: z.enum(["month", "year"]).default("month"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(false) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  if (parsed.data.active && annualCreditGrantBlocked(parsed.data.interval, parsed.data.includedCredits)) {
+    return c.json({ ok: false, error: "annual_credit_allocation_not_implemented", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+  }
   const id = randomUUID(); const now = new Date();
   if (isPg()) await tx(async (cx) => {
     await cx.query(`INSERT INTO plans(id,name,price_cents,currency,interval,included_credits,active,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [id, parsed.data.name, parsed.data.priceCents, parsed.data.currency, parsed.data.interval, parsed.data.includedCredits, parsed.data.active, now]);
