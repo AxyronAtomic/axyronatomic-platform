@@ -460,9 +460,10 @@ html[data-theme="light"] .model-carousel-viewport .model-table thead th{
   width:calc((100% - 2rem) / 3);
   min-width:0;
   height:auto;
-  min-height:400px;
-  max-height:none;
-  overflow:visible;
+  height:220px;
+  min-height:220px;
+  max-height:220px;
+  overflow:hidden;
   border:1px solid rgba(120,150,255,.12);
   border-radius:14px;
   background:rgba(2,7,24,.42);
@@ -471,18 +472,20 @@ html[data-theme="light"] .model-carousel-viewport .model-table thead th{
 .adskeeper-home-slot [data-type="_mgwidget"]{
   display:block;
   width:100% !important;
-  height:auto !important;
-  min-height:322px !important;
-  max-height:none !important;
-  overflow:visible !important;
+  height:440px !important;
+  min-height:440px !important;
+  max-height:440px !important;
+  overflow:hidden !important;
 }
 .adskeeper-home-slot iframe{
   display:block !important;
-  width:100% !important;
-  min-width:100% !important;
-  height:400px !important;
-  min-height:400px !important;
-  max-height:none !important;
+  width:200% !important;
+  min-width:200% !important;
+  height:440px !important;
+  min-height:440px !important;
+  max-height:440px !important;
+  transform:scale(.5);
+  transform-origin:top left;
   border:0 !important;
 }
 .adskeeper-home-slot > div{
@@ -514,13 +517,27 @@ html[data-theme="light"] .model-carousel-viewport .model-table thead th{
     flex-basis:100%;
     width:100%;
     height:auto;
-    min-height:350px;
-    max-height:none;
+    height:190px;
+    min-height:190px;
+    max-height:190px;
   }
   .adskeeper-carousel-track{gap:.8rem}
   .adskeeper-carousel-track .adskeeper-home-slot{
     flex-basis:100%;
     width:100%;
+  }
+  .adskeeper-home-slot [data-type="_mgwidget"]{
+    height:440px !important;
+    min-height:440px !important;
+    max-height:440px !important;
+  }
+  .adskeeper-home-slot iframe{
+    width:233.333% !important;
+    min-width:233.333% !important;
+    height:442px !important;
+    min-height:442px !important;
+    max-height:442px !important;
+    transform:scale(.4286);
   }
 }
 html[data-theme="light"] .adskeeper-home{
