@@ -414,3 +414,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - El mismo resumen devuelve el consumo de créditos agrupado por `providerModelId` real de los trabajos completados; el panel transforma esos resultados para alimentar los gráficos existentes.
 - Se conserva el HTML/CSS y la composición visual del panel. Solo se amplía el contrato de datos entre backend y frontend.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Panel de soporte: supervisión de la cola de notificaciones — 2026-11-30
+
+- Conectada la vista de soporte al endpoint administrativo real de la outbox: conteos por estado y eventos recientes.
+- Se añadió la acción de reintento únicamente para eventos `dead_letter`; la API existente exige `admin:write` y registra la operación en auditoría.
+- Si el backend usa SQLite o el endpoint no está disponible, la interfaz muestra el error y no inventa estados ni eventos. La lista de tickets sigue funcionando independientemente.
+- Se conserva el diseño existente: se amplía la vista de soporte con una sección adicional, sin sustituir los tickets ni cambiar estilos.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
