@@ -175,7 +175,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 ### Pendiente tras esta actualización
 
 - F2 (inanición del claim): implementación añadida en `main` con paginación keyset en SQLite/PostgreSQL y regresiones para más de 100 tareas incompatibles antes de una elegible; pruebas añadidas, pendientes de ejecución. No se marca PASS.
-- F3 implementado en `main` (backoff lineal acotado en `fail`, columna `available_at_ms` y migraciones SQLite/PostgreSQL), pendiente de ejecutar pruebas. F7 implementado en `main` (auditoría durable de `requeue` con actor, motivo y estado previo), pendiente de ejecutar pruebas. F5 (reloj de base de datos) y F6 (secuencia fencing global) siguen abiertos.
+- F3 implementado en `main` (backoff lineal acotado en `fail`, columna `available_at_ms` y migraciones SQLite/PostgreSQL), pendiente de ejecutar pruebas. F6 verificado en `main` (secuencias fencing globales por dominio, incremento atómico y fail-closed), pendiente de ejecutar pruebas. F7 implementado en `main` (auditoría durable de `requeue` con actor, motivo y estado previo), pendiente de ejecutar pruebas. F5 (reloj de base de datos) sigue abierto.
 - Validación externa autorizada (staging, object storage real, QvaPay real, inferencia GPU real), CI remoto del HEAD, drills de restore/rollback y aceptación legal/IP continúan pendientes.
 
 ## Implementado en el código (sin presumir validación externa)
@@ -841,3 +841,13 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - El puerto `AeeTaskQueuePort` y el tipo exportado `AeeWorkerTaskRequeueAudit` reflejan la nueva firma. Las pruebas SQLite/PostgreSQL verifican el evento exitoso y la ausencia de evento en un requeue rechazado.
 - **Pruebas ejecutadas:** no se ejecutó la suite. Comprobación manual en SQLite en memoria: evento con actor/motivo y estado previo, rechazo de motivo vacío y ausencia de evento en tarea expirada. **Typecheck:** PASS. **Build:** PASS. **PostgreSQL real:** no ejecutado. **CI/Actions:** no utilizados.
 - **Pendiente:** ejecutar pruebas SQLite/PostgreSQL y aplicar/validar la migración `0039` en PostgreSQL autorizado.
+
+
+### AEE fencing global (F6): verificación de cierre — 2026-11-30
+
+- La cola de workers usa `aee_worker_runtime_sequence` (`id='global'`) en SQLite y PostgreSQL. `claim` y `claimTask` incrementan la secuencia y asignan el token dentro de la misma transacción que el lease; `renewLease` conserva el token y `complete`/`fail`/`reapExpired`/`requeue` lo limpian.
+- Outbox y receipts usan sus propias secuencias globales por dominio (`aee_worker_outbox_sequence`, `aee_worker_receipt_sequence`), también incrementadas atómicamente en el claim. La separación evita contención entre subsistemas; el token sigue siendo monótono dentro de cada dominio.
+- Si la fila de secuencia falta, no es un entero seguro o alcanza `9007199254740991`, el claim falla cerrado (`*_fencing_sequence_exhausted_or_missing`) en lugar de reutilizar un token.
+- **Evidencia:** `packages/db/src/aee/sqlite/worker-queue.ts`, `packages/db/src/aee/postgres/worker-queue.ts`, `packages/db/src/aee/postgres/outbox.ts`, `packages/db/src/aee/postgres/worker-receipts.ts`; pruebas de agotamiento en `packages/db/src/aee/sqlite/worker-queue.test.ts` y `packages/db/src/aee/postgres/worker-queue.test.ts`, además de outbox/receipts.
+- **Cambios de código:** ninguno; este bloque solo documenta la verificación. **Pruebas ejecutadas:** no. **Typecheck/Build:** no requeridos por no haber cambios de código.
+- **Pendiente:** ejecutar las pruebas de agotamiento y concurrencia en SQLite/PostgreSQL autorizados.
