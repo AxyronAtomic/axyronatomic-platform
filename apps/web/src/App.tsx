@@ -247,8 +247,8 @@ function NotificationCenter() {
     try {
       const result = await api("/api/auth/notifications/" + encodeURIComponent(item.id) + "/read", { method: "POST", auth: true });
       if (!result?.ok) throw new Error("mark_read_failed");
-      setItems(current => current.map(entry => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
-      setUnread(value => Math.max(0, value - 1));
+      setItems(current => current.map(entry => entry.id === item.id ? { ...entry, readAt: entry.read_at || entry.readAt || new Date().toISOString() } : entry));
+      if (result.changed !== false) setUnread(value => Math.max(0, value - 1));
       setError("");
     } catch {
       setError("No se pudo actualizar esta notificación. Inténtalo de nuevo.");
