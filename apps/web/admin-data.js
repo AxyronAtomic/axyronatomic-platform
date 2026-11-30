@@ -59,10 +59,6 @@ async function request(path, options = {}) {
     if (error && error.name === 'AbortError') throw error;
     throw new ApiError(-1, 'No se pudo conectar con api.axyronatomic.com.', 'network_error');
   }
-const TOKEN_KEY = 'axyron.token';
-  try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
-  try { localStorage.removeItem(TOKEN_KEY); } catch {}
-  }
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) {
     clearAuth();
