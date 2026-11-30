@@ -1,3 +1,11 @@
+### Billing: recuperación de pago QvaPay desde facturas — 2026-11-30
+
+- `apps/web/src/pages/Billing.tsx` ahora recupera de forma segura `meta.paymentUrl` de las facturas reales y permite volver a abrir el checkout QvaPay mientras la factura siga pendiente.
+- La interfaz también muestra el `providerStatus` persistido junto al proveedor, evitando que una factura pendiente quede sin contexto después de recargar la página.
+- El enlace solo se acepta cuando es una URL HTTPS válida; no se ejecuta ni se confía en un valor arbitrario almacenado en metadata.
+- Esto completa la continuidad frontend del flujo `checkout → factura pendiente → enlace de pago → confirmación por webhook`; la activación de suscripción/créditos continúa dependiendo exclusivamente del webhook verificado del servidor.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
 ### Bloqueos IP administrativos reales — 2026-11-30
 
 - Creada la migración PostgreSQL/SQLite `0034_admin_ip_blocks`.
