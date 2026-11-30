@@ -8,44 +8,18 @@
 - El API no necesitó un nuevo despliegue para ese commit porque el cambio solo afectó al worker.
 - No se realizó una prueba de navegador ni una inferencia real completa durante esta auditoría. El estado `online` de Railway no demuestra por sí solo que el worker esté autenticado ni que una inferencia llegue al usuario.
 
-## Bloqueo actual: credencial del inference-agent
+## Inference-agent: credencial recuperada, inferencia pendiente
 
-Los logs de producción del 2026-11-30 muestran respuestas `401 worker_token_expired` en:
-- `POST /api/gpu-bridge/worker/heartbeat`
-- `POST /api/gpu-bridge/worker/inference/poll`
-- `POST /api/gpu-bridge/worker/runtime/preflight`
+- El 2026-11-30 se escribió la variable `GPU_BRIDGE_WORKER_TOKEN` directamente en el servicio Railway `@axyron/inference-agent`, entorno `production`. El valor secreto no se guarda en Git ni en esta documentación.
+- Railway inició el despliegue `578aee3e-9351-4aa8-938b-f18bbb8e010c` para el commit `672a8ff710b68aac5c2affc65e129b1d35cd7f40`; el estado consultado terminó en `SUCCESS`.
+- El nuevo arranque registró el mismo `workerSessionId` configurado, y `POST /api/gpu-bridge/worker/runtime/preflight` devolvió `200`.
+- El preflight informó gateway privado alcanzable, clave de API GPU configurada, función desplegada y secreto HF enlazado. La función registrada fue `6bc1ce42-3190-4b56-a86d-43101d7fa9b0`.
+- Los logs HTTP del API registraron respuestas `200` repetidas en heartbeat y polling entre las 16:20:24 y las 16:22:55 UTC. Esto confirma autenticación y comunicación del worker durante esa ventana.
+- El diagnóstico del SDK no expuso listado de ejecuciones (`run_list_not_exposed_by_sdk`) y no reportó ejecuciones GPU recientes en el preflight.
+- **No se ha confirmado una generación real de texto, su devolución a una conversación del usuario ni la liquidación de créditos.** No declarar la inferencia end-to-end como completada.
+- La credencial se compartió accidentalmente en una conversación. Tratarla como expuesta y planificar una nueva rotación segura después de terminar la validación funcional; nunca copiarla a Git o a documentación.
 
-El inference-agent tiene configuradas las variables requeridas por nombre:
-- `GPU_BRIDGE_BASE_URL`
-- `GPU_BRIDGE_WORKER_SESSION_ID`
-- `GPU_BRIDGE_WORKER_TOKEN` (secreto)
-- `INFERENCE_RUNTIME_URL`
-- `AXYRON_RUNTIME_BEARER_TOKEN`
-
-Railway devolvió los nombres de variables, pero ocultó sus valores; no se leyó ni se expuso ningún secreto.
-
-### Mitigación desplegada
-
-- `4868607e`: el worker detiene los ciclos ante errores permanentes de autenticación.
-- `7b92a315`: si el preflight inicial detecta credencial caducada/revocada, no inicia heartbeat ni polling.
-- `1f4abf4a`: el proceso conserva el gateway privado y su healthcheck activo mientras espera la actualización de credenciales, en lugar de reiniciar el contenedor en bucle.
-- `9975aab5`: el panel GPU Bridge muestra el vencimiento de la credencial, el ID del worker y los pasos exactos para actualizar Railway.
-- `a20201df`: la API incluye `tokenExpiresAt` y `tokenRotatedAt` en el resumen administrativo de PostgreSQL, sin exponer hashes ni secretos.
-- `887a0f69`: la tabla de GPU Bridge muestra si la credencial está vigente, vence en 24 horas, está caducada o no tiene vencimiento registrado.
-
-Los despliegues de API (`a20201df`) y admin (`887a0f69`) figuran como `SUCCESS`. Después de la mitigación, los logs muestran solo un `401` de preflight por inicio del agente y no vuelven a mostrar el ciclo repetitivo de heartbeat/poll. El gateway responde `GET /health` con `200` y Railway confirma el healthcheck. Esto **no demuestra que la inferencia esté restaurada**.
-
-### Recuperación operativa: estado parcial
-
-- El registro HTTP de producción muestra que `POST /api/admin/gpu-bridge/workers/:id/rotate-token` respondió `200` el 2026-11-30 a las `16:16:06 UTC`. Esto confirma que la API ejecutó una rotación, pero no permite recuperar el token ni demuestra que se copiara correctamente.
-- Railway sigue mostrando los nombres de variables con valores ocultos. No hay evidencia de que `GPU_BRIDGE_WORKER_TOKEN` se haya actualizado.
-- El historial de despliegues del inference-agent no muestra un nuevo despliegue posterior a esa rotación. Tampoco hay heartbeat/poll autenticados posteriores en los logs disponibles.
-
-Siguiente paso: en Railway, servicio `@axyron/inference-agent` → **Variables**, reemplazar únicamente `GPU_BRIDGE_WORKER_TOKEN` con el token recién emitido y aplicar/reiniciar el servicio. Mantener `GPU_BRIDGE_WORKER_SESSION_ID` y `GPU_BRIDGE_BASE_URL` sin cambios. No pegar el token en el chat ni en Git.
-
-Después, verificar un nuevo despliegue, preflight sin 401, heartbeat y polling satisfactorios, y una inferencia real end-to-end. Reautorizar los trabajos que lo necesiten, porque la rotación revoca las autorizaciones activas.
-
-La rotación usa una vigencia predeterminada de 24 horas. Sigue pendiente diseñar y validar una política segura de renovación operativa antes de depender de este worker continuamente.
+Siguiente paso: ejecutar una solicitud real desde una sesión autenticada de la plataforma, con un usuario de prueba autorizado y créditos suficientes; verificar job, salida persistida, mensaje del asistente y liquidación del ledger. No crear cargos de producción ni activar una prueba GPU pagada sin autorización explícita.
 
 ## Seguridad y límites de verificación
 
