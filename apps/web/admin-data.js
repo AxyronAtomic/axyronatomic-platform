@@ -837,8 +837,7 @@ async function api(key, o = {}) {
       system: { env: h.env || '—', dbMode: h.dbMode || '—', version: h.version || '—', uptimeSec: h.uptimeSec == null ? null : Number(h.uptimeSec), timestamp: dateValue(h.timestamp) },
       readiness: readiness ? { ready: readiness.ready === true, environment: readiness.environment || '—', summary: readiness.summary || {}, checks: Array.isArray(readiness.checks) ? readiness.checks : [] } : null,
       metrics: metrics && metrics.httpStatus < 400 && metrics.metrics ? metrics.metrics : null,
-      metricsUnavailable: !metrics || metrics.httpStatus >= 400,
-      incidents: []
+      metricsUnavailable: !metrics || metrics.httpStatus >= 400
     };
   }
   if (['ledger', 'core', 'settings'].includes(key)) {
