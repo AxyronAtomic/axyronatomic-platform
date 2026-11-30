@@ -1,3 +1,10 @@
+### Billing: coherencia SQLite en facturas de suscripción expiradas — 2026-11-30
+
+- La creación de facturas de suscripción QvaPay en SQLite ya no queda bloqueada indefinidamente por una intención Trust Wallet cuyo plazo expiró.
+- Se conserva el bloqueo para facturas QvaPay (su estado remoto requiere reconciliación), para intenciones Trust Wallet todavía vigentes y para metadatos de expiración malformados o ambiguos (fail-closed).
+- Esta regla alinea SQLite con el criterio PostgreSQL existente y evita tratar toda factura pendiente como vigente sin comprobar su proveedor y expiración.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
 ### Ajustes administrativos: corregir escritura SQLite — 2026-11-30
 
 - Corregido el INSERT ... ON CONFLICT de PATCH /api/admin/settings en SQLite: la sentencia incluía cinco placeholders después del valor fijo 'global', pero solo recibía cuatro parámetros.
