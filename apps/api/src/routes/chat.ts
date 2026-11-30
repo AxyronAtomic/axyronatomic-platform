@@ -380,10 +380,29 @@ chat.post("/conversations/:id/messages", async (c) => {
       await L.releaseInference(userId, jobId, estimated, "failed", "inference_worker_session_unavailable");
       return c.json({ ok: false, error: "inference_worker_session_unavailable", jobId, inference: "blocked_or_pending", traceId: prepared.traceId, layers: layerMeta }, 503);
     }
+    let queued = false;
     if (isPg()) {
-      await pg().query(`UPDATE gpu_jobs SET status='queued', provider='gpu.ai', worker_session_id=$1, queued_at=NOW(), last_provider_status='worker_queued', updated_at=NOW() WHERE id=$2 AND user_id=$3 AND status='reserved'`, [internalWorkerSessionId, jobId, userId]);
+      const updated = await pg().query(
+        `UPDATE gpu_jobs SET status='queued', provider='gpu.ai', worker_session_id=$1, queued_at=NOW(), last_provider_status='worker_queued', updated_at=NOW() WHERE id=$2 AND user_id=$3 AND status='reserved'`,
+        [internalWorkerSessionId, jobId, userId],
+      );
+      queued = updated.rowCount === 1;
     } else {
-      state.db.update(gpuJobs).set({ status: "queued", provider: "gpu.ai", workerSessionId: internalWorkerSessionId, queuedAt: new Date(), lastProviderStatus: "worker_queued", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+      const updated = state.db.update(gpuJobs).set({
+        status: "queued", provider: "gpu.ai", workerSessionId: internalWorkerSessionId,
+        queuedAt: new Date(), lastProviderStatus: "worker_queued", updatedAt: new Date(),
+      }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+      queued = Number((updated as any)?.changes ?? (updated as any)?.rowCount ?? 0) === 1;
+    }
+    if (!queued) {
+      // A concurrent worker/recovery transition won the state race. Do not
+      // report a queued job or create a misleading assistant placeholder.
+      // Keep the reservation intact because the worker may already own it.
+      return c.json({
+        ok: false, error: "inference_queue_state_conflict",
+        inference: "pending_reconciliation", jobId,
+        balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta,
+      }, 409);
     }
     const assistantId = randomUUID();
     const content = "Inferencia privada AxyronAtomic-v1.0-APEX-AEE en cola para el worker GPU autorizado. Créditos reservados; liquidación pendiente del resultado real.";
