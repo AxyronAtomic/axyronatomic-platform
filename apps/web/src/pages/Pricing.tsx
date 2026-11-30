@@ -29,10 +29,22 @@ export function Pricing() {
     setLoading(true);
     setMsg("");
 
-    api("/api/billing/public-plans")
+    api("/api/billing/public-catalog")
       .then((r) => {
         if (!active) return;
-        if (r.ok) setPlans(Array.isArray(r.plans) ? r.plans : []);
+        if (r.ok) {
+          const grouped = new Map<string, any>();
+          (Array.isArray(r.plans) ? r.plans : []).forEach((plan: any) => {
+            if (!plan || typeof plan.name !== "string") return;
+            const key = plan.name.trim();
+            const entry = grouped.get(key) || { name: key, active: true, purchasable: true };
+            entry[planInterval(plan.interval)] = plan;
+            entry.active = entry.active && plan.active !== false;
+            entry.purchasable = entry.purchasable && plan.purchasable === true;
+            grouped.set(key, entry);
+          });
+          setPlans(Array.from(grouped.values()));
+        }
         else setMsg(r.error || "No se pudieron cargar los planes.");
       })
       .catch(() => {
@@ -52,7 +64,7 @@ export function Pricing() {
       <header className="pricing-hero">
         <span className="eyebrow">AXYRON ATOMIC / PLANES</span>
         <h1 id="pricing-title">Potencia bajo demanda.</h1>
-        <p>Consulta los planes disponibles para utilizar las capacidades de AXYRON ATOMIC. Los precios y condiciones se muestran únicamente cuando un plan está publicado y activo.</p>
+        <p>Consulta los precios mensuales y anuales configurados para AXYRON ATOMIC. La etiqueta de disponibilidad indica si el plan está habilitado actualmente para contratar.</p>
       </header>
 
       {loading && (
@@ -95,19 +107,20 @@ export function Pricing() {
               <div className="pricing-index">0{i + 1}</div>
               <h2>{p.name}</h2>
               <div className="pricing-price">
-                {formatPrice(p.priceCents ?? p.price_cents, p.currency)} <small>{String(p.currency || "USD").toUpperCase()}/{planInterval(p.interval) === "year" ? "año" : "mes"}</small>
+                {p.month ? formatPrice(p.month.priceCents ?? p.month.price_cents, p.month.currency) : "Precio mensual no configurado"}
+                {p.month && <small>{String(p.month.currency || "USD").toUpperCase()}/mes</small>}
               </div>
-              {planInterval(p.interval) === "year" && (
-                <p className="pricing-credits">
-                  Facturación anual por adelantado · equivalente a {formatPrice(Number(p.priceCents ?? p.price_cents) / 12, p.currency, 2)}/mes
-                </p>
-              )}
               <p className="pricing-credits">
-                {Number(p.includedCredits ?? p.included_credits ?? 0) > 0
-                  ? `${Number(p.includedCredits ?? p.included_credits).toLocaleString("es-US")} créditos incluidos`
-                  : "Sin créditos incluidos"}
+                {p.year ? `Anual: ${formatPrice(p.year.priceCents ?? p.year.price_cents, p.year.currency)} / año` : "Precio anual no configurado"}
               </p>
-              <Link className="pricing-cta" to="/billing">Elegir plan →</Link>
+              <p className="pricing-credits">
+                {Number(p.month?.includedCredits ?? p.month?.included_credits ?? 0) > 0
+                  ? `${Number(p.month.includedCredits ?? p.month.included_credits).toLocaleString("es-US")} créditos incluidos`
+                  : "Créditos incluidos aún no configurados"}
+              </p>
+              {p.purchasable
+                ? <Link className="pricing-cta" to="/billing">Elegir plan →</Link>
+                : <span className="pricing-cta" aria-disabled="true">Próximamente · no disponible para contratar</span>}
             </article>
           ))}
         </div>
