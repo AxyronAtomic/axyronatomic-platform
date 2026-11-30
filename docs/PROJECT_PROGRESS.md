@@ -1,3 +1,10 @@
+### Billing: reintento seguro tras factura de suscripción cancelada — 2026-11-30
+
+- Corregido `createSubscriptionInvoice`: una factura de suscripción marcada como `canceled` ya no se reutiliza como si siguiera siendo un intento válido.
+- Un nuevo intento después de la cancelación confirmada recibe una clave de idempotencia nueva; las facturas `pending` —incluidas las de resultado externo ambiguo— siguen reutilizándose para evitar crear cargos duplicados en QvaPay.
+- La protección transaccional existente contra facturas pendientes sigue controlando la concurrencia entre intentos.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
 ### Billing: actualización manual del estado real de pagos — 2026-11-30
 
 - Añadido en la sección de facturas un control explícito para volver a consultar el estado de facturas, suscripciones y saldo desde los endpoints autenticados existentes.
