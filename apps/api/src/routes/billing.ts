@@ -308,6 +308,11 @@ async function createSubscriptionInvoice(
         // makes the no-active-subscription check atomic with invoice creation.
         const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
         if (lockedUser.rowCount !== 1) throw new Error("subscription_user_not_found");
+        const pendingInvoice = await cx.query(
+          "SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' LIMIT 1",
+          [userId],
+        );
+        if (pendingInvoice.rowCount) throw new Error("pending_subscription_invoice_exists");
         if (!renewalSubscriptionId) {
           const active = await cx.query(
             "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
@@ -338,6 +343,9 @@ async function createSubscriptionInvoice(
       });
     } else {
       state.sqlite.transaction(() => {
+        const pendingInvoice = state.db.select().from(invoices)
+          .where(and(eq(invoices.userId, userId), eq(invoices.kind, "subscription"), eq(invoices.status, "pending"))).get();
+        if (pendingInvoice) throw new Error("pending_subscription_invoice_exists");
         if (!renewalSubscriptionId) {
           const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).all()
             .find((item: any) => item.status === "active" || item.status === "past_due");
@@ -538,6 +546,11 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
       await tx(async (cx) => {
         const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
         if (lockedUser.rowCount !== 1) throw new Error("subscription_user_not_found");
+        const pendingInvoice = await cx.query(
+          "SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' LIMIT 1",
+          [userId],
+        );
+        if (pendingInvoice.rowCount) throw new Error("pending_subscription_invoice_exists");
         if (!renewalSubscription) {
           const active = await cx.query(
             "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1", [userId],
@@ -576,6 +589,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
     if (reason === "active_subscription_exists") return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support" }, 409);
+    if (reason === "pending_subscription_invoice_exists") return c.json({ ok: false, error: "pending_subscription_invoice_exists" }, 409);
     const code = String((error as any)?.code ?? (error as any)?.cause?.code ?? "");
     if (code === "23505" || code === "SQLITE_CONSTRAINT_UNIQUE") {
       const raced = await findExisting();
@@ -892,30 +906,50 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
   const now = new Date();
   if (isPg()) {
     const result = await tx(async (cx) => {
-      const updated = await cx.query(
-        `UPDATE subscriptions SET status='canceled' WHERE id=$1 AND user_id=$2 AND status IN ('active','past_due') RETURNING id`,
+      const locked = await cx.query(
+        "SELECT id,status FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",
         [subscriptionId, userId],
       );
-      if (updated.rowCount !== 1) return false;
+      const subscription = locked.rows[0];
+      if (!subscription || !["active", "past_due"].includes(String(subscription.status))) return "not_cancellable";
+      const pendingRenewal = await cx.query(
+        `SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending'
+         AND meta_json->>'subscriptionAction'='renewal' AND meta_json->>'subscriptionId'=$2 LIMIT 1`,
+        [userId, subscriptionId],
+      );
+      if (pendingRenewal.rowCount) return "pending_invoice";
+      await cx.query("UPDATE subscriptions SET status='canceled' WHERE id=$1 AND user_id=$2", [subscriptionId, userId]);
       await cx.query(
         `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
          VALUES($1,$2,'subscription.canceled','subscription',$3,'{}'::jsonb,$4)`,
         [randomUUID(), userId, subscriptionId, now],
       );
-      return true;
+      return "canceled";
     });
-    return result ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+    if (result === "pending_invoice") return c.json({ ok: false, error: "subscription_renewal_invoice_pending" }, 409);
+    return result === "canceled" ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   }
   const canceled = state.sqlite.transaction(() => {
-    const updated = state.db.update(subscriptions).set({ status: "canceled" })
+    const current = state.db.select().from(subscriptions)
+      .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId))).get();
+    if (!current || !["active", "past_due"].includes(current.status)) return "not_cancellable";
+    const pendingInvoices = state.db.select().from(invoices)
+      .where(and(eq(invoices.userId, userId), eq(invoices.kind, "subscription"), eq(invoices.status, "pending"))).all();
+    const hasPendingRenewal = pendingInvoices.some((invoice: any) => {
+      try {
+        const meta = invoice.metaJson ? JSON.parse(invoice.metaJson) : {};
+        return meta.subscriptionAction === "renewal" && String(meta.subscriptionId) === subscriptionId;
+      } catch { return false; }
+    });
+    if (hasPendingRenewal) return "pending_invoice";
+    state.db.update(subscriptions).set({ status: "canceled" })
       .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId), inArray(subscriptions.status, ["active", "past_due"]))).run();
-    const changed = Number((updated as any)?.changes ?? 0);
-    if (changed !== 1) return false;
     state.db.insert(auditLog).values({
       id: randomUUID(), actorUserId: userId, action: "subscription.canceled",
       targetType: "subscription", targetId: subscriptionId, metaJson: "{}", createdAt: now,
     }).run();
-    return true;
+    return "canceled";
   }).immediate();
-  return canceled ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+  if (canceled === "pending_invoice") return c.json({ ok: false, error: "subscription_renewal_invoice_pending" }, 409);
+  return canceled === "canceled" ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
 });
