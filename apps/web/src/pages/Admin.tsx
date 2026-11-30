@@ -92,7 +92,9 @@ export function Admin() {
       setBridge(gpuBridge);
       setAeeData(aee);
       setAeeBoundary({ health: aeeHealth, metrics: aeeMetrics, workers: aeeWorkers });
-      setAeeMemory({ ok: false, error: "aee_memory_endpoint_not_available" });
+      const aeeMemoryResult = await api("/api/aee/governance/memory?namespace=admin&kind=note&limit=20", { auth: true })
+        .catch((e: unknown) => ({ ok: false, error: String(e) }));
+      setAeeMemory(aeeMemoryResult);
       setPhaseData({});
       setLastUpdated(new Date());
     } finally {
