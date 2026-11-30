@@ -91,7 +91,7 @@
             : 'Precio anual no disponible';
 
           if (linkNode) {
-            const purchasable = Boolean(month?.purchasable);
+            const purchasable = Boolean(month?.active !== false && month?.purchasable);
             linkNode.textContent = purchasable ? 'Empezar →' : 'Ver disponibilidad →';
             linkNode.href = purchasable ? 'registro.html' : 'pricing.html';
           }
