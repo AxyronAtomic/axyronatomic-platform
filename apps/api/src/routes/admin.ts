@@ -640,52 +640,6 @@ admin.get("/security/login-attempts", requirePermission("admin:read"), async (c)
 });
 
 
-        THEN (i.meta_json->>'credits')::bigint ELSE 0 END AS "expectedCredits",
-      (SELECT s.status FROM subscriptions s
-        WHERE s.id=i.meta_json->>'subscriptionId' AND s.user_id=i.user_id LIMIT 1) AS "subscriptionStatus",
-      (SELECT COUNT(*)::int FROM credit_ledger l
-        WHERE l.ref_type='subscription' AND l.ref_id=i.meta_json->>'subscriptionId'
-          AND l.type='grant_subscription') AS "grantCount",
-      (SELECT COALESCE(SUM(l.amount),0)::bigint FROM credit_ledger l
-        WHERE l.ref_type='subscription' AND l.ref_id=i.meta_json->>'subscriptionId'
-          AND l.type='grant_subscription') AS "grantedCredits"
-     FROM invoices i
-     JOIN users u ON u.id=i.user_id
-     LEFT JOIN crypto_payment_receipts r ON r.invoice_id=i.id
-     WHERE i.provider='trust_wallet'
-     ORDER BY i.created_at DESC,i.id DESC LIMIT $1`,
-    [limit],
-  );
-  const items = result.rows.map((row: any) => {
-    const issues: string[] = [];
-    const invoiceStatus = String(row.invoiceStatus);
-    const receiptStatus = row.receiptStatus == null ? null : String(row.receiptStatus);
-    const expectedCredits = Number(row.expectedCredits ?? 0);
-    const grantedCredits = Number(row.grantedCredits ?? 0);
-    if (receiptStatus === "confirmed" && invoiceStatus !== "paid") issues.push("confirmed_receipt_invoice_not_paid");
-    if (invoiceStatus === "paid" && receiptStatus !== "confirmed") issues.push("paid_invoice_receipt_not_confirmed");
-    if (receiptStatus && Number(row.receiptAmountCents) !== Number(row.invoiceAmountCents)) issues.push("receipt_invoice_amount_mismatch");
-    if (invoiceStatus === "paid" && row.invoiceKind === "subscription" && !row.subscriptionStatus) issues.push("paid_invoice_subscription_missing");
-    if (invoiceStatus === "paid" && expectedCredits > 0 && (Number(row.grantCount) < 1 || grantedCredits !== expectedCredits)) {
-      issues.push("subscription_credit_grant_mismatch");
-    }
-    return { ...row, issues, reconciliationStatus: issues.length ? "attention" :
-      invoiceStatus === "pending" && receiptStatus === "pending" ? "awaiting_confirmations" :
-      invoiceStatus === "pending" && !receiptStatus ? "awaiting_payment" : "consistent" };
-  });
-  return c.json({
-    ok: true,
-    items,
-    summary: {
-      total: items.length,
-      attention: items.filter((item: any) => item.issues.length).length,
-      awaitingPayment: items.filter((item: any) => item.reconciliationStatus === "awaiting_payment").length,
-      awaitingConfirmations: items.filter((item: any) => item.reconciliationStatus === "awaiting_confirmations").length,
-      consistent: items.filter((item: any) => item.reconciliationStatus === "consistent").length,
-    },
-  });
-});
-
 admin.get("/summary", async (c) => {
   const rawDays = c.req.query("days") ?? "30";
   if (!["7", "30", "90"].includes(rawDays)) return c.json({ ok: false, error: "invalid_days_range" }, 400);
