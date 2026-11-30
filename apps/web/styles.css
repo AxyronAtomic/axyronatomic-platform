@@ -558,3 +558,38 @@ html[data-theme="light"] .adskeeper-home-slot{
   background:rgba(255,255,255,.68);
   border-color:rgba(70,110,220,.14);
 }
+
+
+/* ============ AXYRON-CYBER-CORE: presentación del producto en home ============ */
+.cyber-core{
+  display:grid;grid-template-columns:minmax(260px,.85fr) minmax(0,1.4fr);gap:clamp(2rem,5vw,5rem);
+  align-items:center;padding:4rem var(--pad);border-block:1px solid var(--line);
+  background:radial-gradient(ellipse at 18% 50%,rgba(25,110,255,.16),transparent 55%),linear-gradient(145deg,rgba(7,13,40,.92),rgba(14,8,43,.78));
+}
+.cyber-core-visual{position:relative;display:grid;place-items:center;min-height:270px;isolation:isolate}
+.cyber-core-emblem{
+  width:min(250px,72vw);aspect-ratio:1;border:1px solid rgba(34,224,245,.55);border-radius:28%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.55rem;
+  background:linear-gradient(145deg,rgba(17,43,105,.94),rgba(7,11,39,.98) 62%,rgba(54,18,94,.9));
+  box-shadow:0 0 45px rgba(48,125,255,.24),inset 0 0 35px rgba(34,224,245,.09);
+  transform:perspective(700px) rotateY(-10deg) rotateX(5deg);
+}
+.cyber-core-emblem .i{width:58px;height:58px;stroke:#22e0f5;filter:drop-shadow(0 0 12px rgba(34,224,245,.7))}
+.cyber-core-emblem span{font-size:.75rem;letter-spacing:.28em;color:var(--muted);font-weight:700}
+.cyber-core-emblem strong{font-size:1.25rem;letter-spacing:.12em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cyber-core-orbit{position:absolute;z-index:-1;width:min(310px,88vw);height:105px;border:1px solid rgba(70,145,255,.45);border-radius:50%;transform:rotate(-28deg);box-shadow:0 0 18px rgba(60,130,255,.12)}
+.cyber-core-orbit-two{width:min(310px,88vw);height:150px;border-color:rgba(176,92,255,.35);transform:rotate(42deg)}
+.cyber-core-copy h2{max-width:720px}
+.cyber-core-copy>p:not(.cyber-core-status){max-width:760px;color:var(--muted);margin:.9rem 0 1.1rem}
+.cyber-core-points{display:grid;gap:.55rem;margin:1rem 0 1.5rem;color:var(--text);font-size:.92rem}
+.cyber-core-points li{position:relative;padding-left:1.65rem}
+.cyber-core-points li::before{content:"✓";position:absolute;left:0;color:var(--cyan);font-weight:800}
+.cyber-core-actions{display:flex;flex-wrap:wrap;gap:.75rem}
+.cyber-core-status{margin-top:1rem;color:var(--muted);font-size:.78rem;max-width:760px}
+html[data-theme="light"] .cyber-core{background:radial-gradient(ellipse at 18% 50%,rgba(25,110,255,.10),transparent 55%),linear-gradient(145deg,#eaf0ff,#f3f6ff)}
+@media(max-width:860px){
+  .cyber-core{grid-template-columns:1fr;gap:1.5rem;padding-block:3rem}
+  .cyber-core-visual{min-height:230px}
+  .cyber-core-emblem{width:210px}
+  .cyber-core-actions .btn{flex:1;white-space:normal;text-align:center}
+}
