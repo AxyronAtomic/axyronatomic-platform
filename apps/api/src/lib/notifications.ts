@@ -17,6 +17,13 @@ type NotificationInput = {
  * Persist once, then send one idempotent transactional email to the verified
  * account address. Email failures never block the business operation.
  */
+export function persistNotificationRecord(input: NotificationInput, createdAt = Date.now()): void {
+  if (isPg()) throw new Error("persistNotificationRecord_requires_sqlite");
+  state.sqlite.prepare(
+    "INSERT OR IGNORE INTO user_notifications(id,user_id,kind,title,message,href,created_at) VALUES(?,?,?,?,?,?,?)",
+  ).run(input.id, input.userId, input.kind, input.title, input.message, input.href ?? null, createdAt);
+}
+
 export async function createNotificationOnce(input: NotificationInput): Promise<void> {
   let inserted = false;
   if (isPg()) {
