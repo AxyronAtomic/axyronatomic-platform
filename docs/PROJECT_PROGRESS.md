@@ -398,3 +398,13 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - El worker entrega los eventos al destinatario individual o a los administradores activos, manteniendo claves idempotentes por evento y destinatario.
 - SQLite conserva el camino anterior. La entrega de correo sigue siendo best-effort según el contrato actual de `createNotificationOnce`; la cola garantiza la persistencia/reintento de la notificación en la aplicación, no una entrega SMTP confirmada.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Supervisión y recuperación administrativa de la outbox de soporte — 2026-11-30
+
+- Añadido `GET /api/admin/support/notification-outbox`, protegido por autenticación, rol admin y permiso `admin:read`: devuelve conteos por estado y eventos paginados, con filtro validado por estado.
+- La vista operativa expone solo metadatos de entrega (ID, tipo, audiencia, estado, intentos y marcas de tiempo); no devuelve el cuerpo de la notificación ni el detalle de errores, que podrían contener información sensible.
+- Añadido `POST /api/admin/support/notification-outbox/:id/retry`, protegido por `admin:write`: solo reencola eventos `dead_letter`, reinicia su presupuesto de intentos y registra la acción en `audit_log` dentro de la misma transacción.
+- Ambos endpoints responden explícitamente que requieren PostgreSQL; no simulan una cola durable sobre SQLite.
+- OpenAPI actualizado con los dos contratos.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
