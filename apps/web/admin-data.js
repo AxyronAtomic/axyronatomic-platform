@@ -808,16 +808,37 @@ async function api(key, o = {}) {
       body: o.body || {}
     });
   }
+  if (key === 'security' && method === 'POST' && path === '/ip-blocks') {
+    const ip = String(o.body?.ip || '').trim();
+    const reason = String(o.body?.reason || '').trim();
+    if (!ip || reason.length < 3) throw new ApiError(400, 'IP y motivo son obligatorios.', 'invalid_input');
+    return request('/admin/security/ip-blocks', { method: 'POST', body: { ip, reason } });
+  }
+  if (key === 'security' && method === 'DELETE' && path.startsWith('/ip-blocks/')) {
+    const id = path.slice('/ip-blocks/'.length);
+    if (!id) throw new ApiError(400, 'Bloqueo no válido.', 'invalid_input');
+    return request('/admin/security/ip-blocks/' + encodeURIComponent(id), { method: 'DELETE' });
+  }
   if (key === 'security' && method === 'GET') {
-    const [r, h] = await Promise.all([
+    const [r, h, blocks] = await Promise.all([
       request('/admin/security/login-attempts?limit=100'),
-      api('health')
+      api('health'),
+      request('/admin/security/ip-blocks?limit=100')
     ]);
     const attempts = (r.attempts || []).map(x => ({
       id: x.id, email: x.email || '—', ip: x.ip || '—',
       result: 'Acceso rechazado', date: dateValue(x.createdAt || x.created_at)
     }));
-    return { ...paginate(attempts, o.query || {}), readiness: h.readiness, system: h.system };
+    return {
+      ...paginate(attempts, o.query || {}),
+      readiness: h.readiness,
+      system: h.system,
+      ipBlocks: (blocks.blocks || []).map(x => ({
+        id: x.id, ip: x.ip, reason: x.reason || '—',
+        createdBy: x.createdByEmail || x.createdBy || '—',
+        createdAt: dateValue(x.createdAt)
+      }))
+    };
   }
   if (method !== 'GET') {
     throw new ApiError(501, 'Esta acción todavía no tiene una operación administrativa equivalente en el backend. No se realizó ningún cambio.', 'backend_action_missing');
