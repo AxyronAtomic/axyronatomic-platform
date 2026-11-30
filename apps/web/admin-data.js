@@ -212,7 +212,7 @@ async function api(key, o = {}) {
         readAt: dateValue(x.read_at || x.readAt),
         href: String(x.href || '')
       })).filter(x => x.id),
-      unreadCount: Number(r.unreadCount || 0)
+      unreadCount: r.unreadCount == null ? null : Number(r.unreadCount)
     };
   }
   if (key === 'notifications' && method === 'POST' && path === '/read-all') {
@@ -241,7 +241,7 @@ async function api(key, o = {}) {
       offset: Number(r.offset || offset),
       events: (r.events || []).map(event => ({
         id: event.id, kind: event.kind || '—', audience: event.audience || '—',
-        status: event.status || '—', attempts: Number(event.attempts || 0),
+        status: event.status || '—', attempts: event.attempts == null ? null : Number(event.attempts),
         availableAt: dateValue(event.availableAt), createdAt: dateValue(event.createdAt),
         processedAt: dateValue(event.processedAt)
       }))
