@@ -109,8 +109,17 @@ admin.get("/credits/ledger", requirePermission("credits:adjust"), async (c) => {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
   if (isPg()) {
     const rows = await pg().query(
-      `SELECT l.id,l.created_at,l.user_id,u.email,l.type,l.source,l.amount,l.ref_type,l.ref_id,l.meta_json
+      `SELECT l.id,l.created_at,l.user_id,u.email,l.type,l.source,l.amount,l.ref_type,l.ref_id,l.meta_json,
+        audit.action AS "auditAction", audit.actor_email AS "auditActorEmail",
+        audit.created_at AS "auditCreatedAt", audit.meta_json AS "auditMetaJson"
        FROM credit_ledger l JOIN users u ON u.id=l.user_id
+       LEFT JOIN LATERAL (
+         SELECT a.action, actor.email AS actor_email, a.created_at, a.meta_json
+         FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id
+         WHERE a.action='credits.adjusted' AND a.target_type='user' AND a.target_id=l.user_id
+           AND a.meta_json->>'ledgerId'=l.id
+         ORDER BY a.created_at DESC,a.id DESC LIMIT 1
+       ) audit ON TRUE
        ORDER BY l.created_at DESC,l.id DESC LIMIT $1`,
       [limit],
     );
@@ -118,7 +127,20 @@ admin.get("/credits/ledger", requirePermission("credits:adjust"), async (c) => {
   }
   const rows = state.sqlite.prepare(
     `SELECT l.id,l.created_at AS createdAt,l.user_id AS userId,u.email,l.type,l.source,l.amount,
-      l.ref_type AS refType,l.ref_id AS refId,l.meta_json AS metaJson
+      l.ref_type AS refType,l.ref_id AS refId,l.meta_json AS metaJson,
+      (SELECT a.action FROM audit_log a WHERE a.action='credits.adjusted' AND a.target_type='user'
+        AND a.target_id=l.user_id AND json_extract(a.meta_json,'$.ledgerId')=l.id
+        ORDER BY a.created_at DESC,a.id DESC LIMIT 1) AS auditAction,
+      (SELECT actor.email FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id
+        WHERE a.action='credits.adjusted' AND a.target_type='user' AND a.target_id=l.user_id
+          AND json_extract(a.meta_json,'$.ledgerId')=l.id
+        ORDER BY a.created_at DESC,a.id DESC LIMIT 1) AS auditActorEmail,
+      (SELECT a.created_at FROM audit_log a WHERE a.action='credits.adjusted' AND a.target_type='user'
+        AND a.target_id=l.user_id AND json_extract(a.meta_json,'$.ledgerId')=l.id
+        ORDER BY a.created_at DESC,a.id DESC LIMIT 1) AS auditCreatedAt,
+      (SELECT a.meta_json FROM audit_log a WHERE a.action='credits.adjusted' AND a.target_type='user'
+        AND a.target_id=l.user_id AND json_extract(a.meta_json,'$.ledgerId')=l.id
+        ORDER BY a.created_at DESC,a.id DESC LIMIT 1) AS auditMetaJson
      FROM credit_ledger l JOIN users u ON u.id=l.user_id
      ORDER BY l.created_at DESC,l.id DESC LIMIT ?`,
   ).all(limit);
@@ -614,7 +636,7 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
         await cx.query(
           `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
            VALUES($1,$2,'credits.adjusted','user',$3,$4::jsonb,$5)`,
-          [randomUUID(), actorId, parsed.data.userId, JSON.stringify(parsed.data), now],
+          [randomUUID(), actorId, parsed.data.userId, JSON.stringify({ ...parsed.data, ledgerId: adjustmentId, idempotencyKey }), now],
         );
       });
     } else {
@@ -637,7 +659,8 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
         });
         state.db.insert(auditLog).values({
           id: randomUUID(), actorUserId: actorId, action: "credits.adjusted",
-          targetType: "user", targetId: parsed.data.userId, metaJson: JSON.stringify(parsed.data), createdAt: now,
+          targetType: "user", targetId: parsed.data.userId,
+          metaJson: JSON.stringify({ ...parsed.data, ledgerId: adjustmentId, idempotencyKey }), createdAt: now,
         }).run();
       }).immediate();
     }
