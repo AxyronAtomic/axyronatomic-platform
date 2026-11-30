@@ -36,6 +36,79 @@
   }, { rootMargin: '-45% 0px -50% 0px' });
   sections.forEach(s => io.observe(s));
 
+  // Precios públicos: siempre se leen del catálogo real del backend.
+  const pricingSection = document.getElementById('planes-comerciales');
+  if (pricingSection) {
+    const pricingUrl = 'https://api.axyronatomic.com/api/billing/public-catalog';
+    const cards = [...pricingSection.querySelectorAll('.home-pricing-card')];
+    const money = (cents, currency) => {
+      const value = Number(cents);
+      if (!Number.isFinite(value)) return 'No disponible';
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: currency || 'USD',
+        maximumFractionDigits: 2,
+      }).format(value / 100);
+    };
+    const refreshPricingCatalog = async () => {
+      try {
+        const response = await fetch(pricingUrl, { cache: 'no-store', credentials: 'omit' });
+        if (!response.ok) throw new Error('pricing_catalog_unavailable');
+        const data = await response.json();
+        if (!data || data.ok !== true || !Array.isArray(data.plans)) {
+          throw new Error('invalid_pricing_catalog');
+        }
+
+        const grouped = new Map();
+        data.plans.forEach(plan => {
+          if (!plan || typeof plan.name !== 'string') return;
+          const key = plan.name.trim().toLowerCase();
+          const item = grouped.get(key) || {};
+          item[plan.interval === 'year' ? 'year' : 'month'] = plan;
+          grouped.set(key, item);
+        });
+
+        cards.forEach(card => {
+          const nameNode = card.querySelector('h3');
+          const priceNode = card.querySelector('strong');
+          const annualNode = card.querySelector('p');
+          const linkNode = card.querySelector('a');
+          if (!nameNode || !priceNode || !annualNode) return;
+
+          const key = nameNode.textContent.trim().toLowerCase();
+          if (key === 'enterprise') return;
+          const plan = grouped.get(key) || {};
+          const month = plan.month;
+          const year = plan.year;
+
+          priceNode.textContent = month ? money(month.price_cents ?? month.priceCents, month.currency) : 'No disponible';
+          const suffix = document.createElement('small');
+          suffix.textContent = month ? '/mes' : '';
+          if (month) priceNode.appendChild(suffix);
+          annualNode.textContent = year
+            ? money(year.price_cents ?? year.priceCents, year.currency) + '/año'
+            : 'Precio anual no disponible';
+
+          if (linkNode) {
+            const purchasable = Boolean(month?.purchasable);
+            linkNode.textContent = purchasable ? 'Empezar →' : 'Ver disponibilidad →';
+            linkNode.href = purchasable ? 'registro.html' : 'pricing.html';
+          }
+        });
+      } catch (error) {
+        cards.forEach(card => {
+          const nameNode = card.querySelector('h3');
+          const priceNode = card.querySelector('strong');
+          const annualNode = card.querySelector('p');
+          if (!nameNode || !priceNode || !annualNode || nameNode.textContent.trim().toLowerCase() === 'enterprise') return;
+          priceNode.textContent = 'No disponible';
+          annualNode.textContent = 'Catálogo temporalmente no disponible';
+        });
+      }
+    };
+    refreshPricingCatalog();
+  }
+
   // Catálogo público completo: refresca la lista y sus precios cada minuto.
   const modelCount = document.getElementById('model-count');
   const modelCountLabel = document.getElementById('model-count-label');
