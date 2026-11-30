@@ -125,6 +125,7 @@ function normalizeSubscriptions(rows, users, plans) {
     user: userById.get(pick(s, 'user_id', 'userId')) || pick(s, 'user_id', 'userId') || '—',
     plan: plan?.name || pick(s, 'plan_id', 'planId') || '—',
     status: statusLabel(s.status),
+    rawStatus: String(s.status || '').toLowerCase(),
     price: plan && pick(plan, 'price_cents', 'priceCents') != null ? Number(pick(plan, 'price_cents', 'priceCents')) / 100 : null,
     renewal: dateValue(pick(s, 'current_period_end', 'currentPeriodEnd'))
   });
@@ -720,9 +721,40 @@ async function api(key, o = {}) {
         const interval = String(plan.interval || 'month').toLowerCase();
         return { name: plan.name || planId, subs: count, mrr: cents == null ? null : (interval === 'year' ? cents / 12 : cents) / 100 };
       });
-      return { ...page, summary: planSummary, plans: plans.map(p => ({ id: p.id, name: p.name || p.id })) };
+      const catalog = plans.map(plan => {
+        const cents = pick(plan, 'price_cents', 'priceCents'), credits = pick(plan, 'included_credits', 'includedCredits');
+        const activeValue = plan.active;
+        return {
+          id: plan.id, name: plan.name || plan.id,
+          price: cents == null ? null : Number(cents) / 100,
+          currency: plan.currency || 'USD',
+          interval: plan.interval ? String(plan.interval).toLowerCase() : null,
+          includedCredits: credits == null ? null : Number(credits),
+          active: activeValue == null ? null : (activeValue === true || activeValue === 1 || activeValue === 't' || activeValue === 'true')
+        };
+      });
+      return { ...page, summary: planSummary, plans: plans.map(p => ({ id: p.id, name: p.name || p.id })), catalog };
     }
     return page;
+  }
+  if (key === 'plans' && method === 'PATCH') {
+    const planId = path.startsWith('/') ? path.slice(1) : path;
+    if (!planId || planId.length > 128 || typeof o.body?.active !== 'boolean') throw new ApiError(400, 'Plan o estado no válido.', 'invalid_input');
+    const body = { active: o.body.active };
+    if (typeof o.body.reason === 'string' && o.body.reason.trim()) body.reason = o.body.reason.trim();
+    const result = await request('/admin/plans/' + encodeURIComponent(planId), { method: 'PATCH', body });
+    summaryCache.clear();
+    return result;
+  }
+  if (key === 'subscriptions' && method === 'POST' && /^\/[^/]+\/cancel$/.test(path)) {
+    const id = path.split('/')[1];
+    const reason = String(o.body?.reason || '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) || reason.length < 3 || reason.length > 500) {
+      throw new ApiError(400, 'Suscripción o motivo no válidos.', 'invalid_input');
+    }
+    const result = await request('/admin/subscriptions/' + encodeURIComponent(id) + '/cancel', { method: 'POST', body: { reason } });
+    summaryCache.clear();
+    return result;
   }
   if (key === 'subscriptions' && method === 'POST' && path === '/assign') {
     const userId = String(o.body?.userId || '').trim();

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { auditLog, creditLedger, gpuJobs, invoices, plans, sessions, subscriptions, users, addLedger } from "@axyron/db";
@@ -771,6 +771,113 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   return c.json({ ok: true, id, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
 
+// Activate or deactivate a catalog plan. Price, interval and included credits are
+// intentionally immutable here: existing subscriptions and invoices reference them.
+admin.patch("/plans/:id", requirePermission("billing:manage"), async (c) => {
+  const rid = c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {};
+  const planId = c.req.param("id");
+  if (!planId || planId.length > 128) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const parsed = z.object({ active: z.boolean(), reason: z.string().trim().min(3).max(500).optional() }).strict().safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const actor = c.get("user"); const now = new Date();
+  try {
+    let changed = true;
+    if (isPg()) {
+      await tx(async (cx) => {
+        const plan = (await cx.query(`SELECT id,name,interval,included_credits,active FROM plans WHERE id=$1 LIMIT 1 FOR UPDATE`, [planId])).rows[0];
+        if (!plan) throw new Error("plan_not_found");
+        if (Boolean(plan.active) === parsed.data.active) { changed = false; return; }
+        if (parsed.data.active && annualCreditGrantBlocked(String(plan.interval ?? "month"), Number(plan.included_credits ?? 0))) throw new Error("annual_credit_allocation_not_implemented");
+        await cx.query(`UPDATE plans SET active=$1 WHERE id=$2`, [parsed.data.active, planId]);
+        await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'plan.active_changed','plan',$3,$4::jsonb,$5)`,
+          [randomUUID(), actor.id, planId, JSON.stringify({ from: Boolean(plan.active), to: parsed.data.active, name: plan.name, ...(parsed.data.reason ? { reason: parsed.data.reason } : {}) }), now]);
+      });
+    } else {
+      state.sqlite.transaction(() => {
+        const plan = state.db.select().from(plans).where(eq(plans.id, planId)).get();
+        if (!plan) throw new Error("plan_not_found");
+        if (Boolean(plan.active) === parsed.data.active) { changed = false; return; }
+        if (parsed.data.active && annualCreditGrantBlocked(String(plan.interval ?? "month"), Number(plan.includedCredits ?? 0))) throw new Error("annual_credit_allocation_not_implemented");
+        state.db.update(plans).set({ active: parsed.data.active }).where(eq(plans.id, planId)).run();
+        state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: actor.id, action: "plan.active_changed", targetType: "plan", targetId: planId,
+          metaJson: JSON.stringify({ from: Boolean(plan.active), to: parsed.data.active, name: plan.name, ...(parsed.data.reason ? { reason: parsed.data.reason } : {}) }), createdAt: now }).run();
+      }).immediate();
+    }
+    return c.json({ ok: true, id: planId, active: parsed.data.active, changed, ...rid });
+  } catch (error) {
+    const code = String((error as Error)?.message ?? "");
+    if (code === "plan_not_found") return c.json({ ok: false, error: code, ...rid }, 404);
+    if (code === "annual_credit_allocation_not_implemented") return c.json({ ok: false, error: code, ...rid }, 409);
+    throw error;
+  }
+});
+
+// Administrative cancellation of a subscription. Mirrors the owner-initiated cancel
+// guards: a live renewal invoice blocks it so it cannot race a payment settlement.
+admin.post("/subscriptions/:id/cancel", requirePermission("billing:manage"), async (c) => {
+  const rid = c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {};
+  const subscriptionId = c.req.param("id");
+  if (!z.string().uuid().safeParse(subscriptionId).success) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const parsed = z.object({ reason: z.string().trim().min(3).max(500) }).strict().safeParse(bodyRes.data ?? {});
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const actor = c.get("user"); const now = new Date();
+  let result: "canceled" | "not_found" | "not_cancellable" | "pending_invoice";
+  if (isPg()) {
+    result = await tx(async (cx) => {
+      const found = (await cx.query(`SELECT user_id FROM subscriptions WHERE id=$1 LIMIT 1`, [subscriptionId])).rows[0];
+      if (!found) return "not_found" as const;
+      // Same lock order as crypto settlement and owner cancellation: invoice, then subscription.
+      const pendingRenewal = await cx.query(
+        `SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending'
+         AND meta_json->>'subscriptionAction'='renewal' AND meta_json->>'subscriptionId'=$2
+         AND (provider <> 'trust_wallet'
+           OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()
+           OR EXISTS (SELECT 1 FROM crypto_payment_receipts r WHERE r.invoice_id=invoices.id AND r.status='pending'))
+         LIMIT 1 FOR UPDATE`, [found.user_id, subscriptionId]);
+      if (pendingRenewal.rowCount) return "pending_invoice" as const;
+      const sub = (await cx.query(`SELECT id,user_id,plan_id,status FROM subscriptions WHERE id=$1 FOR UPDATE`, [subscriptionId])).rows[0];
+      if (!sub || !["active", "past_due"].includes(String(sub.status))) return "not_cancellable" as const;
+      await cx.query(`UPDATE subscriptions SET status='canceled' WHERE id=$1`, [subscriptionId]);
+      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.canceled_by_admin','subscription',$3,$4::jsonb,$5)`,
+        [randomUUID(), actor.id, subscriptionId, JSON.stringify({ userId: sub.user_id, planId: sub.plan_id, previousStatus: sub.status, reason: parsed.data.reason }), now]);
+      return "canceled" as const;
+    });
+  } else {
+    result = state.sqlite.transaction(() => {
+      const sub = state.db.select().from(subscriptions).where(eq(subscriptions.id, subscriptionId)).get();
+      if (!sub) return "not_found" as const;
+      if (!["active", "past_due"].includes(sub.status)) return "not_cancellable" as const;
+      const pendingInvoices = state.db.select().from(invoices)
+        .where(and(eq(invoices.userId, sub.userId), eq(invoices.kind, "subscription"), eq(invoices.status, "pending"))).all();
+      const blocked = pendingInvoices.some((invoice: any) => {
+        try {
+          const meta = invoice.metaJson ? JSON.parse(invoice.metaJson) : {};
+          if (meta.subscriptionAction !== "renewal" || String(meta.subscriptionId) !== subscriptionId) return false;
+          if (invoice.provider === "trust_wallet") {
+            const expiresAt = Date.parse(String(meta.crypto?.expiresAt ?? ""));
+            return Number.isFinite(expiresAt) && expiresAt > now.getTime();
+          }
+          return true;
+        } catch { return false; }
+      });
+      if (blocked) return "pending_invoice" as const;
+      state.db.update(subscriptions).set({ status: "canceled" })
+        .where(and(eq(subscriptions.id, subscriptionId), inArray(subscriptions.status, ["active", "past_due"]))).run();
+      state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: actor.id, action: "subscription.canceled_by_admin", targetType: "subscription", targetId: subscriptionId,
+        metaJson: JSON.stringify({ userId: sub.userId, planId: sub.planId, previousStatus: sub.status, reason: parsed.data.reason }), createdAt: now }).run();
+      return "canceled" as const;
+    }).immediate();
+  }
+  if (result === "not_found") return c.json({ ok: false, error: "subscription_not_found", ...rid }, 404);
+  if (result === "pending_invoice") return c.json({ ok: false, error: "subscription_renewal_invoice_pending", ...rid }, 409);
+  if (result === "not_cancellable") return c.json({ ok: false, error: "subscription_not_cancellable", ...rid }, 409);
+  return c.json({ ok: true, id: subscriptionId, ...rid });
+});
+
 admin.get("/users/lookup", requirePermission("credits:adjust"), async (c) => {
   const query = (c.req.query("q") || "").trim();
   if (query.length < 3 || query.length > 254) {
@@ -1172,6 +1279,8 @@ admin.get("/security/login-attempts", requirePermission("admin:read"), async (c)
 
 
 
+const toIso = (v: unknown): string | null => { if (v == null) return null; const d = v instanceof Date ? v : new Date(typeof v === "number" ? v : String(v)); return Number.isFinite(d.getTime()) ? d.toISOString() : null; };
+
 admin.get("/settings", requirePermission("admin:read"), async (c) => {
   if (isPg()) {
     const row = (await pg().query(
@@ -1182,7 +1291,7 @@ admin.get("/settings", requirePermission("admin:read"), async (c) => {
       maintenanceEnabled: row.maintenance_enabled === true,
       maintenanceMessage: row.maintenance_message,
       updatedBy: row.updated_by ?? null,
-      updatedAt: row.updated_at ?? null,
+      updatedAt: toIso(row.updated_at),
     } : null });
   }
   const row = state.sqlite.prepare(
@@ -1193,7 +1302,7 @@ admin.get("/settings", requirePermission("admin:read"), async (c) => {
     maintenanceEnabled: row.maintenance_enabled === 1,
     maintenanceMessage: row.maintenance_message,
     updatedBy: row.updated_by ?? null,
-    updatedAt: row.updated_at ?? null,
+    updatedAt: toIso(row.updated_at),
   } : null });
 });
 
@@ -1207,10 +1316,10 @@ admin.patch("/settings", requirePermission("admin:write"), async (c) => {
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const userId = c.get("user").id;
   const now = new Date();
-  invalidateAdminRuntimeSettingsCache();
 
   if (isPg()) {
-    const result = await pg().query(
+    const result = await tx(async (cx) => {
+    const upserted = await cx.query(
       `INSERT INTO admin_settings(id,maintenance_enabled,maintenance_message,updated_by,updated_at)
        VALUES('global',$1,$2,$3,$4)
        ON CONFLICT(id) DO UPDATE SET
@@ -1221,17 +1330,21 @@ admin.patch("/settings", requirePermission("admin:write"), async (c) => {
        RETURNING id,maintenance_enabled,maintenance_message,updated_by,updated_at`,
       [parsed.data.maintenanceEnabled, parsed.data.maintenanceMessage, userId, now],
     );
-    await pg().query(
+    await cx.query(
       `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
        VALUES($1,$2,'admin.settings.updated','admin_settings','global',$3::jsonb,$4)`,
       [randomUUID(), userId, JSON.stringify(parsed.data), now],
     );
+    return upserted;
+    });
+    // Invalidate only after the commit so a concurrent reader cannot re-cache the old value.
+    invalidateAdminRuntimeSettingsCache();
     return c.json({ ok: true, settings: {
       id: result.rows[0].id,
       maintenanceEnabled: result.rows[0].maintenance_enabled === true,
       maintenanceMessage: result.rows[0].maintenance_message,
       updatedBy: result.rows[0].updated_by,
-      updatedAt: result.rows[0].updated_at,
+      updatedAt: toIso(result.rows[0].updated_at),
     }});
   }
 
@@ -1252,13 +1365,14 @@ admin.patch("/settings", requirePermission("admin:write"), async (c) => {
       "SELECT id,maintenance_enabled,maintenance_message,updated_by,updated_at FROM admin_settings WHERE id='global'",
     ).get() as any;
   }).immediate();
+  invalidateAdminRuntimeSettingsCache();
 
   return c.json({ ok: true, settings: {
     id: result.id,
     maintenanceEnabled: result.maintenance_enabled === 1,
     maintenanceMessage: result.maintenance_message,
     updatedBy: result.updated_by,
-    updatedAt: result.updated_at,
+    updatedAt: toIso(result.updated_at),
   }});
 });
 
