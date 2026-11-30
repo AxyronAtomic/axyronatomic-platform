@@ -30,6 +30,7 @@ app.use("/api/*", async (c, next) => {
   const incoming = c.req.header("x-request-id") || "";
   const requestId = /^[A-Za-z0-9._:-]{8,128}$/.test(incoming) ? incoming : randomUUID();
   c.header("x-request-id", requestId);
+  c.header("strict-transport-security", "max-age=31536000; includeSubDomains");
   c.header("x-content-type-options", "nosniff");
   c.header("x-frame-options", "DENY");
   c.header("referrer-policy", "no-referrer");
