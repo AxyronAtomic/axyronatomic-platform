@@ -161,10 +161,14 @@ admin.get("/crypto-receipts", requirePermission("billing:manage"), async (c) => 
 admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (c) => {
   const limitRaw = c.req.query("limit") ?? "100";
   const limit = Number(limitRaw);
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+    return c.json({ ok: false, error: "invalid_limit" }, 400);
+  }
   if (!isPg()) return c.json({ ok: false, error: "crypto_reconciliation_requires_postgres" }, 503);
 
-  // Read-only reconciliation across invoice, on-chain receipt, subscription and credit ledger.
+  // Read-only: match each subscription grant to this invoice's exact on-chain tx idempotency key.
+  // amount_usd_cents is copied from the invoice at receipt creation; it is not an independent
+  // chain amount measurement, so this diagnostic deliberately does not compare those values.
   const rows = (await pg().query(
     `SELECT
       i.id AS "invoiceId",
@@ -180,30 +184,40 @@ admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (
       CASE
         WHEN COALESCE(i.meta_json->>'credits', '') ~ '^[0-9]+$'
         THEN (i.meta_json->>'credits')::bigint
-        ELSE 0
+        ELSE NULL
       END AS "expectedCredits",
+      (COALESCE(i.meta_json->>'credits', '') ~ '^[0-9]+$') AS "creditsMetadataValid",
       r.id AS "receiptId",
       r.status AS "receiptStatus",
       r.network,
       r.asset,
       r.tx_hash AS "txHash",
-      r.amount_usd_cents AS "receiptAmountCents",
       r.confirmations,
       r.block_number AS "blockNumber",
       r.verified_at AS "verifiedAt",
-      (SELECT s.status FROM subscriptions s
-        WHERE s.id=i.meta_json->>'subscriptionId' AND s.user_id=i.user_id LIMIT 1) AS "subscriptionStatus",
-      (SELECT COUNT(*)::int FROM credit_ledger l
-        WHERE l.ref_type='subscription' AND l.ref_id=i.meta_json->>'subscriptionId'
-          AND l.type='grant_subscription') AS "grantCount",
-      (SELECT COALESCE(SUM(l.amount),0)::bigint FROM credit_ledger l
-        WHERE l.ref_type='subscription' AND l.ref_id=i.meta_json->>'subscriptionId'
-          AND l.type='grant_subscription') AS "grantedCredits"
+      s.status AS "subscriptionStatus",
+      s.current_period_end AS "subscriptionPeriodEnd",
+      COALESCE(g.grant_count, 0)::int AS "subscriptionGrantCount",
+      COALESCE(g.granted_credits, 0)::bigint AS "grantedCredits"
     FROM invoices i
-    JOIN users u ON u.id=i.user_id
-    LEFT JOIN crypto_payment_receipts r ON r.invoice_id=i.id
-    WHERE i.provider='trust_wallet'
-    ORDER BY i.created_at DESC,i.id DESC
+    JOIN users u ON u.id = i.user_id
+    LEFT JOIN crypto_payment_receipts r ON r.invoice_id = i.id
+    LEFT JOIN subscriptions s
+      ON s.id = i.meta_json->>'subscriptionId' AND s.user_id = i.user_id
+    LEFT JOIN LATERAL (
+      SELECT COUNT(*) AS grant_count, COALESCE(SUM(l.amount), 0) AS granted_credits
+      FROM credit_ledger l
+      WHERE l.user_id = i.user_id
+        AND l.type = 'grant_subscription'
+        AND l.source = 'subscription'
+        AND l.ref_type = 'subscription'
+        AND l.ref_id = i.meta_json->>'subscriptionId'
+        AND l.idempotency_key = 'trust_wallet:' || r.network || ':' || r.tx_hash
+    ) g ON TRUE
+    WHERE i.provider = 'trust_wallet'
+      AND i.kind = 'subscription'
+      AND i.status IN ('pending', 'paid')
+    ORDER BY i.created_at DESC, i.id DESC
     LIMIT $1`,
     [limit],
   )).rows;
@@ -212,23 +226,27 @@ admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (
     const issues: string[] = [];
     const invoiceStatus = String(row.invoiceStatus);
     const receiptStatus = row.receiptStatus == null ? null : String(row.receiptStatus);
-    const expectedCredits = Number(row.expectedCredits ?? 0);
-    const grantedCredits = Number(row.grantedCredits ?? 0);
+    const expectedCredits = row.expectedCredits == null ? null : Number(row.expectedCredits);
+
+    if (row.receiptId && String(row.currency).toUpperCase() !== "USD") issues.push("unsupported_invoice_currency");
+    if (receiptStatus === "rejected") issues.push("receipt_rejected");
+    if (receiptStatus === "confirmed" && invoiceStatus !== "paid") issues.push("receipt_confirmed_invoice_unpaid");
     if (invoiceStatus === "paid" && !row.receiptId) issues.push("paid_invoice_missing_receipt");
     if (invoiceStatus === "paid" && receiptStatus !== "confirmed") issues.push("paid_invoice_receipt_not_confirmed");
-    if (receiptStatus === "confirmed" && invoiceStatus !== "paid") issues.push("receipt_confirmed_invoice_unpaid");
-    if (receiptStatus && Number(row.receiptAmountCents) !== Number(row.invoiceAmountCents)) issues.push("amount_mismatch");
-    if (invoiceStatus === "paid" && row.invoiceKind === "subscription" && !row.subscriptionStatus) issues.push("paid_subscription_missing");
-    if (invoiceStatus === "paid" && expectedCredits > 0 &&
-        (Number(row.grantCount ?? 0) < 1 || grantedCredits !== expectedCredits)) {
+    if (invoiceStatus === "paid" && !row.subscriptionStatus) issues.push("paid_subscription_missing");
+    if (invoiceStatus === "paid" && row.creditsMetadataValid !== true) issues.push("invalid_credit_metadata");
+    if (invoiceStatus === "paid" && row.creditsMetadataValid === true && expectedCredits! > 0 &&
+        (Number(row.subscriptionGrantCount ?? 0) !== 1 || Number(row.grantedCredits ?? 0) !== expectedCredits)) {
       issues.push("subscription_credit_grant_mismatch");
     }
+
     const reconciliationStatus = issues.length ? issues[0]
       : invoiceStatus === "pending" && !receiptStatus ? "awaiting_receipt"
       : invoiceStatus === "pending" && receiptStatus === "pending" ? "awaiting_confirmations"
       : "consistent";
     return { ...row, issues, reconciliationStatus };
   });
+
   const summary = items.reduce((acc: Record<string, number>, row: any) => {
     const key = row.issues.length ? "attention" : row.reconciliationStatus;
     acc[key] = (acc[key] ?? 0) + 1;
