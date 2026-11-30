@@ -1067,8 +1067,11 @@ async function run(el, form) {
     if (r && r.workerTokenOnce) {
       const tokenPanel = document.createElement('section');
       tokenPanel.className = 'panel danger-zone';
-      tokenPanel.innerHTML = '<h3>Credencial del trabajador — visible una sola vez</h3><p>Copiala ahora y guárdala en un gestor seguro. No vuelvas a compartirla.</p><code></code><div class="row-actions"><button type="button" class="btn btn-outline" data-copy-worker-token>Copiar token</button></div>';
+      tokenPanel.innerHTML = '<h3>Credencial del trabajador — visible una sola vez</h3><p>Copiala ahora y guárdala en un gestor seguro. No vuelvas a compartirla.</p><p data-worker-token-expiry></p><p data-worker-token-id></p><p>En Railway, servicio @axyron/inference-agent: reemplaza únicamente GPU_BRIDGE_WORKER_TOKEN. Mantén GPU_BRIDGE_WORKER_SESSION_ID sin cambios.</p><p class="muted">La rotación invalida el token anterior y revoca las autorizaciones de trabajos existentes; vuelve a autorizar los trabajos que deban continuar.</p><code></code><div class="row-actions"><button type="button" class="btn btn-outline" data-copy-worker-token>Copiar token</button></div>';
       $('code', tokenPanel).textContent = r.workerTokenOnce;
+      const expiry = r.expiresAt ? new Date(r.expiresAt) : null;
+      tokenPanel.querySelector('[data-worker-token-expiry]').textContent = expiry && Number.isFinite(expiry.getTime()) ? 'Caduca: ' + expiry.toLocaleString() : 'Caducidad: consulta el registro de la operación.';
+      tokenPanel.querySelector('[data-worker-token-id]').textContent = 'Worker ID: ' + String(r.workerId || '—');
       main.prepend(tokenPanel);
       tokenPanel.querySelector('[data-copy-worker-token]').addEventListener('click', () => navigator.clipboard.writeText(r.workerTokenOnce).then(() => toast('Token copiado')).catch(() => toast('No se pudo copiar; selecciona el token manualmente.', 'err')));
     }
