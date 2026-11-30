@@ -603,14 +603,6 @@ async function api(key, o = {}) {
     else if (key === 'payments') rows = normalizeInvoices(s.invoices || [], s.users || []);
     else if (key === 'inferences') rows = normalizeJobs(s.jobs || [], s.users || []);
     else rows = normalizeAudit(s.audit || []);
-    if (key === 'audit') {
-      const scope = String(o.query?.scope || '');
-      if (!['', 'support'].includes(scope)) throw new ApiError(400, 'Filtro de auditoría no válido.', 'invalid_audit_scope');
-      if (scope === 'support') {
-        rows = rows.filter(row => row.action.startsWith('support.') ||
-          row.target.startsWith('support_ticket:') || row.target.startsWith('support_notification_outbox:'));
-      }
-    }
     const page = paginate(rows, o.query || {});
     if (key === 'payments') {
       const [receiptData, reconciliationData] = await Promise.all([
