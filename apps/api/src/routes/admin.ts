@@ -198,7 +198,8 @@ admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (
       s.status AS "subscriptionStatus",
       s.current_period_end AS "subscriptionPeriodEnd",
       COALESCE(g.grant_count, 0)::int AS "subscriptionGrantCount",
-      COALESCE(g.granted_credits, 0)::bigint AS "grantedCredits"
+      COALESCE(g.granted_credits, 0)::bigint AS "grantedCredits",
+      COALESCE(audit.events, '[]'::jsonb) AS "auditEvents"
     FROM invoices i
     JOIN users u ON u.id = i.user_id
     LEFT JOIN crypto_payment_receipts r ON r.invoice_id = i.id
@@ -214,6 +215,28 @@ admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (
         AND l.ref_id = i.meta_json->>'subscriptionId'
         AND l.idempotency_key = 'trust_wallet:' || r.network || ':' || r.tx_hash
     ) g ON TRUE
+    LEFT JOIN LATERAL (
+      SELECT jsonb_agg(
+        jsonb_build_object(
+          'action', a.action,
+          'actorEmail', actor.email,
+          'createdAt', a.created_at,
+          'network', a.meta_json->>'network',
+          'asset', a.meta_json->>'asset',
+          'confirmations', a.meta_json->>'confirmations',
+          'providerStatus', a.meta_json->>'providerStatus',
+          'reason', a.meta_json->>'reason'
+        ) ORDER BY a.created_at ASC, a.id ASC
+      ) AS events
+      FROM (
+        SELECT id, actor_user_id, action, meta_json, created_at
+        FROM audit_log
+        WHERE target_type = 'invoice' AND target_id = i.id
+        ORDER BY created_at ASC, id ASC
+        LIMIT 20
+      ) a
+      LEFT JOIN users actor ON actor.id = a.actor_user_id
+    ) audit ON TRUE
     WHERE i.provider = 'trust_wallet'
       AND i.kind = 'subscription'
       AND i.status IN ('pending', 'paid')
