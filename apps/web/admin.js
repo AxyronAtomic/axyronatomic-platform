@@ -39,7 +39,36 @@ function donut(it) {
   if (!tot) return empty();
   return `<div class="donut"><svg viewBox="0 0 120 120" role="img" aria-label="Distribución por modelo"><g transform="rotate(-90 60 60)" fill="none" stroke-width="16">${it.map((v, i) => { const l = v.credits / tot * C, s = `<circle cx="60" cy="60" r="${R}" stroke="${col[i % 5]}" stroke-dasharray="${l} ${C - l}" stroke-dashoffset="${-off}"/>`; off += l; return s; }).join('')}</g><text x="60" y="58" text-anchor="middle" class="dn">${n(tot)}</text><text x="60" y="72" text-anchor="middle" class="axis">créditos</text></svg><ul>${it.map((v, i) => `<li><i style="background:${col[i % 5]}"></i>${e(v.name)}<b>${Math.round(v.credits / tot * 100)}%</b></li>`).join('')}</ul></div>`;
 }
-const act = a => `<li class="act"><span class="act-ic t-${e(a.type)}">${ic({ login: 'user', inference: 'spark', purchase: 'coin', payment: 'card', plan: 'receipt', core: 'cpu', device: 'device', security: 'shield', credits: 'coin' }[a.type] || 'list')}</span><div><b>${e(a.desc)}</b><small>${fd(a.date)}</small></div></li>`;
+const act = a => {
+  const support = ['support_new_ticket', 'support_customer_reply'].includes(a.kind);
+  const icon = a.kind === 'support_new_ticket' || a.kind === 'support_customer_reply' ? 'help'
+    : ({ login: 'user', inference: 'spark', purchase: 'coin', payment: 'card', plan: 'receipt', core: 'cpu', device: 'device', security: 'shield', credits: 'coin' }[a.kind] || 'list');
+  return `<li class="act notif-item ${a.readAt ? 'is-read' : 'is-unread'}">
+    <span class="act-ic t-${e(a.kind)}">${ic(icon)}</span>
+    <div class="notif-copy"><b>${e(a.title)}</b><p>${e(a.message)}</p><small>${fd(a.date)}</small>
+      <div class="notif-actions">${support ? `<a href="#/soporte" data-notification-open="${e(a.id)}">Ver soporte</a>` : ''}
+      ${a.readAt ? '' : `<button type="button" data-notification-read="${e(a.id)}">Marcar leída</button>`}</div>
+    </div>
+  </li>`;
+};
+function renderNotificationPopover(data) {
+  const bell = $('#bell');
+  let count = bell.querySelector('[data-notification-count]');
+  if (!count) {
+    count = document.createElement('span');
+    count.className = 'notification-count';
+    count.dataset.notificationCount = '';
+    count.setAttribute('aria-live', 'polite');
+    bell.append(count);
+  }
+  const unread = Math.max(0, Number(data.unreadCount || 0));
+  count.textContent = unread > 99 ? '99+' : String(unread);
+  count.hidden = unread === 0;
+  const items = Array.isArray(data.items) ? data.items : [];
+  return `<div class="notif-head"><b>Notificaciones</b><span>${unread} sin leer</span></div>
+    ${unread ? '<div class="notif-toolbar"><button type="button" data-notification-read-all>Marcar todas como leídas</button></div>' : ''}
+    <ul class="acts">${items.length ? items.map(act).join('') : empty('No hay notificaciones recientes.')}</ul>`;
+}
 const av = nm => `<span class="avatar">${e((nm || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span>`;
 
 const V = {};
@@ -357,7 +386,23 @@ if (DEMO) $('#demo').hidden = false;
 const closeNav = () => { document.body.classList.remove('navopen'); $$('.pop').forEach(p => p.hidden = true); };
 $('#burger').onclick = () => document.body.classList.toggle('navopen');
 $('#scrim').onclick = closeNav;
-$('#bell').onclick = async ev => { ev.stopPropagation(); const p = $('#notif'); p.hidden = !p.hidden; $('#umenu').hidden = true; if (!p.hidden) { p.innerHTML = '<p class="muted">Cargando…</p>'; try { const a = await api('notifications'); p.innerHTML = `<b>Notificaciones</b><ul class="acts">${a.items.length ? a.items.map(act).join('') : empty()}</ul>`; } catch (x) { p.innerHTML = `<p class="muted">${e(errOf(x)[0])}</p>`; } } };
+async function refreshAdminNotifications() {
+  const p = $('#notif');
+  p.innerHTML = '<p class="muted">Cargando notificaciones…</p>';
+  try {
+    const data = await api('notifications');
+    p.innerHTML = renderNotificationPopover(data);
+  } catch (x) {
+    p.innerHTML = `<p class="muted">${e(errOf(x)[0])}</p><button type="button" class="btn btn-outline" data-notification-refresh>Reintentar</button>`;
+  }
+}
+$('#bell').onclick = async ev => {
+  ev.stopPropagation();
+  const p = $('#notif');
+  p.hidden = !p.hidden;
+  $('#umenu').hidden = true;
+  if (!p.hidden) await refreshAdminNotifications();
+};
 $('#ubtn').onclick = ev => { ev.stopPropagation(); const p = $('#umenu'); p.hidden = !p.hidden; $('#notif').hidden = true; };
 document.addEventListener('click', ev => { if (!ev.target.closest('.pop,#bell,#ubtn')) $$('.pop').forEach(p => p.hidden = true); });
 $('#gs').addEventListener('keydown', ev => { if (ev.key === 'Enter') { S.q2.users = ev.target.value; S.pg.users = 1; if (cur() === 'usuarios') show(); else location.hash = '#/usuarios'; } });
@@ -1147,6 +1192,30 @@ document.addEventListener('submit', ev => {
 });
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
+  if (t.hasAttribute('data-notification-refresh')) { refreshAdminNotifications(); return; }
+  if (t.hasAttribute('data-notification-read')) {
+    const id = t.dataset.notificationRead;
+    t.disabled = true;
+    api('notifications', { method: 'POST', path: '/' + id })
+      .then(() => refreshAdminNotifications())
+      .catch(x => { toast(errOf(x)[0] + (x.message ? ': ' + x.message : ''), 'err'); t.disabled = false; });
+    return;
+  }
+  if (t.hasAttribute('data-notification-read-all')) {
+    t.disabled = true;
+    api('notifications', { method: 'POST', path: '/read-all' })
+      .then(() => refreshAdminNotifications())
+      .catch(x => { toast(errOf(x)[0] + (x.message ? ': ' + x.message : ''), 'err'); t.disabled = false; });
+    return;
+  }
+  if (t.hasAttribute('data-notification-open')) {
+    ev.preventDefault();
+    const id = t.dataset.notificationOpen;
+    api('notifications', { method: 'POST', path: '/' + id })
+      .catch(x => toast(errOf(x)[0] + (x.message ? ': ' + x.message : ''), 'err'))
+      .finally(() => { $('#notif').hidden = true; location.hash = '#/soporte'; });
+    return;
+  }
   if (t.hasAttribute('data-aee-core-recheck')) { recheckAeeCoreRequest(t); return; }
   if (t.hasAttribute('data-aee-core-close')) { t.closest('[data-aee-core-pending]')?.remove(); return; }
   if (t.hasAttribute('data-aee-task-complete-recheck')) { recheckAeeWorkerTaskCompletion(t); return; }
