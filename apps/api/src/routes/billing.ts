@@ -16,14 +16,13 @@ import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 export const billing = new Hono<Authed>();
 
 billing.get("/public-catalog", async (c) => {
-  // Public pricing catalog: expose the active commercial catalog exactly as
-  // configured in the backend, including monthly and annual intervals.
-  // A plan can be visible here before it becomes purchasable; checkout still
-  // requires a positive configured credit allowance.
+  // Public pricing catalog: expose the commercial prices configured in the
+  // backend, including monthly and annual intervals. Availability for checkout
+  // is reported separately so the homepage never invents or hardcodes prices.
   if (isPg()) {
     const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at
       FROM plans
-      WHERE active=true
+      WHERE lower(name) IN ('starter', 'professional', 'advanced', 'business', 'business plus')
       ORDER BY created_at ASC, id ASC`);
     return c.json({
       ok: true,
