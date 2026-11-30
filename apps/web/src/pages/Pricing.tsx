@@ -40,7 +40,7 @@ export function Pricing() {
             const entry = grouped.get(key) || { name: key, active: true, purchasable: true };
             entry[planInterval(plan.interval)] = plan;
             entry.active = entry.active && plan.active !== false;
-            entry.purchasable = entry.purchasable && plan.purchasable === true;
+            entry.purchasable = entry.purchasable && plan.active !== false && plan.purchasable === true;
             grouped.set(key, entry);
           });
           setPlans(Array.from(grouped.values()));
