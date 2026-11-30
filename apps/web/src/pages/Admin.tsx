@@ -80,16 +80,19 @@ export function Admin() {
   async function load() {
     setRefreshing(true);
     try {
-      const [summary, gpuBridge, aee] = await Promise.all([
+      const [summary, gpuBridge, aee, aeeHealth, aeeMetrics, aeeWorkers] = await Promise.all([
         api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/admin/gpu-bridge/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/aee/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/aee/orchestration/health", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/aee/orchestration/metrics", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/aee/orchestration/workers?limit=100", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
       ]);
       setData(summary);
       setBridge(gpuBridge);
       setAeeData(aee);
-      setAeeMemory({ ok: false, error: "admin_aee_memory_not_integrated" });
-      setAeeBoundary({ ok: false, error: "admin_aee_boundary_not_integrated" });
+      setAeeBoundary({ health: aeeHealth, metrics: aeeMetrics, workers: aeeWorkers });
+      setAeeMemory({ ok: false, error: "aee_memory_endpoint_not_available" });
       setPhaseData({});
       setLastUpdated(new Date());
     } finally {
@@ -97,9 +100,39 @@ export function Admin() {
     }
   }
   useEffect(() => { load(); }, []);
-  async function putAeeMemory() { setPhaseMsg("Memoria AEE admin no integrada en API; usar contratos AEE gobernados."); }
-  async function phasePost(_url:string, _body:any){ setPhaseMsg("Acción AEE admin no integrada en esta UI/API. Requiere contrato gobernado y autorización."); }
-  async function runAeeAction() { setAeeResult({ ok: false, error: "aee_action_requires_governed_authorization", note: "Usa /api/aee/core/actions con authorizationRequestId/authorizationNonce y permisos adecuados." }); }
+  async function putAeeMemory() { setPhaseMsg("La memoria persistente no expone todavía un endpoint administrativo seguro; no se simula."); }
+  async function phasePost(_url:string, _body:any){ setPhaseMsg("Las mutaciones AEE requieren autorización gobernada; esta vista solo ejecuta acciones con contrato explícito."); }
+  async function runAeeAction() {
+    const authorization = await api("/api/aee/governance/authorize", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({
+        engine: aeeEngine,
+        action: aeeAction,
+        resource: { type: aeeEngine === "atomic_core" ? "aee_core" : `aee_${aeeEngine}`, id: "core" },
+        payload: {},
+        nonce: crypto.randomUUID(),
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    });
+    if (!authorization?.ok || !authorization?.requestId) {
+      setAeeResult(authorization);
+      return;
+    }
+    const execution = await api("/api/aee/core/actions", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({
+        engine: aeeEngine,
+        action: aeeAction,
+        payload: {},
+        authorizationRequestId: authorization.requestId,
+        authorizationNonce: crypto.randomUUID(),
+      }),
+    });
+    setAeeResult(execution);
+    await load();
+  }
   async function reconcilePageRun() { const r = await api("/api/admin/qvapay/reconcile-page", { method: "POST", auth: true, body: JSON.stringify({ page: reconcilePage, take: 50 }) }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); if (r?.nextPage) setReconcilePage(r.nextPage); await load(); }
   async function loadGpuUsage() {
     setGpuUsageLoading(true);
@@ -314,8 +347,8 @@ export function Admin() {
           <div className="admin-actions"><button onClick={runAeeAction}>Coordinar acción</button><button onClick={putAeeMemory}>Guardar memoria</button></div>
           {aeeResult ? <pre>{JSON.stringify(aeeResult, null, 2)}</pre> : null}
           <div className="admin-engine-list">{asArray(aeeData?.engines).map((en:any)=><div key={en.id}><strong>{en.name}</strong><span>{en.status}</span><small>{en.notes}</small></div>)}</div>
-          <details><summary>Boundary GPU Bridge · read-only</summary><pre>{JSON.stringify(aeeBoundary, null, 2)}</pre></details>
-          <details><summary>Memory local · SQLite dev</summary><pre>{JSON.stringify(aeeMemory, null, 2)}</pre></details>
+          <details><summary>Orchestration AEE · health / metrics / workers</summary><pre>{JSON.stringify(aeeBoundary, null, 2)}</pre></details>
+          <details><summary>Memoria AEE · estado de integración</summary><pre>{JSON.stringify(aeeMemory, null, 2)}</pre></details>
           {phaseMsg?<pre>{phaseMsg}</pre>:null}
         </article>
 
