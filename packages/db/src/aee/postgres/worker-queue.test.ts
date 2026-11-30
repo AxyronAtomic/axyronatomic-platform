@@ -523,10 +523,15 @@ test("PostgreSQL dead-letter requeue resets retry budget but never revives expir
     await queue.fail(liveId, lease, "retry budget exhausted", new Date(now.getTime() + 1));
     const dead = await queue.getTask(liveId);
     assert.equal(dead?.status, "dead_letter");
-    assert.equal(await queue.requeue(liveId, new Date(now.getTime() + 2)), true);
+    assert.equal(await queue.requeue(liveId, { actorUserId: "admin-1", reason: "manual retry" }, new Date(now.getTime() + 2)), true);
     const queued = await queue.getTask(liveId);
     assert.equal(queued?.status, "queued");
     assert.equal(queued?.attempts, 0);
+    const event = (await _pool.query("SELECT action,actor_user_id,reason,meta_json FROM aee_worker_task_events WHERE task_id=$1", [liveId])).rows[0];
+    assert.equal(event.action, "requeued");
+    assert.equal(event.actor_user_id, "admin-1");
+    assert.equal(event.reason, "manual retry");
+    assert.deepEqual(event.meta_json, { previousAttempts: 1, previousLastError: "retry budget exhausted" });
 
     const expiredId = randomUUID();
     const expiredTask = { ...makeTask(expiredId), deadlineAt: new Date(now.getTime() + 10) };
@@ -535,8 +540,9 @@ test("PostgreSQL dead-letter requeue resets retry budget but never revives expir
     assert.ok(expiredLease);
     await queue.reapExpired(new Date(now.getTime() + 10));
     assert.equal((await queue.getTask(expiredId))?.status, "dead_letter");
-    assert.equal(await queue.requeue(expiredId, new Date(now.getTime() + 10)), false);
+    assert.equal(await queue.requeue(expiredId, { actorUserId: "admin-1", reason: "manual retry" }, new Date(now.getTime() + 10)), false);
     assert.equal((await queue.getTask(expiredId))?.status, "dead_letter");
+    assert.equal((await _pool.query("SELECT count(*)::int AS n FROM aee_worker_task_events WHERE task_id=$1", [expiredId])).rows[0].n, 0);
   });
 });
 

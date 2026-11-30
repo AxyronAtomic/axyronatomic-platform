@@ -175,7 +175,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 ### Pendiente tras esta actualización
 
 - F2 (inanición del claim): implementación añadida en `main` con paginación keyset en SQLite/PostgreSQL y regresiones para más de 100 tareas incompatibles antes de una elegible; pruebas añadidas, pendientes de ejecución. No se marca PASS.
-- F3 implementado en `main` (backoff lineal acotado en `fail`, columna `available_at_ms` y migraciones SQLite/PostgreSQL), pendiente de ejecutar pruebas. F5 (reloj de base de datos), F6 (secuencia fencing global) y F7 (auditoría de `requeue`) siguen abiertos.
+- F3 implementado en `main` (backoff lineal acotado en `fail`, columna `available_at_ms` y migraciones SQLite/PostgreSQL), pendiente de ejecutar pruebas. F7 implementado en `main` (auditoría durable de `requeue` con actor, motivo y estado previo), pendiente de ejecutar pruebas. F5 (reloj de base de datos) y F6 (secuencia fencing global) siguen abiertos.
 - Validación externa autorizada (staging, object storage real, QvaPay real, inferencia GPU real), CI remoto del HEAD, drills de restore/rollback y aceptación legal/IP continúan pendientes.
 
 ## Implementado en el código (sin presumir validación externa)
@@ -831,3 +831,13 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - `DurableWorkerTaskRecord` expone `availableAt` para observabilidad. Las pruebas SQLite/PostgreSQL de reintento se actualizaron para cubrir la ventana de backoff.
 - **Pruebas ejecutadas:** no se ejecutó la suite. Se ejecutó una comprobación manual en SQLite en memoria: el fallo deja `availableAt = now + 1001 ms`, no se reclama a `+2 ms`, sí a `+1001 ms`, y completa correctamente. **Typecheck:** PASS. **Build:** PASS. **PostgreSQL real:** no ejecutado. **CI/Actions:** no utilizados.
 - **Pendiente:** ejecutar las pruebas SQLite/PostgreSQL y aplicar/validar la migración en PostgreSQL autorizado.
+
+
+### AEE cola: auditoría durable de `requeue` (F7) — 2026-11-30
+
+- Nueva tabla `aee_worker_task_events` (SQLite `0039_aee_worker_task_events`, PostgreSQL `0039_aee_worker_task_events.sql`) con `task_id`, `action`, `actor_user_id`, `reason`, `meta_json` y `created_at_ms`.
+- `requeue` ahora exige `{ actorUserId, reason }`; el evento se inserta en la misma transacción que el cambio de estado. El `meta_json` conserva `previousAttempts` y `previousLastError`. Un requeue rechazado (tarea no `dead_letter`, deadline vencido o carrera) no escribe evento.
+- PostgreSQL `requeue` pasa a usar transacción con `SELECT ... FOR UPDATE`; además corrige el reset de `available_at_ms` que faltaba en esa implementación tras F3.
+- El puerto `AeeTaskQueuePort` y el tipo exportado `AeeWorkerTaskRequeueAudit` reflejan la nueva firma. Las pruebas SQLite/PostgreSQL verifican el evento exitoso y la ausencia de evento en un requeue rechazado.
+- **Pruebas ejecutadas:** no se ejecutó la suite. Comprobación manual en SQLite en memoria: evento con actor/motivo y estado previo, rechazo de motivo vacío y ausencia de evento en tarea expirada. **Typecheck:** PASS. **Build:** PASS. **PostgreSQL real:** no ejecutado. **CI/Actions:** no utilizados.
+- **Pendiente:** ejecutar pruebas SQLite/PostgreSQL y aplicar/validar la migración `0039` en PostgreSQL autorizado.

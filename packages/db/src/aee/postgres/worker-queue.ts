@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { randomUUID } from "node:crypto";
 import {
   AEE_WORKER_CAPABILITIES,
   AEE_WORKER_TEAMS,
@@ -11,6 +12,7 @@ import {
   type AeeWorkerTask,
 } from "@axyron/aee-contracts";
 import type {
+  AeeWorkerTaskRequeueAudit,
   DurableWorkerTaskRecord,
   DurableWorkerTaskStatus,
 } from "../sqlite/worker-queue.ts";
@@ -89,6 +91,17 @@ function dateMs(value: Date, label: string): number {
   try { n = Date.prototype.getTime.call(value); } catch { /* reject non-Date receivers */ }
   if (!Number.isSafeInteger(n)) throw new Error(`invalid_${label}`);
   return n;
+}
+function normalizeRequeueAudit(value: AeeWorkerTaskRequeueAudit): { actorUserId: string | null; reason: string } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_requeue_audit");
+  const actor = value.actorUserId;
+  if (actor !== null && (typeof actor !== "string" || !actor.trim() || actor.length > 128)) {
+    throw new Error("invalid_requeue_audit");
+  }
+  if (typeof value.reason !== "string" || !value.reason.trim() || value.reason.length > 500) {
+    throw new Error("invalid_requeue_audit");
+  }
+  return { actorUserId: actor, reason: value.reason.trim() };
 }
 function validateWorkerResult(value: unknown): Readonly<Record<string, unknown>> {
   if (!value || typeof value !== "object" || Array.isArray(value)
@@ -172,7 +185,7 @@ export interface PostgresAeeWorkerQueue {
   fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): Promise<void>;
   reapExpired(now?: Date): Promise<number>;
   claimTask(taskId: string, workerId: string, now?: Date, leaseMs?: number): Promise<AeeWorkerAssignment | null>;
-  requeue(taskId: string, now?: Date): Promise<boolean>;
+  requeue(taskId: string, audit: AeeWorkerTaskRequeueAudit, now?: Date): Promise<boolean>;
   getWorker(workerId: string): Promise<DurableWorkerRecord | null>;
   listWorkers(limit?: number): Promise<DurableWorkerRecord[]>;
   getTask(taskId: string): Promise<DurableWorkerTaskRecord | null>;
@@ -485,14 +498,41 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         throw error;
       } finally { client.release(); }
     },
-    async requeue(taskId, now = new Date()) {
+    async requeue(taskId, audit, now = new Date()) {
       if (typeof taskId !== "string" || !taskId.trim()) throw new Error("invalid_task_id");
+      const safeAudit = normalizeRequeueAudit(audit);
       const nowMs = dateMs(now, "now");
-      const result = await pool.query(`UPDATE aee_worker_tasks SET status='queued', attempts=0,
-        worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL, updated_at_ms=$1
-        WHERE id=$2 AND status='dead_letter'
-          AND (task_json->>'deadlineAt')::timestamptz > to_timestamp($1 / 1000.0)`, [nowMs, taskId]);
-      return result.rowCount === 1;
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const r = await client.query(
+          "SELECT status,task_json,attempts,last_error FROM aee_worker_tasks WHERE id=$1 FOR UPDATE",
+          [taskId],
+        );
+        const row = r.rows[0] as Row | undefined;
+        if (!row || row.status !== "dead_letter") { await client.query("COMMIT"); return false; }
+        const task = decode<AeeWorkerTask>(row.task_json);
+        if (dateMs(new Date(task.deadlineAt), "task_deadline_at") <= nowMs) {
+          await client.query("COMMIT"); return false;
+        }
+        const result = await client.query(`UPDATE aee_worker_tasks SET status='queued', attempts=0,
+          available_at_ms=$1, worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL, updated_at_ms=$1
+          WHERE id=$2 AND status='dead_letter'`, [nowMs, taskId]);
+        if (result.rowCount !== 1) { await client.query("COMMIT"); return false; }
+        await client.query(`INSERT INTO aee_worker_task_events
+          (id,task_id,action,actor_user_id,reason,meta_json,created_at_ms)
+          VALUES($1,$2,'requeued',$3,$4,$5::jsonb,$6)`,
+          [randomUUID(), taskId, safeAudit.actorUserId, safeAudit.reason,
+           JSON.stringify({ previousAttempts: Number(row.attempts), previousLastError: row.last_error == null ? null : String(row.last_error) }),
+           nowMs]);
+        await client.query("COMMIT");
+        return true;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     },
     async renewLease(taskId, assignment, now = new Date(), leaseMs = 30_000) {
       const nowMs = dateMs(now, "now");

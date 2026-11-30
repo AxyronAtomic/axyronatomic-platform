@@ -178,6 +178,11 @@ export interface AeeOrchestrationStore {
   listDecisions(objectiveId: string, limit?: number): Promise<AeeObjectiveDecisionRecord[]> | AeeObjectiveDecisionRecord[];
 }
 
+export interface AeeTaskRequeueAudit {
+  actorUserId: string | null;
+  reason: string;
+}
+
 /** Minimal queue surface required by the execution engine. */
 export interface AeeTaskQueuePort {
   registerWorker(definition: import("./workers.ts").AeeWorkerDefinition, status?: import("./workers.ts").AeeWorkerStatus, now?: Date): unknown;
@@ -186,7 +191,7 @@ export interface AeeTaskQueuePort {
   claimTask(taskId: string, workerId: string, now?: Date, leaseMs?: number): unknown;
   complete(taskId: string, assignment: import("./workers.ts").AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): unknown;
   fail(taskId: string, assignment: import("./workers.ts").AeeWorkerAssignment, error: string, now?: Date): unknown;
-  requeue(taskId: string, now?: Date): unknown;
+  requeue(taskId: string, audit: AeeTaskRequeueAudit, now?: Date): unknown;
   reapExpired(now?: Date): unknown;
   getTask(taskId: string): unknown;
   listTasks(status?: "queued" | "leased" | "completed" | "dead_letter", limit?: number): unknown;

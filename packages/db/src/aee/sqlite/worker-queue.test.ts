@@ -349,9 +349,14 @@ test("SQLite dead-letter requeue resets retry budget but never revives expired t
     const lease = f.queue.claim(worker.id, now, 100)!;
     f.queue.fail("live-dead-letter-requeue", lease, "retry budget exhausted", new Date(now.getTime() + 1));
     assert.equal(f.queue.getTask("live-dead-letter-requeue")?.status, "dead_letter");
-    assert.equal(f.queue.requeue("live-dead-letter-requeue", new Date(now.getTime() + 2)), true);
+    assert.equal(f.queue.requeue("live-dead-letter-requeue", { actorUserId: "admin-1", reason: "manual retry" }, new Date(now.getTime() + 2)), true);
     assert.equal(f.queue.getTask("live-dead-letter-requeue")?.status, "queued");
     assert.equal(f.queue.getTask("live-dead-letter-requeue")?.attempts, 0);
+    const event = f.db.prepare("SELECT action,actor_user_id,reason,meta_json FROM aee_worker_task_events WHERE task_id=?").get("live-dead-letter-requeue") as any;
+    assert.equal(event.action, "requeued");
+    assert.equal(event.actor_user_id, "admin-1");
+    assert.equal(event.reason, "manual retry");
+    assert.deepEqual(JSON.parse(event.meta_json), { previousAttempts: 1, previousLastError: "retry budget exhausted" });
 
     const expired = {
       ...task("expired-dead-letter-requeue"),
@@ -362,8 +367,9 @@ test("SQLite dead-letter requeue resets retry budget but never revives expired t
     assert.ok(expiredLease);
     f.queue.reapExpired(new Date(now.getTime() + 10));
     assert.equal(f.queue.getTask(expired.id)?.status, "dead_letter");
-    assert.equal(f.queue.requeue(expired.id, new Date(now.getTime() + 10)), false);
+    assert.equal(f.queue.requeue(expired.id, { actorUserId: "admin-1", reason: "manual retry" }, new Date(now.getTime() + 10)), false);
     assert.equal(f.queue.getTask(expired.id)?.status, "dead_letter");
+    assert.equal((f.db.prepare("SELECT count(*) AS n FROM aee_worker_task_events WHERE task_id=?").get(expired.id) as any).n, 0);
   } finally { f.close(); }
 });
 

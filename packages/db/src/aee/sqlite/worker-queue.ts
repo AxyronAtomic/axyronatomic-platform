@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { randomUUID } from "node:crypto";
 import {
   AEE_WORKER_CAPABILITIES,
   AEE_WORKER_TEAMS,
@@ -22,6 +23,10 @@ export interface DurableWorkerTaskRecord {
   result: Readonly<Record<string, unknown>> | null;
   lastError: string | null;
 }
+export interface AeeWorkerTaskRequeueAudit {
+  actorUserId: string | null;
+  reason: string;
+}
 export interface DurableWorkerRecord {
   id: string;
   team: AeeWorkerDefinition["team"];
@@ -41,7 +46,7 @@ export interface SqliteAeeWorkerQueue {
   fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): void;
   reapExpired(now?: Date): number;
   claimTask(taskId: string, workerId: string, now?: Date, leaseMs?: number): AeeWorkerAssignment | null;
-  requeue(taskId: string, now?: Date): boolean;
+  requeue(taskId: string, audit: AeeWorkerTaskRequeueAudit, now?: Date): boolean;
   getWorker(workerId: string): DurableWorkerRecord | null;
   listWorkers(limit?: number): DurableWorkerRecord[];
   getTask(taskId: string): DurableWorkerTaskRecord | null;
@@ -133,6 +138,17 @@ function validDate(value: Date, label: string): number {
   }
   if (!Number.isSafeInteger(time)) throw new Error(`invalid_${label}`);
   return time;
+}
+function normalizeRequeueAudit(value: AeeWorkerTaskRequeueAudit): { actorUserId: string | null; reason: string } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_requeue_audit");
+  const actor = value.actorUserId;
+  if (actor !== null && (typeof actor !== "string" || !actor.trim() || actor.length > 128)) {
+    throw new Error("invalid_requeue_audit");
+  }
+  if (typeof value.reason !== "string" || !value.reason.trim() || value.reason.length > 500) {
+    throw new Error("invalid_requeue_audit");
+  }
+  return { actorUserId: actor, reason: value.reason.trim() };
 }
 function validateWorkerResult(value: unknown): Readonly<Record<string, unknown>> {
   if (!value || typeof value !== "object" || Array.isArray(value)
@@ -409,11 +425,12 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         return { taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken };
       });
     },
-    requeue(taskId, now = new Date()) {
+    requeue(taskId, audit, now = new Date()) {
       if (typeof taskId !== "string" || !taskId.trim()) throw new Error("invalid_task_id");
+      const safeAudit = normalizeRequeueAudit(audit);
       const nowMs = validDate(now, "now");
       return transaction(() => {
-        const row = sqlite.prepare("SELECT status, task_json FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
+        const row = sqlite.prepare("SELECT status, task_json, attempts, last_error FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
         if (!row) return false;
         if (row.status !== "dead_letter") return false;
         const task = decode<AeeWorkerTask>(row.task_json);
@@ -422,7 +439,15 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='queued', attempts=0,
           available_at_ms=?, worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL,
           updated_at_ms=? WHERE id=? AND status='dead_letter'`).run(nowMs, nowMs, taskId);
-        return changed.changes === 1;
+        if (changed.changes !== 1) return false;
+        sqlite.prepare(`INSERT INTO aee_worker_task_events
+          (id,task_id,action,actor_user_id,reason,meta_json,created_at_ms)
+          VALUES(?,?,?,?,?,?,?)`).run(
+          randomUUID(), taskId, "requeued", safeAudit.actorUserId, safeAudit.reason,
+          JSON.stringify({ previousAttempts: Number(row.attempts), previousLastError: row.last_error == null ? null : String(row.last_error) }),
+          nowMs,
+        );
+        return true;
       });
     },
     renewLease(taskId, assignment, now = new Date(), leaseMs = 30_000) {

@@ -385,6 +385,16 @@ export const aeeWorkerTasks = sqliteTable("aee_worker_tasks", {
   updatedAtMs: integer("updated_at_ms").notNull(),
 });
 
+export const aeeWorkerTaskEvents = sqliteTable("aee_worker_task_events", {
+  id: text("id").primaryKey(),
+  taskId: text("task_id").notNull(),
+  action: text("action").notNull(),
+  actorUserId: text("actor_user_id"),
+  reason: text("reason").notNull(),
+  metaJson: text("meta_json"),
+  createdAtMs: integer("created_at_ms").notNull(),
+});
+
 export const aeeWorkerRuntimeSequence = sqliteTable("aee_worker_runtime_sequence", {
   id: text("id").primaryKey(),
   fencingToken: integer("fencing_token").notNull().default(0),

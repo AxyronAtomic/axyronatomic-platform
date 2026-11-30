@@ -813,6 +813,19 @@ ALTER TABLE aee_worker_tasks ADD COLUMN available_at_ms INTEGER NOT NULL DEFAULT
 CREATE INDEX IF NOT EXISTS aee_worker_tasks_available_idx
   ON aee_worker_tasks(status, available_at_ms, created_at_ms, id);
 `) },
+  { id: "0039_aee_worker_task_events", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS aee_worker_task_events (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  actor_user_id TEXT,
+  reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+  meta_json TEXT,
+  created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aee_worker_task_events_task_idx
+  ON aee_worker_task_events(task_id, created_at_ms);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
