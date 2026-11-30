@@ -247,7 +247,10 @@ async function api(key, o = {}) {
   }
   if (key === 'tickets' && method === 'GET' && path) {
     const id = path.startsWith('/') ? path.slice(1) : path;
-    const r = await request('/admin/support/tickets/' + encodeURIComponent(id));
+    const [r, audit] = await Promise.all([
+      request('/admin/support/tickets/' + encodeURIComponent(id)),
+      request('/admin/support/tickets/' + encodeURIComponent(id) + '/audit')
+    ]);
     const t = r.ticket || {};
     return {
       ticket: {
@@ -258,7 +261,18 @@ async function api(key, o = {}) {
       messages: (r.messages || []).map(m => ({
         author: m.authorEmail || (m.userId ? 'Usuario' : 'Sistema'),
         body: m.body || '', date: dateValue(m.createdAt), internal: m.isInternal === true
-      }))
+      })),
+      audit: (audit.items || []).map(a => {
+        let meta = {};
+        try { meta = typeof a.metaJson === 'string' ? JSON.parse(a.metaJson) : (a.metaJson || {}); } catch {}
+        return {
+          id: a.id,
+          action: a.action || '—',
+          actor: a.actorEmail || a.actorUserId || 'Sistema',
+          date: dateValue(a.createdAt),
+          result: pick(meta, 'status') || pick(meta, 'kind') || pick(meta, 'audience') || '—'
+        };
+      })
     };
   }
   if (key === 'tickets' && method === 'GET') {
