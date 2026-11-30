@@ -133,19 +133,21 @@ async function findSubmissionRecovery(userId: string, key: string) {
       : job.request_json;
     const conversationId = typeof request?.conversationId === "string" ? request.conversationId : null;
     let assistantMessageId: string | null = null;
+    let assistantContent: string | null = null;
     if (conversationId) {
       const message = await pg().query(
         `SELECT id,content FROM messages WHERE conversation_id=$1 AND gpu_job_id=$2 AND role='assistant' ORDER BY created_at DESC,id DESC LIMIT 1`,
         [conversationId, job.id],
       );
       assistantMessageId = message.rows[0]?.id ?? null;
+      assistantContent = message.rows[0]?.content ?? null;
     }
     return {
       jobId: job.id,
       status: job.status,
       conversationId,
       messageId: assistantMessageId,
-      ...(job.status === "succeeded" && assistantMessageId ? { content: message.rows[0]?.content ?? null } : {}),
+      ...(job.status === "succeeded" && assistantMessageId ? { content: assistantContent } : {}),
     };
   }
   const job = state.db.select({
