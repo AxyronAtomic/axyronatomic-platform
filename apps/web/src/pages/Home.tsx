@@ -156,6 +156,12 @@ function HomeExpansion() {
       </div>
 
       <div className="home-expansion-grid">
+        <article className="home-info-card home-core-card">
+          <span>PRODUCTO / CIBERSEGURIDAD</span>
+          <h3>AXYRON-CYBER-CORE</h3>
+          <p>El producto de ciberseguridad de AXYRON ATOMIC. Está diseñado para ejecutarse localmente en tu equipo; la plataforma conecta tu identidad y la gestión de licencias. No es un servicio de GPU cloud por uso.</p>
+          <Link to="/auth/register">Crear cuenta para conectar Core →</Link>
+        </article>
         <article className="home-info-card">
           <span>01 / IA E INFERENCIA</span>
           <h3>Elige cómo trabajar con IA</h3>
