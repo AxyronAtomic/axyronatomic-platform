@@ -863,7 +863,7 @@ async function api(key, o = {}) {
       request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } })),
       request('/system/readiness', { allowErrorResponse: true }).catch(() => null),
       request('/system/metrics', { allowErrorResponse: true }).catch(() => null),
-      request('/admin/incidents?limit=100').catch(() => ({ incidents: [] }))
+      request('/admin/incidents?limit=100', { allowErrorResponse: true }).catch(() => null)
     ]);
     return {
       services: [
@@ -874,7 +874,7 @@ async function api(key, o = {}) {
       readiness: readiness ? { ready: readiness.ready === true, environment: readiness.environment || '—', summary: readiness.summary || {}, checks: Array.isArray(readiness.checks) ? readiness.checks : [] } : null,
       metrics: metrics && metrics.httpStatus < 400 && metrics.metrics ? metrics.metrics : null,
       metricsUnavailable: !metrics || metrics.httpStatus >= 400,
-      incidents: Array.isArray(incidents.incidents) ? incidents.incidents : []
+      incidents: incidents && incidents.httpStatus < 400 && Array.isArray(incidents.incidents) ? incidents.incidents : null
     };
   }
   if (['ledger', 'core', 'settings'].includes(key)) {
