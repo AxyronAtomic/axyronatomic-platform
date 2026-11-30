@@ -191,6 +191,69 @@ support.post("/tickets/:id/replies", async (c) => {
   return c.json({ ok: true, messageId }, 201);
 });
 
+adminSupport.get("/notification-outbox", requirePermission("admin:read"), async (c) => {
+  if (!isPg()) return c.json({ ok: false, error: "notification_outbox_requires_postgres" }, 503);
+  const statusSchema = z.enum(["pending", "processing", "delivered", "dead_letter"]);
+  const rawStatus = c.req.query("status");
+  const parsedStatus = rawStatus ? statusSchema.safeParse(rawStatus) : null;
+  if (parsedStatus && !parsedStatus.success) return c.json({ ok: false, error: "invalid_status" }, 400);
+  const rawLimit = Number(c.req.query("limit") || 50);
+  const rawOffset = Number(c.req.query("offset") || 0);
+  if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 100 ||
+      !Number.isInteger(rawOffset) || rawOffset < 0 || rawOffset > 10000) {
+    return c.json({ ok: false, error: "invalid_pagination" }, 400);
+  }
+  const [summaryResult, eventsResult] = await Promise.all([
+    pg().query("SELECT status,COUNT(*)::bigint AS count FROM support_notification_outbox GROUP BY status"),
+    pg().query(
+      `SELECT id,kind,audience,status,attempts,available_at AS "availableAt",
+              created_at AS "createdAt",processed_at AS "processedAt"
+       FROM support_notification_outbox
+       WHERE ($1::text IS NULL OR status=$1)
+       ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,
+      [parsedStatus?.data ?? null, rawLimit, rawOffset],
+    ),
+  ]);
+  const counts = { pending: 0, processing: 0, delivered: 0, dead_letter: 0 };
+  for (const row of summaryResult.rows) {
+    if (row.status in counts) counts[row.status as keyof typeof counts] = Number(row.count);
+  }
+  return c.json({
+    ok: true,
+    readOnly: true,
+    summary: counts,
+    filter: parsedStatus?.data ?? null,
+    limit: rawLimit,
+    offset: rawOffset,
+    events: eventsResult.rows,
+  });
+});
+
+adminSupport.post("/notification-outbox/:id/retry", requirePermission("admin:write"), async (c) => {
+  if (!isPg()) return c.json({ ok: false, error: "notification_outbox_requires_postgres" }, 503);
+  const id = c.req.param("id");
+  const actor = c.get("user").id;
+  const result = await tx(async (cx) => {
+    const updated = await cx.query(
+      `UPDATE support_notification_outbox
+       SET status='pending',attempts=0,available_at=now(),lease_owner=NULL,
+           lease_expires_at=NULL,processed_at=NULL,last_error=NULL
+       WHERE id=$1 AND status='dead_letter'
+       RETURNING id,kind,audience,status,attempts,available_at AS "availableAt"`,
+      [id],
+    );
+    const event = updated.rows[0];
+    if (!event) return null;
+    await cx.query(
+      "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'support.notification_retried','support_notification_outbox',$3,$4::jsonb,now())",
+      [randomUUID(),actor,id,JSON.stringify({ kind: event.kind, audience: event.audience })],
+    );
+    return event;
+  });
+  if (!result) return c.json({ ok: false, error: "dead_letter_event_not_found" }, 404);
+  return c.json({ ok: true, event: result });
+});
+
 adminSupport.get("/tickets", requirePermission("admin:read"), async (c) => {
   const rawLimit = Number(c.req.query("limit") || 100);
   if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
