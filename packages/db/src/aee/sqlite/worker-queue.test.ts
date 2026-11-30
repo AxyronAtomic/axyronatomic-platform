@@ -198,8 +198,9 @@ test("disabled workers cannot claim and failed work is retried then dead-lettere
     const first = f.queue.claim(worker.id, now, 100)!;
     f.queue.fail("retry-task", first, "temporary failure", new Date(now.getTime() + 1));
     assert.equal(f.queue.getTask("retry-task")?.status, "queued");
-    const second = f.queue.claim(worker.id, new Date(now.getTime() + 2), 100)!;
-    f.queue.fail("retry-task", second, "permanent failure", new Date(now.getTime() + 3));
+    assert.equal(f.queue.claim(worker.id, new Date(now.getTime() + 2), 100), null);
+    const second = f.queue.claim(worker.id, new Date(now.getTime() + 1_001), 100)!;
+    f.queue.fail("retry-task", second, "permanent failure", new Date(now.getTime() + 1_002));
     assert.equal(f.queue.getTask("retry-task")?.status, "dead_letter");
   } finally { f.close(); }
 });

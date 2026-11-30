@@ -175,7 +175,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 ### Pendiente tras esta actualización
 
 - F2 (inanición del claim): implementación añadida en `main` con paginación keyset en SQLite/PostgreSQL y regresiones para más de 100 tareas incompatibles antes de una elegible; pruebas añadidas, pendientes de ejecución. No se marca PASS.
-- F3 (retryable/defer/backoff con `available_at_ms`), F5 (reloj de base de datos), F6 (secuencia fencing global) y F7 (auditoría de `requeue`) siguen abiertos.
+- F3 implementado en `main` (backoff lineal acotado en `fail`, columna `available_at_ms` y migraciones SQLite/PostgreSQL), pendiente de ejecutar pruebas. F5 (reloj de base de datos), F6 (secuencia fencing global) y F7 (auditoría de `requeue`) siguen abiertos.
 - Validación externa autorizada (staging, object storage real, QvaPay real, inferencia GPU real), CI remoto del HEAD, drills de restore/rollback y aceptación legal/IP continúan pendientes.
 
 ## Implementado en el código (sin presumir validación externa)
@@ -820,3 +820,14 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Sin cambios en el flujo PKCE de Core, emisión/firma Ed25519 de leases, límite de dispositivos en registro, gracia offline ni verificación de entitlement activo.
 - **Pruebas ejecutadas:** no, por instrucción del proyecto. **Typecheck:** PASS. **Build:** PASS. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
 - **Pendiente:** ejecutar el flujo Core real (autorización, token, registro, lease, revocación) contra PostgreSQL autorizado; decidir si un downgrade de plan debe denegar leases a instalaciones por encima del nuevo límite.
+
+
+### AEE cola: backoff de reintentos con `available_at_ms` (F3) — 2026-11-30
+
+- `aee_worker_tasks` incorpora `available_at_ms` (SQLite `0038_aee_worker_available_at`, PostgreSQL `0038_aee_worker_available_at.sql`) con índice `(status, available_at_ms, created_at_ms, id)`.
+- `claim` y `claimTask` solo reclaman tareas cuyo `available_at_ms <= now`; una tarea fallida deja de ser elegible inmediatamente.
+- `fail` aplica un backoff lineal acotado: `now + min(300000, 1000 * attempts)` ms. Un fallo terminal (`max_attempts` o deadline vencido) deja `available_at_ms = now`.
+- `reapExpired` mantiene la recuperación inmediata de leases vencidos (`available_at_ms = now`), porque representa pérdida de worker, no un fallo reportado por el handler. `requeue` también deja la tarea disponible de inmediato.
+- `DurableWorkerTaskRecord` expone `availableAt` para observabilidad. Las pruebas SQLite/PostgreSQL de reintento se actualizaron para cubrir la ventana de backoff.
+- **Pruebas ejecutadas:** no se ejecutó la suite. Se ejecutó una comprobación manual en SQLite en memoria: el fallo deja `availableAt = now + 1001 ms`, no se reclama a `+2 ms`, sí a `+1001 ms`, y completa correctamente. **Typecheck:** PASS. **Build:** PASS. **PostgreSQL real:** no ejecutado. **CI/Actions:** no utilizados.
+- **Pendiente:** ejecutar las pruebas SQLite/PostgreSQL y aplicar/validar la migración en PostgreSQL autorizado.

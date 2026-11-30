@@ -147,6 +147,7 @@ function mapTask(row: Row): DurableWorkerTaskRecord {
   return {
     task, status: String(row.status) as DurableWorkerTaskStatus,
     attempts: Number(row.attempts), maxAttempts: Number(row.max_attempts),
+    availableAt: new Date(Number(row.available_at_ms ?? 0)),
     assignment, result: row.result_json == null ? null : decode(row.result_json),
     lastError: row.last_error == null ? null : String(row.last_error),
   };
@@ -358,8 +359,8 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       const deadline = dateMs(task.deadlineAt, "task_deadline_at");
       if (!task.id.trim() || !task.type.trim() || deadline <= created) throw new Error("invalid_task");
       if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
-      await pool.query(`INSERT INTO aee_worker_tasks(id,task_type,status,task_json,attempts,max_attempts,created_at_ms,updated_at_ms)
-        VALUES($1,$2,'queued',$3::jsonb,0,$4,$5,$5)
+      await pool.query(`INSERT INTO aee_worker_tasks(id,task_type,status,task_json,attempts,max_attempts,available_at_ms,created_at_ms,updated_at_ms)
+        VALUES($1,$2,'queued',$3::jsonb,0,$4,$5,$5,$5)
         ON CONFLICT(id) DO NOTHING`, [task.id, task.type, encode(task), maxAttempts, created]);
       const existing = await this.getTask(task.id);
       if (!existing) throw new Error("worker_task_enqueue_failed");
@@ -389,8 +390,8 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         let cursorId: string | null = null;
         while (true) {
           const candidates = cursorCreatedAtMs === null
-            ? await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts ORDER BY created_at_ms,id LIMIT 100 FOR UPDATE SKIP LOCKED")
-            : await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts AND (created_at_ms > $1 OR (created_at_ms = $1 AND id > $2)) ORDER BY created_at_ms,id LIMIT 100 FOR UPDATE SKIP LOCKED", [cursorCreatedAtMs, cursorId]);
+            ? await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts AND available_at_ms<=$1 ORDER BY created_at_ms,id LIMIT 100 FOR UPDATE SKIP LOCKED", [nowMs])
+            : await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts AND available_at_ms<=$1 AND (created_at_ms > $2 OR (created_at_ms = $2 AND id > $3)) ORDER BY created_at_ms,id LIMIT 100 FOR UPDATE SKIP LOCKED", [nowMs, cursorCreatedAtMs, cursorId]);
           if (candidates.rows.length === 0) break;
           const lastCandidate = candidates.rows[candidates.rows.length - 1] as Row;
           cursorCreatedAtMs = Number(lastCandidate.created_at_ms);
@@ -447,6 +448,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         const raw = candidateResult.rows[0] as Row | undefined;
         if (!raw) { await client.query("COMMIT"); return null; }
         if (raw.status !== "queued") { await client.query("COMMIT"); return null; }
+        if (Number(raw.available_at_ms ?? 0) > nowMs) { await client.query("COMMIT"); return null; }
         const task = decode<AeeWorkerTask>(raw.task_json);
         task.createdAt = new Date(task.createdAt);
         task.deadlineAt = new Date(task.deadlineAt);
@@ -544,9 +546,12 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         const r = await client.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts
             OR (task_json->>'deadlineAt')::timestamptz <= to_timestamp($2 / 1000.0)
             THEN 'dead_letter' ELSE 'queued' END,
+          available_at_ms=CASE WHEN attempts>=max_attempts
+            OR (task_json->>'deadlineAt')::timestamptz <= to_timestamp($2 / 1000.0)
+            THEN $2::bigint ELSE $2::bigint + LEAST($6::bigint, 1000::bigint * attempts) END,
           last_error=$1,worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$2
           WHERE id=$3 AND status='leased' AND worker_id=$4 AND fencing_token=$5`,
-        [sanitizeAeeWorkerErrorText(error), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
+        [sanitizeAeeWorkerErrorText(error), nowMs, taskId, assignment.workerId, assignment.fencingToken, 300_000]);
         if (r.rowCount !== 1) throw new Error("stale_or_invalid_worker_lease");
         await client.query("COMMIT");
       } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
@@ -566,6 +571,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
             THEN 'dead_letter' ELSE 'queued' END,
           last_error=CASE WHEN (task_json->>'deadlineAt')::timestamptz <= to_timestamp($1 / 1000.0)
             THEN 'task_deadline_expired' ELSE 'lease_expired' END,
+          available_at_ms=$1,
           worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1
           WHERE status='leased' AND lease_expires_at_ms<=$1`, [nowMs]);
         const queued = await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',

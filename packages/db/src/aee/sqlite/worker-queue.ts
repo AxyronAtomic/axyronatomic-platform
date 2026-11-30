@@ -17,6 +17,7 @@ export interface DurableWorkerTaskRecord {
   status: DurableWorkerTaskStatus;
   attempts: number;
   maxAttempts: number;
+  availableAt: Date;
   assignment: AeeWorkerAssignment | null;
   result: Readonly<Record<string, unknown>> | null;
   lastError: string | null;
@@ -177,6 +178,7 @@ function mapTask(row: Row): DurableWorkerTaskRecord {
     status: String(row.status) as DurableWorkerTaskStatus,
     attempts: Number(row.attempts),
     maxAttempts: Number(row.max_attempts),
+    availableAt: new Date(Number(row.available_at_ms ?? 0)),
     assignment,
     result: row.result_json === null ? null : decode(row.result_json),
     lastError: row.last_error === null ? null : String(row.last_error),
@@ -275,10 +277,10 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       if (!task.id.trim() || !task.type.trim() || deadlineAt <= createdAt) throw new Error("invalid_task");
       if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
       sqlite.prepare(`INSERT INTO aee_worker_tasks
-        (id,task_type,team,status,task_json,attempts,max_attempts,created_at_ms,updated_at_ms)
-        VALUES(?,?,NULL,'queued',?,0,?,?,?)
+        (id,task_type,team,status,task_json,attempts,max_attempts,available_at_ms,created_at_ms,updated_at_ms)
+        VALUES(?,?,NULL,'queued',?,0,?,?,?,?)
         ON CONFLICT(id) DO NOTHING`)
-        .run(task.id, task.type, encode(task), maxAttempts, createdAt, createdAt);
+        .run(task.id, task.type, encode(task), maxAttempts, createdAt, createdAt, createdAt);
       const existing = this.getTask(task.id);
       if (!existing) throw new Error("worker_task_enqueue_failed");
       // Replaying a task ID is safe only when the full immutable task and
@@ -306,13 +308,13 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         while (true) {
           const candidates = (cursorCreatedAtMs === null
             ? sqlite.prepare(`SELECT * FROM aee_worker_tasks
-                WHERE status='queued' AND attempts < max_attempts
-                ORDER BY created_at_ms ASC, id ASC LIMIT 100`).all()
+                WHERE status='queued' AND attempts < max_attempts AND available_at_ms <= ?
+                ORDER BY created_at_ms ASC, id ASC LIMIT 100`).all(nowMs)
             : sqlite.prepare(`SELECT * FROM aee_worker_tasks
-                WHERE status='queued' AND attempts < max_attempts
+                WHERE status='queued' AND attempts < max_attempts AND available_at_ms <= ?
                   AND (created_at_ms > ? OR (created_at_ms = ? AND id > ?))
                 ORDER BY created_at_ms ASC, id ASC LIMIT 100`)
-                .all(cursorCreatedAtMs, cursorCreatedAtMs, cursorId)) as Row[];
+                .all(nowMs, cursorCreatedAtMs, cursorCreatedAtMs, cursorId)) as Row[];
           if (candidates.length === 0) break;
           const lastCandidate = candidates[candidates.length - 1]!;
           cursorCreatedAtMs = Number(lastCandidate.created_at_ms);
@@ -368,6 +370,7 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         if (!candidate) return null;
         if (candidate.status === "dead_letter" || candidate.status === "completed") return null;
         if (candidate.status === "leased") return null;
+        if (Number(candidate.available_at_ms ?? 0) > nowMs) return null;
         const task = decode<AeeWorkerTask>(candidate.task_json);
         task.createdAt = new Date(task.createdAt);
         task.deadlineAt = new Date(task.deadlineAt);
@@ -417,8 +420,8 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         task.deadlineAt = new Date(task.deadlineAt);
         if (task.deadlineAt.getTime() <= nowMs) return false;
         const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='queued', attempts=0,
-          worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL,
-          updated_at_ms=? WHERE id=? AND status='dead_letter'`).run(nowMs, taskId);
+          available_at_ms=?, worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL,
+          updated_at_ms=? WHERE id=? AND status='dead_letter'`).run(nowMs, nowMs, taskId);
         return changed.changes === 1;
       });
     },
@@ -459,13 +462,20 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       if (typeof error !== "string") throw new Error("invalid_worker_error");
       transaction(() => {
         const nowMs = requireLease(taskId, assignment, now);
+        const nowIso = new Date(nowMs).toISOString();
+        // A retry is deferred by a bounded linear backoff; a terminal failure
+        // is immediately visible as dead_letter. Reaped leases do not back off
+        // because they represent worker loss, not a handler-reported failure.
         const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET
           status=CASE WHEN attempts >= max_attempts
             OR json_extract(task_json,'$.deadlineAt') <= ? THEN 'dead_letter' ELSE 'queued' END,
+          available_at_ms=CASE WHEN attempts >= max_attempts
+            OR json_extract(task_json,'$.deadlineAt') <= ? THEN ?
+            ELSE ? + MIN(?, 1000 * attempts) END,
           last_error=?, worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL,
           fencing_token=NULL, updated_at_ms=? WHERE id=? AND status='leased'
           AND worker_id=? AND fencing_token=?`)
-          .run(new Date(nowMs).toISOString(), sanitizeAeeWorkerErrorText(error), nowMs, taskId, assignment.workerId, assignment.fencingToken);
+          .run(nowIso, nowIso, nowMs, nowMs, 300_000, sanitizeAeeWorkerErrorText(error), nowMs, taskId, assignment.workerId, assignment.fencingToken);
         if (changed.changes !== 1) throw new Error("stale_or_invalid_worker_lease");
       });
     },
@@ -478,10 +488,11 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
             OR json_extract(task_json,'$.deadlineAt') <= ? THEN 'dead_letter' ELSE 'queued' END,
           last_error=CASE WHEN json_extract(task_json,'$.deadlineAt') <= ?
             THEN 'task_deadline_expired' ELSE 'lease_expired' END,
+          available_at_ms=?,
           worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL,
           fencing_token=NULL, updated_at_ms=?
           WHERE status='leased' AND lease_expires_at_ms <= ?`).run(
-            nowIso, nowIso, nowMs, nowMs,
+            nowIso, nowIso, nowMs, nowMs, nowMs,
           );
         const queued = sqlite.prepare(`UPDATE aee_worker_tasks SET
           status='dead_letter',last_error='task_deadline_expired',updated_at_ms=?

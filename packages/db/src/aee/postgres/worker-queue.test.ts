@@ -262,9 +262,10 @@ test("PostgreSQL queue respects worker suspension and retry dead-letter limits",
     assert.ok(first);
     await queue.fail(id, first, "temporary failure", new Date(now.getTime() + 1));
     assert.equal((await queue.getTask(id))?.status, "queued");
-    const second = await queue.claim(worker.id, new Date(now.getTime() + 2), 100);
+    assert.equal(await queue.claim(worker.id, new Date(now.getTime() + 2), 100), null);
+    const second = await queue.claim(worker.id, new Date(now.getTime() + 1_001), 100);
     assert.ok(second);
-    await queue.fail(id, second, "permanent failure", new Date(now.getTime() + 3));
+    await queue.fail(id, second, "permanent failure", new Date(now.getTime() + 1_002));
     assert.equal((await queue.getTask(id))?.status, "dead_letter");
   });
 });
