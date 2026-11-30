@@ -100,7 +100,51 @@ export function Admin() {
     }
   }
   useEffect(() => { load(); }, []);
-  async function putAeeMemory() { setPhaseMsg("La memoria persistente no expone todavía un endpoint administrativo seguro; no se simula."); }
+  async function putAeeMemory() {
+    const namespace = "admin";
+    const kind = "note";
+    const key = memKey.trim();
+    if (!key) {
+      setPhaseMsg("La clave de memoria es obligatoria.");
+      return;
+    }
+    const payload = { text: key };
+    const tags = ["admin"];
+    const source = "admin-ui";
+    const mutationPayload = { namespace, kind, key, payload, tags, source, expectedPreviousVersion: null };
+    const authorization = await api("/api/aee/governance/authorize", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({
+        engine: "memory",
+        action: "memory_write",
+        resource: { type: "aee_memory", id: `${namespace}:${kind}:${key}` },
+        payload: mutationPayload,
+        nonce: crypto.randomUUID(),
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    }).catch((e: unknown) => ({ ok: false, error: String(e) }));
+    const requestId = authorization?.authorization?.requestId;
+    if (!authorization?.ok || !requestId) {
+      setPhaseMsg(`Autorización de memoria rechazada: ${authorization?.error || "unknown_error"}`);
+      return;
+    }
+    const result = await api("/api/aee/governance/memory", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({
+        ...mutationPayload,
+        authorizationRequestId: requestId,
+        authorizationNonce: crypto.randomUUID(),
+      }),
+    }).catch((e: unknown) => ({ ok: false, error: String(e) }));
+    if (result?.ok) {
+      setAeeMemory(result);
+      setPhaseMsg(`Memoria persistente guardada · versión ${result.memory?.version ?? "?"}`);
+    } else {
+      setPhaseMsg(`No se pudo guardar la memoria: ${result?.error || "unknown_error"}`);
+    }
+  }
   async function phasePost(_url:string, _body:any){ setPhaseMsg("Las mutaciones AEE requieren autorización gobernada; esta vista solo ejecuta acciones con contrato explícito."); }
   async function runAeeAction() {
     const authorization = await api("/api/aee/governance/authorize", {
