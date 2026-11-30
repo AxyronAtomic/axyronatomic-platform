@@ -794,7 +794,7 @@ async function api(key, o = {}) {
     const providers = [...new Map(models
       .map(m => [String(m.provider || '').trim(), m.provider || ''])
       .filter(([id]) => id)
-    ].values()).map(name => ({ name, status: 'Disponible', latency: null }));
+    ).values()].map(name => ({ name, status: 'Disponible', latency: null }));
     const price = (value, unit) => value == null ? '—' : Number(value).toFixed(4) + ' / ' + unit;
     return {
       providers,
