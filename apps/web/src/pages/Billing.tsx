@@ -58,6 +58,20 @@ export function Billing() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    if (!cryptoMethods.length) return;
+    const current = cryptoMethods.some(
+      method => method.network === cryptoNetwork && method.asset === cryptoAsset,
+    );
+    if (current) return;
+    const first = cryptoMethods[0];
+    setCryptoNetwork(first.network);
+    setCryptoAsset(first.asset);
+    setCryptoIntent(null);
+    setCryptoIntentKey(null);
+    setCryptoIntentFingerprint(null);
+  }, [cryptoMethods, cryptoNetwork, cryptoAsset]);
+
   function newIdempotencyKey(prefix: string): string {
     const id = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
@@ -222,6 +236,7 @@ export function Billing() {
               </select>
             </label>
           </div>
+          {!cryptoMethods.length && <p className="billing-hint">Trust Wallet no está disponible actualmente porque no hay métodos de pago cripto configurados en el servidor.</p>}
           {plans.length ? plans.map(plan => (
             <div className="billing-plan" key={plan.id}>
               <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
