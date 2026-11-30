@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createPrivateKey } from "node:crypto";
 import { state } from "../lib/state.ts";
 import { isPg, pg } from "../lib/db.ts";
 import { requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
@@ -9,13 +9,27 @@ import { readJsonBodySafe } from "../lib/safe-json.ts";
 export const coreAdmin = new Hono<Authed>();
 coreAdmin.use("*", requireAuth, requirePermission("billing:manage"));
 
+function coreLicenseReleaseReady(): boolean {
+  if (process.env.NODE_ENV !== "production") return true;
+  if (process.env.AXYRON_CORE_LICENSE_RELEASE_READY !== "true") return false;
+  const pem = process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  const keyId = process.env.AXYRON_CORE_LICENSE_KEY_ID?.trim();
+  if (!pem || !keyId || !/^[A-Za-z0-9._-]{1,64}$/.test(keyId)) return false;
+  try {
+    return createPrivateKey(pem).asymmetricKeyType === "ed25519";
+  } catch {
+    return false;
+  }
+}
+
 coreAdmin.get("/plan-entitlements", async (c) => {
   const rows = isPg()
     ? (await pg().query(`SELECT e.plan_id,p.name AS plan_name,e.enabled,e.max_devices,e.offline_grace_hours,e.updated_at
         FROM core_plan_entitlements e JOIN plans p ON p.id=e.plan_id ORDER BY p.name`)).rows
     : state.sqlite.prepare(`SELECT e.plan_id,p.name AS plan_name,e.enabled,e.max_devices,e.offline_grace_hours,e.updated_at
         FROM core_plan_entitlements e JOIN plans p ON p.id=e.plan_id ORDER BY p.name`).all();
-  return c.json({ ok: true, entitlements: rows });
+  const releaseReady = coreLicenseReleaseReady();
+  return c.json({ ok: true, releaseReady, entitlements: rows });
 });
 
 coreAdmin.put("/plan-entitlements/:planId", async (c) => {
@@ -28,6 +42,7 @@ coreAdmin.put("/plan-entitlements/:planId", async (c) => {
     offlineGraceHours: z.number().int().min(0).max(720).default(72),
   }).strict().safeParse(body.data);
   if (!parsed.success || !planId || planId.length > 128) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (parsed.data.enabled && !coreLicenseReleaseReady()) return c.json({ ok: false, error: "core_license_release_not_ready" }, 409);
   const now = new Date();
   if (isPg()) {
     const exists = await pg().query("SELECT id FROM plans WHERE id=$1 LIMIT 1", [planId]);
