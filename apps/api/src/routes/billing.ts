@@ -948,7 +948,10 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
       const pendingRenewal = await cx.query(
         `SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending'
          AND meta_json->>'subscriptionAction'='renewal' AND meta_json->>'subscriptionId'=$2
-         AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1`,
+         AND (provider <> 'trust_wallet'
+           OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()
+           OR EXISTS (SELECT 1 FROM crypto_payment_receipts r WHERE r.invoice_id=invoices.id AND r.status='pending'))
+         LIMIT 1`,
         [userId, subscriptionId],
       );
       if (pendingRenewal.rowCount) return "pending_invoice";
