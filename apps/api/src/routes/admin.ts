@@ -161,31 +161,83 @@ admin.get("/crypto-receipts", requirePermission("billing:manage"), async (c) => 
 admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (c) => {
   const limitRaw = c.req.query("limit") ?? "100";
   const limit = Number(limitRaw);
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+    return c.json({ ok: false, error: "invalid_limit" }, 400);
+  }
   if (!isPg()) return c.json({ ok: false, error: "crypto_reconciliation_requires_postgres" }, 503);
-  // Read-only comparison; never mutates invoices, receipts, balances or ledgers.
+
+  // Read-only diagnostic. Settlement writes invoice, receipt, subscription and ledger atomically.
+  // Compare the ledger grant by the receipt's own transaction idempotency key.
   const rows = (await pg().query(
-    `SELECT i.id AS "invoiceId", i.user_id AS "userId", u.email,
-      i.kind AS "invoiceKind", i.status AS "invoiceStatus",
-      i.amount_cents AS "invoiceAmountCents", i.currency,
-      i.created_at AS "invoiceCreatedAt", i.paid_at AS "paidAt",
+    `SELECT
+      i.id AS "invoiceId",
+      i.user_id AS "userId",
+      u.email,
+      i.kind AS "invoiceKind",
+      i.status AS "invoiceStatus",
+      i.amount_cents AS "invoiceAmountCents",
+      i.currency,
+      i.created_at AS "invoiceCreatedAt",
+      i.paid_at AS "paidAt",
       i.meta_json->>'subscriptionId' AS "subscriptionId",
-      CASE WHEN COALESCE(i.meta_json->>'credits', '') ~ '^[0-9]+$'
-        THEN (i.meta_json->>'credits')::bigint ELSE NULL END AS credits,
-      r.id AS "receiptId", r.status AS "receiptStatus", r.network, r.asset,
-      r.tx_hash AS "txHash", r.amount_usd_cents AS "receiptAmountCents",
-      r.confirmations, r.block_number AS "blockNumber", r.verified_at AS "verifiedAt",
-      CASE WHEN r.id IS NULL THEN 'missing_receipt'
-        WHEN i.amount_cents <> r.amount_usd_cents THEN 'amount_mismatch'
-        WHEN i.status = 'paid' AND r.status <> 'confirmed' THEN 'invoice_receipt_status_mismatch'
-        WHEN i.status <> 'paid' AND r.status = 'confirmed' THEN 'receipt_confirmed_invoice_unpaid'
-        ELSE 'consistent' END AS "reconciliationStatus"
-     FROM invoices i JOIN users u ON u.id=i.user_id
-     LEFT JOIN crypto_payment_receipts r ON r.invoice_id=i.id
-     WHERE i.provider='trust_wallet'
-     ORDER BY i.created_at DESC,i.id DESC LIMIT $1`,
+      CASE
+        WHEN COALESCE(i.meta_json->>'credits', '') ~ '^[0-9]+$'
+        THEN (i.meta_json->>'credits')::bigint
+        ELSE NULL
+      END AS "expectedCredits",
+      r.id AS "receiptId",
+      r.status AS "receiptStatus",
+      r.network,
+      r.asset,
+      r.tx_hash AS "txHash",
+      r.amount_usd_cents AS "receiptAmountCents",
+      r.confirmations,
+      r.block_number AS "blockNumber",
+      r.verified_at AS "verifiedAt",
+      s.status AS "subscriptionStatus",
+      s.current_period_end AS "subscriptionPeriodEnd",
+      COALESCE(g.grant_count, 0)::int AS "subscriptionGrantCount",
+      COALESCE(g.granted_credits, 0)::bigint AS "grantedCredits",
+      CASE
+        WHEN r.id IS NOT NULL AND i.currency <> 'USD' THEN 'unsupported_invoice_currency'
+        WHEN r.status = 'rejected' THEN 'receipt_rejected'
+        WHEN r.status = 'confirmed' AND i.status <> 'paid' THEN 'receipt_confirmed_invoice_unpaid'
+        WHEN i.status = 'paid' AND r.id IS NULL THEN 'paid_invoice_missing_receipt'
+        WHEN i.status = 'paid' AND r.status <> 'confirmed' THEN 'paid_invoice_receipt_not_confirmed'
+        WHEN i.status = 'paid' AND s.id IS NULL THEN 'paid_subscription_missing'
+        WHEN i.status = 'paid' AND (
+          CASE WHEN COALESCE(i.meta_json->>'credits', '') ~ '^[0-9]+$'
+            THEN (i.meta_json->>'credits')::bigint ELSE NULL END
+        ) IS NULL THEN 'invalid_credit_metadata'
+        WHEN i.status = 'paid' AND COALESCE(g.granted_credits, 0) <>
+          (i.meta_json->>'credits')::bigint THEN 'subscription_credit_grant_mismatch'
+        WHEN i.status = 'pending' AND r.status = 'pending' THEN 'awaiting_confirmations'
+        WHEN i.status = 'pending' AND r.id IS NULL THEN 'awaiting_receipt'
+        ELSE 'consistent'
+      END AS "reconciliationStatus"
+    FROM invoices i
+    JOIN users u ON u.id = i.user_id
+    LEFT JOIN crypto_payment_receipts r ON r.invoice_id = i.id
+    LEFT JOIN subscriptions s
+      ON s.id = i.meta_json->>'subscriptionId' AND s.user_id = i.user_id
+    LEFT JOIN LATERAL (
+      SELECT COUNT(*) AS grant_count, COALESCE(SUM(l.amount), 0) AS granted_credits
+      FROM credit_ledger l
+      WHERE l.user_id = i.user_id
+        AND l.type = 'grant_subscription'
+        AND l.source = 'subscription'
+        AND l.ref_type = 'subscription'
+        AND l.ref_id = i.meta_json->>'subscriptionId'
+        AND l.idempotency_key = 'trust_wallet:' || r.network || ':' || r.tx_hash
+    ) g ON TRUE
+    WHERE i.provider = 'trust_wallet'
+      AND i.kind = 'subscription'
+      AND i.status IN ('pending', 'paid')
+    ORDER BY i.created_at DESC, i.id DESC
+    LIMIT $1`,
     [limit],
   )).rows;
+
   const summary = rows.reduce((acc: Record<string, number>, row: any) => {
     const key = String(row.reconciliationStatus);
     acc[key] = (acc[key] ?? 0) + 1;
