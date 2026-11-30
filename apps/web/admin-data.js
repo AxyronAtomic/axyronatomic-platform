@@ -558,6 +558,7 @@ async function api(key, o = {}) {
       id: x.plan_id || x.planId,
       plan: x.plan_name || x.planName || x.plan_id || x.planId,
       enabled: x.enabled === true || x.enabled === 1,
+      releaseReady: r.releaseReady === true,
       maxDevices: Number(x.max_devices ?? x.maxDevices ?? 1),
       offlineGraceHours: Number(x.offline_grace_hours ?? x.offlineGraceHours ?? 72),
       updated: dateValue(x.updated_at || x.updatedAt)
