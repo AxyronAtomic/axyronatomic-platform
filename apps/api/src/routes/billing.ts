@@ -663,14 +663,22 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
     || token.walletAddress !== String(crypto.walletAddress ?? "")) {
     return c.json({ ok: false, error: "crypto_payment_configuration_changed" }, 503);
   }
-  if (!crypto.expiresAt || Date.parse(String(crypto.expiresAt)) <= Date.now()) {
-    return c.json({ ok: false, error: "crypto_invoice_expired" }, 410);
-  }
   if (!isValidTransactionHash(token.network, parsed.data.txHash)) {
     return c.json({ ok: false, error: "invalid_transaction_hash" }, 400);
   }
 
   const normalizedTxHash = parsed.data.txHash.toLowerCase();
+  const invoiceExpired = !crypto.expiresAt || Date.parse(String(crypto.expiresAt)) <= Date.now();
+  if (invoiceExpired) {
+    // A transaction submitted before expiry may still be waiting for chain
+    // confirmations. Permit only that same previously verified pending receipt
+    // to be rechecked; never accept a new transaction after invoice expiry.
+    const priorReceipt = await pg().query(
+      "SELECT id FROM crypto_payment_receipts WHERE invoice_id=$1 AND user_id=$2 AND network=$3 AND tx_hash=$4 AND status='pending' LIMIT 1",
+      [invoice.id, userId, token.network, normalizedTxHash],
+    );
+    if (!priorReceipt.rowCount) return c.json({ ok: false, error: "crypto_invoice_expired" }, 410);
+  }
   const verification = token.network === "tron"
     ? await verifyTronStablecoinPayment({
       rpcUrl: token.rpcUrl, txHash: normalizedTxHash, token,
@@ -708,7 +716,11 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
         ? current.meta_json : current.meta_json ? JSON.parse(String(current.meta_json)) : {};
       const lockedCrypto = lockedMeta.crypto ?? {};
       if (!lockedCrypto.expiresAt || Date.parse(String(lockedCrypto.expiresAt)) <= Date.now()) {
-        throw new Error("crypto_invoice_expired");
+        const priorReceipt = await cx.query(
+          "SELECT id FROM crypto_payment_receipts WHERE invoice_id=$1 AND user_id=$2 AND network=$3 AND tx_hash=$4 AND status='pending' LIMIT 1",
+          [invoice.id, userId, token.network, normalizedTxHash],
+        );
+        if (!priorReceipt.rowCount) throw new Error("crypto_invoice_expired");
       }
       const receiptId = randomUUID();
       const receiptStatus = verification.ok ? "confirmed" : "pending";
