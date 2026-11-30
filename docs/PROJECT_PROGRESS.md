@@ -1,3 +1,9 @@
+### Ajustes administrativos: corregir escritura SQLite — 2026-11-30
+
+- Corregido el INSERT ... ON CONFLICT de PATCH /api/admin/settings en SQLite: la sentencia incluía cinco placeholders después del valor fijo 'global', pero solo recibía cuatro parámetros.
+- Ahora la cantidad de columnas, valores y parámetros coincide; evita que guardar el modo de mantenimiento falle en entornos SQLite.
+- PostgreSQL no se modifica. No se ejecutaron pruebas, CI/Actions ni despliegues manuales.
+
 ### Admin: habilitar/deshabilitar modelos de forma persistente — 2026-11-30
 
 - Migración PostgreSQL `0037_admin_model_overrides.sql` y migración SQLite `0037_admin_model_overrides`: tabla `admin_model_overrides` (`model_id`, `enabled`, `reason`, `updated_by`, `updated_at`). Sin fila el modelo está habilitado; un `CHECK` impide almacenar `auto-model`.
