@@ -214,8 +214,6 @@ export function ChatPage() {
       const detail = await api(`/api/inference/jobs/${encodeURIComponent(id)}`, { auth: true });
       const job = detail.ok ? detail.job : null;
       const state = job?.status || result.sync || "pendiente";
-      const output = job?.result_json ?? job?.resultJson;
-      const outputText = typeof output === "string" ? output : output ? JSON.stringify(output) : "";
       if (state === "succeeded") {
         if (conv) await loadConversationMessages(conv);
         setNotice("Resultado confirmado. La conversación se ha actualizado.");
