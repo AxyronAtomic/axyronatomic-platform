@@ -4,7 +4,7 @@ import { AuthorizationError, AuthorizationService, CycleError, CycleService, Evi
 import { GovernanceStoreError } from "@axyron/db";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
-import { getGovernanceStore } from "../lib/state.ts";
+import { getAeeUnitOfWorkFactory, getGovernanceStore } from "../lib/state.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const aeeGovernance = new Hono<Authed>();
@@ -12,6 +12,12 @@ aeeGovernance.use("*", requireAuth, requireAdmin);
 
 const resourceSchema = z.object({ type: z.string().min(1).max(120), id: z.string().min(1).max(200) });
 const engineSchema = z.enum(["atomic_core", "memory", "learning", "research", "optimization", "training", "experiment", "evaluation", "evolution", "recovery"]);
+
+function createMemoryContentHash(payload: unknown): string {
+  const encoded = JSON.stringify(payload);
+  if (encoded === undefined) throw new Error("memory_payload_invalid");
+  return Buffer.from(encoded, "utf8").toString("base64url");
+}
 
 function governanceError(c: any, error: unknown) {
   if (error instanceof AuthorizationError) {
@@ -57,6 +63,113 @@ async function services() {
   const cycle = new CycleService(store, { authorization, evidence });
   return { store, authorization, evidence, cycle };
 }
+
+aeeGovernance.get("/memory", async (c) => {
+  try {
+    const namespace = c.req.query("namespace");
+    const kind = c.req.query("kind");
+    const keyPrefix = c.req.query("keyPrefix");
+    const limitRaw = c.req.query("limit");
+    const limit = limitRaw === undefined ? 50 : Number(limitRaw);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const factory = getAeeUnitOfWorkFactory();
+    const page = await factory.withTransaction((uow) => uow.memory.list({
+      namespace: namespace && namespace.length ? namespace : undefined,
+      kind: kind && kind.length ? kind : undefined,
+      keyPrefix: keyPrefix && keyPrefix.length ? keyPrefix : undefined,
+      limit,
+      cursor: c.req.query("cursor"),
+    }));
+    return c.json({ ok: true, ...page });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.get("/memory/:namespace/:kind/:key", async (c) => {
+  try {
+    const namespace = c.req.param("namespace");
+    const kind = c.req.param("kind");
+    const key = c.req.param("key");
+    const factory = getAeeUnitOfWorkFactory();
+    const memory = await factory.withTransaction((uow) => uow.memory.getCurrent({ namespace, kind, key }));
+    return memory
+      ? c.json({ ok: true, memory })
+      : c.json({ ok: false, error: "memory_not_found" }, 404);
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/memory", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) {
+      return bodyRes.error === "payload_too_large"
+        ? jsonErrorResponse(c, bodyRes.error)
+        : c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const body = z.object({
+      namespace: z.string().min(1).max(120),
+      kind: z.string().min(1).max(120),
+      key: z.string().min(1).max(200),
+      payload: z.record(z.unknown()),
+      tags: z.array(z.string().min(1).max(80)).max(32).default([]),
+      source: z.string().min(1).max(200).optional().nullable(),
+      expectedPreviousVersion: z.number().int().min(0).max(1000000).optional().nullable(),
+      authorizationRequestId: z.string().min(1).max(200),
+      authorizationNonce: z.string().min(8).max(200),
+    }).strict().parse(bodyRes.data);
+
+    const mutationPayload = {
+      namespace: body.namespace,
+      kind: body.kind,
+      key: body.key,
+      payload: body.payload,
+      tags: body.tags,
+      source: body.source ?? null,
+      expectedPreviousVersion: body.expectedPreviousVersion ?? null,
+    };
+    const { authorization } = await services();
+    const consumed = await authorization.consumeForAction({
+      requestId: body.authorizationRequestId,
+      actorId: String(user.id),
+      nonce: body.authorizationNonce,
+      engine: "memory",
+      action: "memory_write",
+      resource: { type: "aee_memory", id: `${body.namespace}:${body.kind}:${body.key}` },
+      payload: mutationPayload,
+    });
+    if (!consumed.consumed) throw new AuthorizationError("request_not_pending");
+
+    const encoded = JSON.stringify(body.payload);
+    if (encoded === undefined || Buffer.byteLength(encoded, "utf8") > 262144) {
+      return c.json({ ok: false, error: "memory_payload_too_large" }, 413);
+    }
+
+    const factory = getAeeUnitOfWorkFactory();
+    const memory = await factory.withTransaction((uow) => uow.memory.createNextVersion({
+      id: crypto.randomUUID(),
+      namespace: body.namespace,
+      kind: body.kind,
+      key: body.key,
+      parentId: null,
+      contentHash: createMemoryContentHash(body.payload),
+      payload: body.payload,
+      tags: body.tags,
+      source: body.source ?? null,
+      createdBy: String(user.id),
+      createdAt: new Date(),
+      expectedPreviousVersion: body.expectedPreviousVersion ?? undefined,
+    }));
+    return c.json({ ok: true, memory }, 201);
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
 
 aeeGovernance.get("/policies", async (c) => {
   try {
