@@ -191,6 +191,33 @@ support.post("/tickets/:id/replies", async (c) => {
   return c.json({ ok: true, messageId }, 201);
 });
 
+adminSupport.get("/audit", requirePermission("admin:read"), async (c) => {
+  const rawLimit = c.req.query("limit") ?? "10";
+  const rawOffset = c.req.query("offset") ?? "0";
+  const query = (c.req.query("q") ?? "").trim();
+  const limit = Number(rawLimit), offset = Number(rawOffset);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100 ||
+      !Number.isInteger(offset) || offset < 0 || offset > 100000 ||
+      query.length > 120) {
+    return c.json({ ok: false, error: "invalid_audit_query" }, 400);
+  }
+  if (isPg()) {
+    const pattern = query ? `%${query.replace(/[\\%_]/g, "\\adminSupport.get("/notification-outbox", requirePermission("admin:read"), async (c) => {")}%` : null;
+    const filter = `(a.action LIKE 'support.%' OR a.target_type IN ('support_ticket','support_notification_outbox'))`;
+    const params = [pattern, limit, offset];
+    const [count, rows] = await Promise.all([
+      pg().query(`SELECT COUNT(*)::bigint AS total FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id WHERE ${filter} AND ($1::text IS NULL OR a.action ILIKE $1 OR COALESCE(a.target_type,'') ILIKE $1 OR COALESCE(a.target_id,'') ILIKE $1 OR COALESCE(actor.email,'') ILIKE $1)`, [pattern]),
+      pg().query(`SELECT a.id,a.action,a.target_type,a.target_id,a.meta_json,a.created_at AS "createdAt",a.actor_user_id AS "actorUserId",actor.email AS "actorEmail" FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id WHERE ${filter} AND ($1::text IS NULL OR a.action ILIKE $1 OR COALESCE(a.target_type,'') ILIKE $1 OR COALESCE(a.target_id,'') ILIKE $1 OR COALESCE(actor.email,'') ILIKE $1) ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`, params),
+    ]);
+    return c.json({ ok: true, items: rows.rows, total: Number(count.rows[0]?.total || 0), limit, offset });
+  }
+  const pattern = query ? `%${query.replace(/[\\%_]/g, "\\adminSupport.get("/notification-outbox", requirePermission("admin:read"), async (c) => {")}%` : null;
+  const filter = `(a.action LIKE 'support.%' OR a.target_type IN ('support_ticket','support_notification_outbox'))`;
+  const total = state.sqlite.prepare(`SELECT COUNT(*) AS total FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id WHERE ${filter} AND (? IS NULL OR a.action LIKE ? ESCAPE '\\' OR COALESCE(a.target_type,'') LIKE ? ESCAPE '\\' OR COALESCE(a.target_id,'') LIKE ? ESCAPE '\\' OR COALESCE(actor.email,'') LIKE ? ESCAPE '\\')`).get(pattern, pattern, pattern, pattern, pattern) as { total: number };
+  const rows = state.sqlite.prepare(`SELECT a.id,a.action,a.target_type,a.target_id,a.meta_json,a.created_at AS createdAt,a.actor_user_id AS actorUserId,actor.email AS actorEmail FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id WHERE ${filter} AND (? IS NULL OR a.action LIKE ? ESCAPE '\\' OR COALESCE(a.target_type,'') LIKE ? ESCAPE '\\' OR COALESCE(a.target_id,'') LIKE ? ESCAPE '\\' OR COALESCE(actor.email,'') LIKE ? ESCAPE '\\') ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?`).all(pattern, pattern, pattern, pattern, pattern, limit, offset);
+  return c.json({ ok: true, items: rows, total: Number(total?.total || 0), limit, offset });
+});
+
 adminSupport.get("/notification-outbox", requirePermission("admin:read"), async (c) => {
   if (!isPg()) return c.json({ ok: false, error: "notification_outbox_requires_postgres" }, 503);
   const statusSchema = z.enum(["pending", "processing", "delivered", "dead_letter"]);
