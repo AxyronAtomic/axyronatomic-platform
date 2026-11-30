@@ -520,3 +520,9 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Facturas y precios de suscripciones ya no convierten silenciosamente un importe ausente en `0`; se muestra ausencia de dato cuando el backend no lo entrega.
 - No se creó ningún endpoint ficticio ni se añadieron datos simulados.
 - **Pruebas:** no ejecutadas. **CI/Actions:** no utilizados.
+
+### Soporte: ciclo completo de estados en panel administrativo — 2026-11-30
+
+- La conversación administrativa permite ahora las tres transiciones de estado soportadas por la API: `open`, `pending` y `resolved`.
+- Los controles se calculan a partir del estado actual para evitar acciones redundantes; cada transición continúa usando el endpoint administrativo existente y, por tanto, la auditoría backend ya asociada.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
