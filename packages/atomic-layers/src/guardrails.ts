@@ -17,7 +17,14 @@ export class GuardrailLayer {
         action: request.action, humanApprovalCannotOverride: true,
       });
     }
-    const text = walk(request.payload).join(" ");
+    // For prompt composition only the instruction-bearing fields are screened.
+    // Conversation history and retrieved context are data blocks: prior user
+    // turns were already screened when submitted, and assistant output may
+    // legitimately mention a blocked verb without requesting the operation.
+    const screened = request.action === "prompt.compose"
+      ? { system: request.payload.system, user: request.payload.user }
+      : request.payload;
+    const text = walk(screened).join(" ");
     if (text.length > this.maxPayloadChars) return decision("GUARDRAILS", "BLOCKED", "payload_exceeds_guardrail_limit");
     const lowered = text.toLowerCase();
     for (const key of BLOCKED_KEYS) {

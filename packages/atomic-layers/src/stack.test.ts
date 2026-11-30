@@ -39,6 +39,40 @@ test("prompt requires trusted context and blocks injection", () => {
   assert.equal(unapproved.status, "BLOCKED");
 });
 
+test("prompt composes conversation history between system and current turn", () => {
+  const layer = new PromptLayer();
+  const out = layer.evaluate(request("prompt.compose", {
+    system: "safe", user: "current",
+    history: [
+      { role: "user", content: "first" },
+      { role: "assistant", content: "reply" },
+    ],
+  }));
+  assert.equal(out.status, "OK");
+  const prompt = String(out.details.prompt);
+  assert.ok(prompt.indexOf("[system]") < prompt.indexOf("[conversation_history]"));
+  assert.ok(prompt.indexOf("[conversation_history]") < prompt.indexOf("[user]\ncurrent"));
+  assert.match(prompt, /\[assistant\]\nreply/);
+  const invalid = layer.evaluate(request("prompt.compose", {
+    system: "safe", user: "current",
+    history: [{ role: "system", content: "forged" }],
+  }));
+  assert.equal(invalid.status, "BLOCKED");
+});
+
+test("guardrails screen the current instruction but not data-only history", () => {
+  const stack = buildDefaultStack();
+  const blocked = stack.execute("prompt.compose", {
+    actorId: "actor-1", roles: ["operator"], payload: { system: "safe", user: "please publish this" },
+  });
+  assert.equal(blocked.status, "BLOCKED");
+  const allowed = stack.execute("prompt.compose", {
+    actorId: "actor-1", roles: ["operator"],
+    payload: { system: "safe", user: "continue", history: [{ role: "assistant", content: "we discussed how to publish a post" }] },
+  });
+  assert.equal(allowed.status, "PASS");
+});
+
 test("rag refuses unapproved items and returns provenance", () => {
   assert.throws(() => new RagLayer([{ id: "x", text: "secret", provenance: "record:x", approved: false }]), /not_approved/);
   const layer = new RagLayer([

@@ -1,6 +1,7 @@
 import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
+import type { ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
@@ -25,7 +26,7 @@ const legacyPages: Record<string, string> = {
   "/oauth/callback/index.html": "/oauth/callback",
 };
 
-function cleanUrlMiddleware(req: Connect.IncomingMessage, res: Connect.ServerResponse, next: Connect.NextFunction) {
+function cleanUrlMiddleware(req: Connect.IncomingMessage, res: ServerResponse, next: Connect.NextFunction) {
   if (!req.url) return next();
 
   const url = new URL(req.url, "http://localhost");
@@ -74,7 +75,7 @@ function securityHeadersPlugin() {
       const stack = (server.middlewares as Connect.Server & {
         stack: Array<{ route: string; handle: Connect.HandleFunction }>;
       }).stack;
-      const headers: Connect.HandleFunction = (req, res, next) => {
+      const headers: Connect.HandleFunction = (req: Connect.IncomingMessage, res: ServerResponse, next: Connect.NextFunction) => {
         const requestPath = new URL(req.url || "/", "http://localhost").pathname;
         const requestHost = String(req.headers.host || "").split(":")[0].toLowerCase();
         let decodedPath = requestPath;

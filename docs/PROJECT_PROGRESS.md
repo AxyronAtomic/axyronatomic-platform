@@ -1,3 +1,11 @@
+### Chat: contexto conversacional en el prompt y typecheck de web — 2026-11-30
+
+- El prompt de chat incorpora ahora el historial persistido de la conversación (hasta 20 mensajes, 40 en la capa de prompt y 16 000 caracteres) entre el bloque de sistema/contexto y el mensaje actual. Solo se incluyen mensajes del asistente cuyo trabajo GPU terminó en `succeeded` o que no dependen de un trabajo, para no enviar placeholders en curso.
+- `packages/atomic-layers/src/prompt.ts` centraliza el prompt de sistema versionado (`2026-11-30.1`) y compone `[system]`, contexto, `[conversation_history]` y `[user]`.
+- `GuardrailLayer` sigue revisando las instrucciones actuales (sistema y mensaje del usuario) pero ya no bloquea la solicitud por verbos como `publish` o `spend` presentes únicamente en el historial o en el contexto recuperado; esos bloques son datos, no órdenes de la petición actual.
+- Se corrigió el typecheck preexistente de `apps/web/vite.config.ts`: `Connect.ServerResponse` no existe en la versión de Vite instalada; se usa `ServerResponse` de `node:http` y se tipan explícitamente los parámetros del middleware.
+- Verificación: `npm run typecheck` y `npm run build` terminan con código 0. No se ejecutaron pruebas automatizadas ni inferencia real; el ciclo de créditos y la respuesta GPU siguen sin validarse end-to-end.
+
 ### Billing: coherencia SQLite en facturas de suscripción expiradas — 2026-11-30
 
 - La creación de facturas de suscripción QvaPay en SQLite ya no queda bloqueada indefinidamente por una intención Trust Wallet cuyo plazo expiró.

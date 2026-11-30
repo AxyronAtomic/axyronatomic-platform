@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, or } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
 import { state } from "../lib/state.ts";
@@ -88,6 +88,40 @@ chat.post("/conversations", async (c) => {
 async function getConv(userId: string, convId: string) {
   if (isPg()) return (await pg().query(`SELECT * FROM conversations WHERE id=$1 AND user_id=$2 LIMIT 1`, [convId, userId])).rows[0] || null;
   return state.db.select().from(conversations).where(and(eq(conversations.id, convId), eq(conversations.userId, userId))).get() || null;
+}
+
+/**
+ * Returns the prior user/assistant turns for prompt context. Assistant messages tied
+ * to a GPU job are included only after that job succeeded, so queued/failed placeholders
+ * are never presented to the model as prior answers.
+ */
+async function loadConversationHistory(userId: string, convId: string, limit = 20) {
+  const rows = isPg()
+    ? (await pg().query(
+        `SELECT m.role, m.content FROM messages m
+           JOIN conversations c ON c.id=m.conversation_id AND c.user_id=$3
+           LEFT JOIN gpu_jobs j ON j.id=m.gpu_job_id
+          WHERE m.conversation_id=$1 AND m.role IN ('user','assistant')
+            AND (m.gpu_job_id IS NULL OR j.status='succeeded')
+          ORDER BY m.created_at DESC, m.id DESC LIMIT $2`,
+        [convId, limit, userId],
+      )).rows
+    : state.db.select({ role: messages.role, content: messages.content })
+        .from(messages)
+        .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+        .leftJoin(gpuJobs, eq(messages.gpuJobId, gpuJobs.id))
+        .where(and(
+          eq(messages.conversationId, convId),
+          eq(conversations.userId, userId),
+          or(isNull(messages.gpuJobId), eq(gpuJobs.status, "succeeded")),
+        ))
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+        .limit(limit).all();
+  return rows
+    .filter((row: any) => (row.role === "user" || row.role === "assistant")
+      && typeof row.content === "string" && row.content.trim())
+    .map((row: any) => ({ role: row.role as "user" | "assistant", content: String(row.content) }))
+    .reverse();
 }
 
 function validIdempotencyKey(value: string | undefined): value is string {
@@ -288,7 +322,8 @@ chat.post("/conversations/:id/messages", async (c) => {
     return c.json({ ok: false, error: "native_model_prompt_limit_exceeded", inference: "not_started" }, 400);
   }
   const user = c.get("user");
-  const prepared = prepareChatThroughAtomicLayers({ actor: { id: user.id, role: String(user.role), status: String(user.status) }, userMessage: parsed.data.content, conversationId: convId });
+  const history = await loadConversationHistory(user.id, convId);
+  const prepared = prepareChatThroughAtomicLayers({ actor: { id: user.id, role: String(user.role), status: String(user.status) }, userMessage: parsed.data.content, conversationId: convId, history });
   if (!prepared.ok || !prepared.prompt) {
     return c.json({ ok: false, error: prepared.error?.code ?? "layer_pipeline_rejected", inference: "not_started", detail: prepared.error?.detail ?? "unknown_layer_failure", traceId: prepared.traceId }, (prepared.error?.status ?? 400) as 400);
   }
