@@ -16,6 +16,7 @@ export function Billing() {
   const [loadError, setLoadError] = useState(false);
   const [cryptoNetwork, setCryptoNetwork] = useState("tron");
   const [cryptoAsset, setCryptoAsset] = useState("USDT");
+  const [cryptoMethods, setCryptoMethods] = useState<Array<{ network: string; asset: string; standard: string }>>([]);
   const [cryptoIntent, setCryptoIntent] = useState<any>(null);
   const [cryptoTxHash, setCryptoTxHash] = useState("");
   const [cryptoBusy, setCryptoBusy] = useState(false);
@@ -34,13 +35,14 @@ export function Billing() {
 
   const load = useCallback(async () => {
     setLoadError(false);
-    const [invoices, price, availablePlans, subscriptions, creditsResult, ledgerResult] = await Promise.all([
+    const [invoices, price, availablePlans, subscriptions, creditsResult, ledgerResult, cryptoMethodsResult] = await Promise.all([
       api("/api/billing/invoices", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/pricing", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/plans", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/subscriptions", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/credits", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/credits/ledger", { auth: true }).catch(() => ({ ok: false })),
+      api("/api/billing/subscriptions/crypto-methods", { auth: true }).catch(() => ({ ok: false })),
     ]);
     setData(invoices);
     setPricing(price?.ok ? price : null);
@@ -48,6 +50,7 @@ export function Billing() {
     setSubs(Array.isArray(subscriptions?.subscriptions) ? subscriptions.subscriptions : []);
     setBalance(creditsResult?.ok && Number.isFinite(Number(creditsResult.balance)) ? Number(creditsResult.balance) : null);
     setLedgerEntries(Array.isArray(ledgerResult?.entries) ? ledgerResult.entries : []);
+    setCryptoMethods(Array.isArray(cryptoMethodsResult?.methods) ? cryptoMethodsResult.methods : []);
     const failed = !invoices?.ok || !price?.ok || !availablePlans?.ok || !subscriptions?.ok || !creditsResult?.ok;
     setLoadError(failed);
     setLoading(false);
@@ -202,9 +205,9 @@ export function Billing() {
                 setCryptoIntentKey(null);
                 setCryptoIntentFingerprint(null);
               }}>
-                <option value="tron">TRON · TRC20</option>
-                <option value="ethereum">Ethereum · ERC20</option>
-                <option value="bsc">BNB Smart Chain · BEP20</option>
+                <option value="tron" disabled={!cryptoMethods.some(method => method.network === "tron")}>TRON · TRC20</option>
+                <option value="ethereum" disabled={!cryptoMethods.some(method => method.network === "ethereum")}>Ethereum · ERC20</option>
+                <option value="bsc" disabled={!cryptoMethods.some(method => method.network === "bsc")}>BNB Smart Chain · BEP20</option>
               </select>
             </label>
             <label className="billing-field">Moneda
@@ -214,8 +217,8 @@ export function Billing() {
                 setCryptoIntentKey(null);
                 setCryptoIntentFingerprint(null);
               }}>
-                <option value="USDT">USDT</option>
-                {cryptoNetwork !== "tron" && <option value="USDC">USDC</option>}
+                {cryptoMethods.some(method => method.network === cryptoNetwork && method.asset === "USDT") && <option value="USDT">USDT</option>}
+                {cryptoNetwork !== "tron" && cryptoMethods.some(method => method.network === cryptoNetwork && method.asset === "USDC") && <option value="USDC">USDC</option>}
               </select>
             </label>
           </div>
@@ -224,7 +227,7 @@ export function Billing() {
               <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
               <div className="billing-plan-actions">
                 <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Pagar con QvaPay</button>
-                <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>
+                <button disabled={cryptoBusy || busy || !cryptoMethods.some(method => method.network === cryptoNetwork && method.asset === cryptoAsset)} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>
               </div>
             </div>
           )) : <p className="muted">No hay planes activos disponibles.</p>}
@@ -251,7 +254,7 @@ export function Billing() {
                 <span>{subscription.status} · {new Date(subscription.currentPeriodEnd || subscription.current_period_end).toLocaleDateString()}</span></div>
               <div>{["active", "past_due"].includes(subscription.status) && <>
                 <button disabled={busy} onClick={() => action("/api/billing/subscriptions/" + subscription.id + "/renew-intent")}>Renovar con QvaPay</button>
-                <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(String(subscription.planId || subscription.plan_id), String(subscription.id))}>Renovar con Trust Wallet</button>
+                <button disabled={cryptoBusy || busy || !cryptoMethods.some(method => method.network === cryptoNetwork && method.asset === cryptoAsset)} onClick={() => void createCryptoIntent(String(subscription.planId || subscription.plan_id), String(subscription.id))}>Renovar con Trust Wallet</button>
                 <button disabled={busy} onClick={async () => { if (window.confirm("¿Cancelar esta suscripción?")) await action("/api/billing/subscriptions/" + subscription.id + "/cancel"); }}>Cancelar</button>
               </>}</div>
             </div>
