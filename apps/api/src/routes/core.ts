@@ -390,16 +390,32 @@ core.delete("/installations/:id", async (c) => {
   const userId = c.get("user").id;
   const now = new Date();
   if (isPg()) {
-    const result = await pg().query(
-      `UPDATE core_installations SET status='revoked',revoked_at=$3
-       WHERE id=$1 AND user_id=$2 AND status='active' RETURNING id`, [id,userId,now],
-    );
-    if (!result.rowCount) return c.json({ ok: false, error: "installation_not_found" }, 404);
+    const revoked = await tx(async (cx) => {
+      const result = await cx.query(
+        `UPDATE core_installations SET status='revoked',revoked_at=$3
+         WHERE id=$1 AND user_id=$2 AND status='active' RETURNING id`, [id,userId,now],
+      );
+      if (!result.rowCount) return false;
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'core.installation.revoked','core_installation',$3,$4::jsonb,$5)`,
+        [randomUUID(),userId,id,JSON.stringify({}),now],
+      );
+      return true;
+    });
+    if (!revoked) return c.json({ ok: false, error: "installation_not_found" }, 404);
   } else {
-    const result = state.sqlite.prepare(
-      "UPDATE core_installations SET status='revoked',revoked_at=? WHERE id=? AND user_id=? AND status='active'",
-    ).run(Date.now(),id,userId);
-    if (!result.changes) return c.json({ ok: false, error: "installation_not_found" }, 404);
+    const revoked = state.sqlite.transaction(() => {
+      const result = state.sqlite.prepare(
+        "UPDATE core_installations SET status='revoked',revoked_at=? WHERE id=? AND user_id=? AND status='active'",
+      ).run(now.getTime(),id,userId);
+      if (!result.changes) return false;
+      state.sqlite.prepare(
+        "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
+      ).run(randomUUID(),userId,"core.installation.revoked","core_installation",id,JSON.stringify({}),now.getTime());
+      return true;
+    }).immediate();
+    if (!revoked) return c.json({ ok: false, error: "installation_not_found" }, 404);
   }
   return c.json({ ok: true, installationId: id, status: "revoked" });
 });

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import { randomUUID, createPrivateKey } from "node:crypto";
 import { state } from "../lib/state.ts";
-import { isPg, pg } from "../lib/db.ts";
+import { isPg, pg, tx } from "../lib/db.ts";
 import { requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
 
@@ -47,20 +47,25 @@ coreAdmin.put("/plan-entitlements/:planId", async (c) => {
   if (isPg()) {
     const exists = await pg().query("SELECT id FROM plans WHERE id=$1 LIMIT 1", [planId]);
     if (!exists.rowCount) return c.json({ ok: false, error: "plan_not_found" }, 404);
-    const result = await pg().query(
-      `INSERT INTO core_plan_entitlements(plan_id,enabled,max_devices,offline_grace_hours,updated_at)
-       VALUES($1,$2,$3,$4,$5)
-       ON CONFLICT(plan_id) DO UPDATE SET enabled=EXCLUDED.enabled,max_devices=EXCLUDED.max_devices,
-         offline_grace_hours=EXCLUDED.offline_grace_hours,updated_at=EXCLUDED.updated_at
-       RETURNING plan_id,enabled,max_devices,offline_grace_hours,updated_at`,
-      [planId,parsed.data.enabled,parsed.data.maxDevices,parsed.data.offlineGraceHours,now],
-    );
-    await pg().query(
-      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
-       VALUES($1,$2,'core.entitlement.updated','plan',$3,$4::jsonb,$5)`,
-      [randomUUID(),c.get("user").id,planId,JSON.stringify(parsed.data),now],
-    );
-    return c.json({ ok: true, entitlement: result.rows[0] });
+    // The entitlement and its audit row must commit together: an unaudited
+    // licensing change is not acceptable for a commercial entitlement.
+    const entitlement = await tx(async (cx) => {
+      const result = await cx.query(
+        `INSERT INTO core_plan_entitlements(plan_id,enabled,max_devices,offline_grace_hours,updated_at)
+         VALUES($1,$2,$3,$4,$5)
+         ON CONFLICT(plan_id) DO UPDATE SET enabled=EXCLUDED.enabled,max_devices=EXCLUDED.max_devices,
+           offline_grace_hours=EXCLUDED.offline_grace_hours,updated_at=EXCLUDED.updated_at
+         RETURNING plan_id,enabled,max_devices,offline_grace_hours,updated_at`,
+        [planId,parsed.data.enabled,parsed.data.maxDevices,parsed.data.offlineGraceHours,now],
+      );
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'core.entitlement.updated','plan',$3,$4::jsonb,$5)`,
+        [randomUUID(),c.get("user").id,planId,JSON.stringify(parsed.data),now],
+      );
+      return result.rows[0];
+    });
+    return c.json({ ok: true, entitlement });
   }
   const exists = state.sqlite.prepare("SELECT id FROM plans WHERE id=? LIMIT 1").get(planId);
   if (!exists) return c.json({ ok: false, error: "plan_not_found" }, 404);

@@ -811,3 +811,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Sin cambios en PKCE, cookie firmada HttpOnly/Secure/SameSite=Lax, verificación de correo del proveedor, vinculación única por `(provider, provider_user_id)`, creación de sesión, auditoría ni notificación de seguridad.
 - **Pruebas ejecutadas:** no, por instrucción del proyecto. **Typecheck:** PASS. **Build:** PASS. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
 - **Pendiente:** probar el flujo Google/GitHub real en un entorno autorizado y verificar que un usuario con correo sin verificar recibe el nuevo error sin crear sesión.
+
+
+### Licencias AXYRON-Cyber-Core: auditoría de entitlements e instalaciones — 2026-11-30
+
+- `PUT /api/admin/core/plan-entitlements/:planId` en PostgreSQL ahora escribe el entitlement y su auditoría en una sola transacción. Antes, si fallaba la auditoría, el cambio de licencia quedaba aplicado sin registro.
+- La revocación de una instalación (`DELETE /api/core/installations/:id`) ahora registra `core.installation.revoked` en `audit_log` dentro de la misma transacción que el cambio de estado, en PostgreSQL y SQLite.
+- Sin cambios en el flujo PKCE de Core, emisión/firma Ed25519 de leases, límite de dispositivos en registro, gracia offline ni verificación de entitlement activo.
+- **Pruebas ejecutadas:** no, por instrucción del proyecto. **Typecheck:** PASS. **Build:** PASS. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+- **Pendiente:** ejecutar el flujo Core real (autorización, token, registro, lease, revocación) contra PostgreSQL autorizado; decidir si un downgrade de plan debe denegar leases a instalaciones por encima del nuevo límite.
