@@ -33,3 +33,12 @@ Siguiente paso funcional: realizar una solicitud desde una sesión autenticada d
 - Ejecutar una inferencia real autenticada y comprobar respuesta, persistencia, reserva/consumo/liberación de créditos.
 - Diseñar renovación segura de credenciales antes de su vencimiento.
 - Validar checkout, pagos y flujos completos de usuario antes de declarar la plataforma integrada al 100%.
+
+## Chat e inferencia en segundo plano (2026-11-30)
+
+- El backend rechaza ahora la cancelación directa de trabajos del worker `gpu.ai` con HTTP 409 (`worker_cancellation_not_supported`). No existe todavía un protocolo que detenga la ejecución remota y confirme su parada; liberar créditos antes de esa confirmación podría devolver créditos mientras el cómputo sigue activo. La misma protección está aplicada en SQLite y PostgreSQL.
+- El panel de chat actualiza automáticamente el historial mientras hay trabajos activos y vuelve a cargar los mensajes persistidos cuando un trabajo seguido alcanza un estado terminal. Al confirmar el éxito, muestra el mensaje del asistente guardado en la conversación en vez de serializar el objeto JSON del trabajo.
+- Para trabajos del worker `gpu.ai`, la interfaz no ofrece el botón de cancelación; conserva la consulta de estado. La cancelación se reabrirá cuando exista una señal de cancelación autenticada y una confirmación del worker.
+- Commits: API `2c45b073` y `11ae2b7c`; web `6154310b`.
+- Railway confirmó `SUCCESS` para API `2c45b073` y web `6154310b`. La corrección adicional `11ae2b7c` está pendiente de confirmación de despliegue en API.
+- No se ejecutó una inferencia real autenticada ni se validó el ciclo completo de créditos. Este cambio mejora la seguridad del flujo y la actualización del chat, pero no prueba el proveedor GPU ni el resultado end-to-end.
