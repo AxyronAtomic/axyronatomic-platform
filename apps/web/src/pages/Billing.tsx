@@ -151,6 +151,31 @@ export function Billing() {
     } finally { setCryptoBusy(false); }
   }
 
+  function resumeCryptoInvoice(invoice: any) {
+    let meta = invoice?.meta_json ?? invoice?.metaJson ?? {};
+    if (typeof meta === "string") {
+      try { meta = JSON.parse(meta); } catch { meta = {}; }
+    }
+    const cryptoMeta = meta && typeof meta === "object" ? (meta as any).crypto : null;
+    if (!cryptoMeta || !cryptoMeta.walletAddress || !cryptoMeta.network || !cryptoMeta.asset) {
+      setMessage("La factura no contiene los datos necesarios para recuperar el pago cripto. Contacta con soporte antes de enviar otra transferencia.");
+      return;
+    }
+    setCryptoNetwork(String(cryptoMeta.network));
+    setCryptoAsset(String(cryptoMeta.asset));
+    setCryptoIntent({
+      invoiceId: String(invoice.id), network: String(cryptoMeta.network),
+      standard: String(cryptoMeta.standard || ""), amount: String(cryptoMeta.amount || ""),
+      asset: String(cryptoMeta.asset), walletAddress: String(cryptoMeta.walletAddress),
+      contract: String(cryptoMeta.contract || ""), confirmationsRequired: Number(cryptoMeta.confirmationsRequired || 0),
+      expiresAt: cryptoMeta.expiresAt || null,
+    });
+    setCryptoTxHash(String(cryptoMeta.txHash || ""));
+    setCryptoIntentKey(null);
+    setCryptoIntentFingerprint(null);
+    setMessage("Factura cripto recuperada. Si ya enviaste el pago, introduce el hash de esa misma transacción para consultar sus confirmaciones.");
+  }
+
   async function verifyCryptoPayment() {
     if (!cryptoIntent?.invoiceId || !cryptoTxHash.trim() || cryptoBusy) return;
     setCryptoBusy(true); setMessage("");
@@ -321,7 +346,9 @@ export function Billing() {
                 <div><strong>{invoice.kind === "subscription" ? "Suscripción" : invoice.kind === "credits" ? "Compra de créditos" : invoice.kind || "Factura"}</strong>
                   <span>{createdAt && Number.isFinite(Date.parse(String(createdAt))) ? new Date(createdAt).toLocaleString() : "Fecha no disponible"} · {String(invoice.provider || "Proveedor no indicado")}</span>
                   <span title={invoiceId}>{invoiceId ? "Factura " + invoiceId.slice(0, 8) : "ID no disponible"}</span></div>
-                <div><strong>{Number.isSafeInteger(amountCents) ? new Intl.NumberFormat("es-US", { style: "currency", currency: String(invoice.currency || "USD") }).format(amountCents / 100) : "Importe no disponible"}</strong><span>{statusLabel}</span></div>
+                <div><strong>{Number.isSafeInteger(amountCents) ? new Intl.NumberFormat("es-US", { style: "currency", currency: String(invoice.currency || "USD") }).format(amountCents / 100) : "Importe no disponible"}</strong><span>{statusLabel}</span>
+                  {invoice.provider === "trust_wallet" && status === "pending" && <button type="button" onClick={() => resumeCryptoInvoice(invoice)}>Retomar verificación cripto</button>}
+                </div>
               </div>;
             })}
           </div> : <p className="muted">No hay facturas registradas.</p>}
