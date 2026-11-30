@@ -43,6 +43,10 @@ export function Admin() {
   const [aeeMemory, setAeeMemory] = useState<any>(null);
   const [aeeMemoryCursor, setAeeMemoryCursor] = useState<string | null>(null);
   const [aeeMemoryLoadingMore, setAeeMemoryLoadingMore] = useState(false);
+  const [memFilterNamespace, setMemFilterNamespace] = useState("admin");
+  const [memFilterKind, setMemFilterKind] = useState("note");
+  const [memFilterPrefix, setMemFilterPrefix] = useState("");
+  const [memFilterLoading, setMemFilterLoading] = useState(false);
   const [aeeBoundary, setAeeBoundary] = useState<any>(null);
   const [aeeEngine, setAeeEngine] = useState("atomic_core");
   const [aeeAction, setAeeAction] = useState("status_snapshot");
@@ -85,6 +89,30 @@ export function Admin() {
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
+  function aeeMemoryQuery(cursor?: string | null) {
+    const params = new URLSearchParams({ limit: "20" });
+    if (memFilterNamespace.trim()) params.set("namespace", memFilterNamespace.trim());
+    if (memFilterKind.trim()) params.set("kind", memFilterKind.trim());
+    if (memFilterPrefix.trim()) params.set("keyPrefix", memFilterPrefix.trim());
+    if (cursor) params.set("cursor", cursor);
+    return params.toString();
+  }
+  async function searchAeeMemory() {
+    setMemFilterLoading(true);
+    try {
+      const result = await api(`/api/aee/governance/memory?${aeeMemoryQuery()}`, { auth: true })
+        .catch((e: unknown) => ({ ok: false, error: String(e) }));
+      if (!result?.ok || !Array.isArray(result.items)) {
+        setPhaseMsg(`No se pudo filtrar el historial de memoria: ${result?.error || "respuesta_invalida"}`);
+        return;
+      }
+      setAeeMemory(result);
+      setAeeMemoryCursor(result.nextCursor ?? null);
+      setPhaseMsg(`Historial filtrado: ${result.items.length} registros en la primera página.`);
+    } finally {
+      setMemFilterLoading(false);
+    }
+  }
   async function load() {
     setRefreshing(true);
     try {
@@ -100,7 +128,7 @@ export function Admin() {
       setBridge(gpuBridge);
       setAeeData(aee);
       setAeeBoundary({ health: aeeHealth, metrics: aeeMetrics, workers: aeeWorkers });
-      const aeeMemoryResult = await api("/api/aee/governance/memory?namespace=admin&kind=note&limit=20", { auth: true })
+      const aeeMemoryResult = await api(`/api/aee/governance/memory?${aeeMemoryQuery()}`, { auth: true })
         .catch((e: unknown) => ({ ok: false, error: String(e) }));
       setAeeMemory(aeeMemoryResult);
       setAeeMemoryCursor(aeeMemoryResult?.ok ? aeeMemoryResult.nextCursor ?? null : null);
@@ -116,7 +144,7 @@ export function Admin() {
     setAeeMemoryLoadingMore(true);
     try {
       const result = await api(
-        `/api/aee/governance/memory?namespace=admin&kind=note&limit=20&cursor=${encodeURIComponent(aeeMemoryCursor)}`,
+        `/api/aee/governance/memory?${aeeMemoryQuery(aeeMemoryCursor)}`,
         { auth: true },
       ).catch((e: unknown) => ({ ok: false, error: String(e) }));
       if (!result?.ok || !Array.isArray(result.items)) {
@@ -174,7 +202,7 @@ export function Admin() {
       }),
     }).catch((e: unknown) => ({ ok: false, error: String(e) }));
     if (result?.ok) {
-      const refreshedMemory = await api("/api/aee/governance/memory?namespace=admin&kind=note&limit=20", { auth: true })
+      const refreshedMemory = await api(`/api/aee/governance/memory?${aeeMemoryQuery()}`, { auth: true })
         .catch((e: unknown) => ({ ok: false, error: String(e) }));
       if (refreshedMemory?.ok) {
         setAeeMemory(refreshedMemory);
@@ -482,6 +510,19 @@ export function Admin() {
           </button>
           {memIntegrity ? <details open><summary>Resultado de integridad de la memoria</summary><pre>{JSON.stringify(memIntegrity, null, 2)}</pre></details> : null}
           {memDetail ? <details open><summary>Resultado de la versión consultada</summary><pre>{JSON.stringify(memDetail, null, 2)}</pre></details> : null}
+          <div className="admin-form-grid">
+            <label>Namespace<input value={memFilterNamespace} onChange={e => setMemFilterNamespace(e.target.value)} placeholder="admin" /></label>
+            <label>Tipo<input value={memFilterKind} onChange={e => setMemFilterKind(e.target.value)} placeholder="note" /></label>
+            <label>Prefijo de clave<input value={memFilterPrefix} onChange={e => setMemFilterPrefix(e.target.value)} placeholder="core-" /></label>
+          </div>
+          <div className="admin-actions">
+            <button type="button" onClick={() => void searchAeeMemory()} disabled={memFilterLoading}>
+              {memFilterLoading ? "Filtrando historial…" : "Filtrar memoria"}
+            </button>
+            <button type="button" onClick={() => { setMemFilterNamespace(""); setMemFilterKind(""); setMemFilterPrefix(""); }}>
+              Limpiar filtros
+            </button>
+          </div>
           <details>
             <summary>Historial de memoria AEE · registros cargados ({asArray(aeeMemory?.items).length})</summary>
             <div className="admin-worker-list">
