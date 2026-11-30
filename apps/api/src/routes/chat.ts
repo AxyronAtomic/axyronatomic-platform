@@ -117,7 +117,17 @@ async function findSubmissionRecovery(userId: string, key: string) {
       [userId, key],
     );
     const job = result.rows[0];
-    if (!job) return null;
+    if (!job) {
+      const conversationKey = "conv-" + createHash("sha256").update(key).digest("hex");
+      const conversation = await pg().query(
+        `SELECT id FROM conversations WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1`,
+        [userId, conversationKey],
+      );
+      const conversationId = conversation.rows[0]?.id ?? null;
+      return conversationId
+        ? { jobId: null, status: "conversation_created", conversationId, messageId: null }
+        : null;
+    }
     const request = typeof job.request_json === "string"
       ? JSON.parse(job.request_json)
       : job.request_json;
@@ -136,7 +146,14 @@ async function findSubmissionRecovery(userId: string, key: string) {
     id: gpuJobs.id, status: gpuJobs.status, requestJson: gpuJobs.requestJson,
   }).from(gpuJobs)
     .where(and(eq(gpuJobs.userId, userId), eq(gpuJobs.idempotencyKey, key))).get();
-  if (!job) return null;
+  if (!job) {
+    const conversationKey = "conv-" + createHash("sha256").update(key).digest("hex");
+    const conversation = state.db.select({ id: conversations.id }).from(conversations)
+      .where(and(eq(conversations.userId, userId), eq(conversations.idempotencyKey, conversationKey))).get();
+    return conversation
+      ? { jobId: null, status: "conversation_created", conversationId: conversation.id, messageId: null }
+      : null;
+  }
   let request: any = null;
   try {
     request = typeof job.requestJson === "string" ? JSON.parse(job.requestJson) : job.requestJson;
