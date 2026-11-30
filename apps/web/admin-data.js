@@ -556,6 +556,16 @@ async function api(key, o = {}) {
           receiptId: item.receiptId || '',
           reconciliationStatus: normalizedStatus,
           issues: Array.isArray(item.issues) ? item.issues : (normalizedStatus === 'attention' ? [rawStatus] : []),
+          auditEvents: Array.isArray(item.auditEvents) ? item.auditEvents.slice(0, 20).map(event => ({
+            action: String(event.action || 'evento'),
+            actor: String(event.actorEmail || 'Sistema/usuario'),
+            createdAt: dateValue(event.createdAt),
+            network: String(event.network || ''),
+            asset: String(event.asset || ''),
+            confirmations: event.confirmations == null ? null : Number(event.confirmations),
+            providerStatus: String(event.providerStatus || ''),
+            reason: String(event.reason || '')
+          })) : [],
           recoveryGuidance: rawStatus === 'awaiting_confirmations'
             ? 'El titular puede volver a verificar únicamente el mismo hash registrado; tras expirar la factura no se aceptan transacciones nuevas.'
             : (item.issues || []).includes('receipt_confirmed_invoice_unpaid')
