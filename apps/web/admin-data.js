@@ -157,7 +157,13 @@ function normalizeJobs(rows, users) {
       model: pick(modelRequest, 'providerModelId', 'modelRef') || '—',
       tokens: pick(j, 'total_tokens', 'totalTokens') == null ? null : Number(pick(j, 'total_tokens', 'totalTokens')),
       credits: pick(j, 'consumed_credits', 'consumedCredits') == null ? null : Number(pick(j, 'consumed_credits', 'consumedCredits')),
-      latency: null,
+      latency: (() => {
+        const started = pick(j, 'running_at', 'runningAt');
+        const finished = pick(j, 'settled_at', 'settledAt');
+        if (started == null || finished == null) return null;
+        const elapsed = new Date(finished).getTime() - new Date(started).getTime();
+        return Number.isFinite(elapsed) && elapsed >= 0 ? Math.round(elapsed) : null;
+      })(),
       status: statusLabel(j.status)
     };
   });
