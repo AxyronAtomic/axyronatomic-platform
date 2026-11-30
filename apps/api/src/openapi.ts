@@ -51,6 +51,7 @@ export const openApiLite = {
     "/api/support/tickets/{id}": { get: { security: [{ bearerAuth: [] }] } },
     "/api/support/tickets/{id}/replies": { post: { security: [{ bearerAuth: [] }] } },
     "/api/admin/support/tickets": { get: { security: [{ bearerAuth: [] }] } },
+    "/api/admin/support/audit": { get: { security: [{ bearerAuth: [] }], description: "Admin-only server-paginated support audit history with actor identity and optional text search; returns metadata only." } },
     "/api/admin/support/notification-outbox": { get: { security: [{ bearerAuth: [] }], description: "Admin-only PostgreSQL support notification queue counts and paginated event metadata; excludes message content and error details." } },
     "/api/admin/support/notification-outbox/{id}/retry": { post: { security: [{ bearerAuth: [] }], description: "Admin-only audited retry of a dead-letter support notification. Resets its attempt budget and schedules it immediately." } },
     "/api/admin/support/tickets/{id}": { get: { security: [{ bearerAuth: [] }] }, patch: { security: [{ bearerAuth: [] }] } },
