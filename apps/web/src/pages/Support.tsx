@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 
 type Ticket = { id: string; subject: string; priority: "low"|"normal"|"high"|"urgent"; status: "open"|"pending"|"resolved"; createdAt?: string|number; updatedAt?: string|number };
@@ -13,6 +13,9 @@ export function Support() {
   const [subject,setSubject] = useState(""); const [priority,setPriority] = useState<Ticket["priority"]>("normal");
   const [message,setMessage] = useState(""); const [reply,setReply] = useState("");
   const [loading,setLoading] = useState(true); const [busy,setBusy] = useState(false); const [error,setError] = useState("");
+  const selectedIdRef = useRef<string | null>(null);
+  const refreshInFlight = useRef(false);
+  selectedIdRef.current = selected?.ticket.id ?? null;
 
   const loadTickets = useCallback(async () => {
     setError(""); const result = await api("/api/support/tickets",{auth:true});
@@ -22,10 +25,42 @@ export function Support() {
   useEffect(() => { loadTickets().catch(e=>setError(e instanceof Error?e.message:"No se pudo cargar soporte.")).finally(()=>setLoading(false)); },[loadTickets]);
 
   async function openTicket(id:string) {
-    const result = await api("/api/support/tickets/"+encodeURIComponent(id),{auth:true});
-    if (!result.ok) { setError(result.error || "No se pudo abrir la solicitud."); return; }
-    setSelected({ticket:result.ticket,messages:Array.isArray(result.messages)?result.messages:[]});
+    try {
+      const result = await api("/api/support/tickets/"+encodeURIComponent(id),{auth:true});
+      if (!result.ok) { setError(result.error || "No se pudo abrir la solicitud."); return; }
+      setSelected({ticket:result.ticket,messages:Array.isArray(result.messages)?result.messages:[]});
+      setError("");
+    } catch {
+      setError("No se pudo abrir la solicitud. Comprueba tu conexión e inténtalo de nuevo.");
+    }
   }
+
+  useEffect(() => {
+    const timer = window.setInterval(async () => {
+      if (refreshInFlight.current || busy) return;
+      refreshInFlight.current = true;
+      try {
+        const list = await api("/api/support/tickets",{auth:true});
+        if (list?.ok && Array.isArray(list.tickets)) setTickets(list.tickets);
+        const activeId = selectedIdRef.current;
+        if (activeId) {
+          const detail = await api("/api/support/tickets/"+encodeURIComponent(activeId),{auth:true});
+          if (detail?.ok && detail.ticket?.id === activeId) {
+            setSelected(current => current?.ticket.id === activeId
+              ? { ticket: detail.ticket, messages: Array.isArray(detail.messages) ? detail.messages : [] }
+              : current);
+          } else if (detail?.status === 404) {
+            setSelected(current => current?.ticket.id === activeId ? null : current);
+          }
+        }
+      } catch {
+        // Background refresh is best-effort; keep the current conversation visible.
+      } finally {
+        refreshInFlight.current = false;
+      }
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
   async function createTicket(event:FormEvent) {
     event.preventDefault(); if (busy) return; setBusy(true); setError("");
     try {
@@ -46,7 +81,7 @@ export function Support() {
 
   return <section className="support-screen">
     <header className="support-hero"><div><span className="eyebrow">AXYRON ATOMIC / SUPPORT</span><h1>Soporte directo.</h1><p>Abre una solicitud, consulta su estado y continúa la conversación desde tu cuenta.</p></div>
-      <button type="button" onClick={()=>{setLoading(true);loadTickets().finally(()=>setLoading(false));}} disabled={busy}>↻ Actualizar</button>
+      <button type="button" onClick={()=>{setLoading(true);loadTickets().catch(e=>setError(e instanceof Error?e.message:"No se pudo actualizar soporte.")).finally(()=>setLoading(false));}} disabled={busy}>↻ Actualizar</button>
     </header>
     {error && <div className="support-error" role="alert">{error}</div>}
     <div className="support-grid">
