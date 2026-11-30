@@ -268,9 +268,10 @@ async function api(key, o = {}) {
     return result;
   }
   if (key === 'ledger' && method === 'GET') {
-    const [r, reconciliation] = await Promise.all([
+    const [r, reconciliation, inferenceReconciliation] = await Promise.all([
       request('/admin/credits/ledger?limit=100'),
-      request('/admin/credits/reconciliation').catch(() => null)
+      request('/admin/credits/reconciliation').catch(() => null),
+      request('/admin/credits/inference-reconciliation').catch(() => null)
     ]);
     const rows = (r.entries || []).map(entry => {
       let meta = {};
@@ -296,7 +297,7 @@ async function api(key, o = {}) {
         auditLinked: Boolean(entry.auditAction)
       };
     });
-    return { ...paginate(rows, o.query || {}), reconciliation };
+    return { ...paginate(rows, o.query || {}), reconciliation, inferenceReconciliation };
   }
   if (key === 'gpuUsage' && method === 'GET') {
     const days = Number(o.query?.days || 30);
