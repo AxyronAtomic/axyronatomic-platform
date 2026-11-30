@@ -546,6 +546,15 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
       await tx(async (cx) => {
         const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
         if (lockedUser.rowCount !== 1) throw new Error("subscription_user_not_found");
+        if (renewalSubscription) {
+          const lockedSubscription = await cx.query(
+            "SELECT id,status,plan_id FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",
+            [String(renewalSubscription.id), userId],
+          );
+          const current = lockedSubscription.rows[0];
+          if (!current || !["active", "past_due"].includes(String(current.status))
+            || String(current.plan_id) !== String(plan.id)) throw new Error("renewable_subscription_not_found");
+        }
         const pendingInvoice = await cx.query(
           "SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' LIMIT 1",
           [userId],
@@ -590,6 +599,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
     const reason = String((error as Error)?.message ?? "");
     if (reason === "active_subscription_exists") return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support" }, 409);
     if (reason === "pending_subscription_invoice_exists") return c.json({ ok: false, error: "pending_subscription_invoice_exists" }, 409);
+    if (reason === "renewable_subscription_not_found") return c.json({ ok: false, error: "renewable_subscription_not_found" }, 409);
     const code = String((error as any)?.code ?? (error as any)?.cause?.code ?? "");
     if (code === "23505" || code === "SQLITE_CONSTRAINT_UNIQUE") {
       const raced = await findExisting();
