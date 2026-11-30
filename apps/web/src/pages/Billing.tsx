@@ -19,6 +19,7 @@ export function Billing() {
   const [cryptoAsset, setCryptoAsset] = useState("USDT");
   const [cryptoMethods, setCryptoMethods] = useState<Array<{ network: string; asset: string; standard: string }>>([]);
   const [cryptoMethodsUnavailable, setCryptoMethodsUnavailable] = useState(false);
+  const [cryptoMethodsReason, setCryptoMethodsReason] = useState("");
   const [cryptoIntent, setCryptoIntent] = useState<any>(null);
   const [cryptoTxHash, setCryptoTxHash] = useState("");
   const [cryptoBusy, setCryptoBusy] = useState(false);
@@ -55,6 +56,7 @@ export function Billing() {
     setLedgerUnavailable(!ledgerResult?.ok);
     setCryptoMethods(Array.isArray(cryptoMethodsResult?.methods) ? cryptoMethodsResult.methods : []);
     setCryptoMethodsUnavailable(!cryptoMethodsResult?.ok);
+    setCryptoMethodsReason(String(cryptoMethodsResult?.unavailableReason || ""));
     const failed = !invoices?.ok || !price?.ok || !availablePlans?.ok || !subscriptions?.ok || !creditsResult?.ok || !ledgerResult?.ok;
     setLoadError(failed);
     setLoading(false);
@@ -241,7 +243,7 @@ export function Billing() {
             </label>
           </div>
           {cryptoMethodsUnavailable && <p className="billing-hint">No se pudo consultar la configuración de Trust Wallet. El pago cripto permanece deshabilitado hasta confirmar la configuración real del servidor.</p>}
-          {!cryptoMethodsUnavailable && !cryptoMethods.length && <p className="billing-hint">Trust Wallet no está disponible actualmente porque no hay métodos de pago cripto configurados en el servidor.</p>}
+          {!cryptoMethodsUnavailable && !cryptoMethods.length && <p className="billing-hint">{cryptoMethodsReason === "crypto_settlement_requires_postgres" ? "Los pagos Trust Wallet requieren que el servidor use PostgreSQL para registrar y confirmar el pago. El checkout permanece deshabilitado en este entorno." : "Trust Wallet no está disponible actualmente porque no hay métodos de pago cripto configurados en el servidor."}</p>}
           {plans.length ? plans.map(plan => (
             <div className="billing-plan" key={plan.id}>
               <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
