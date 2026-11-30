@@ -626,3 +626,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Se eliminó únicamente el segundo bloque duplicado; las rutas funcionales originales permanecen sin cambios.
 - Esto evita mantener código administrativo muerto/duplicado y reduce el riesgo de divergencia futura entre dos implementaciones de la misma ruta.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** Railway iniciado automáticamente desde `main`; pendiente de resultado final.
+
+
+### Notificaciones: fallback SQLite finalmente alineado — 2026-11-30
+
+- Verificado que el fallback SQLite de `createNotificationOnce()` todavía no incluía el índice de no leídas aunque la migración `0035_user_notifications` sí lo incluía.
+- Corregido `apps/api/src/lib/notifications.ts` para que el fallback runtime SQLite cree también `user_notifications_unread_idx`.
+- Con esto quedan alineados migración SQLite, migración PostgreSQL y ambos fallbacks runtime respecto al índice de no leídas.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
