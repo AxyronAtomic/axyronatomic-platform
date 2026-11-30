@@ -341,12 +341,24 @@ export function Billing() {
               const createdAt = invoice.created_at ?? invoice.createdAt;
               const invoiceId = String(invoice.id || "");
               const status = String(invoice.status || "unknown").toLowerCase();
+              const rawMeta = invoice.meta_json ?? invoice.metaJson;
+              let meta: any = {};
+              try { meta = typeof rawMeta === "string" ? JSON.parse(rawMeta) : (rawMeta || {}); } catch { meta = {}; }
+              let paymentUrl = "";
+              try {
+                const candidate = typeof meta.paymentUrl === "string" ? meta.paymentUrl : "";
+                const url = new URL(candidate);
+                if (url.protocol === "https:") paymentUrl = url.href;
+              } catch {}
+              const providerStatus = String(meta.providerStatus || "");
               const statusLabel = status === "paid" ? "Pagada" : status === "pending" ? "Pendiente" : status === "canceled" || status === "cancelled" ? "Cancelada" : status;
+              const providerLabel = providerStatus && providerStatus !== status ? " · " + providerStatus : "";
               return <div className="billing-row" key={invoiceId || index}>
                 <div><strong>{invoice.kind === "subscription" ? "Suscripción" : invoice.kind === "credits" ? "Compra de créditos" : invoice.kind || "Factura"}</strong>
-                  <span>{createdAt && Number.isFinite(Date.parse(String(createdAt))) ? new Date(createdAt).toLocaleString() : "Fecha no disponible"} · {String(invoice.provider || "Proveedor no indicado")}</span>
+                  <span>{createdAt && Number.isFinite(Date.parse(String(createdAt))) ? new Date(createdAt).toLocaleString() : "Fecha no disponible"} · {String(invoice.provider || "Proveedor no indicado")}{providerLabel}</span>
                   <span title={invoiceId}>{invoiceId ? "Factura " + invoiceId.slice(0, 8) : "ID no disponible"}</span></div>
                 <div><strong>{Number.isSafeInteger(amountCents) ? new Intl.NumberFormat("es-US", { style: "currency", currency: String(invoice.currency || "USD") }).format(amountCents / 100) : "Importe no disponible"}</strong><span>{statusLabel}</span>
+                  {paymentUrl && status === "pending" && <a className="billing-payment-link" href={paymentUrl} target="_blank" rel="noopener noreferrer">Abrir pago seguro →</a>}
                   {invoice.provider === "trust_wallet" && status === "pending" && <button type="button" onClick={() => resumeCryptoInvoice(invoice)}>Retomar verificación cripto</button>}
                 </div>
               </div>;
