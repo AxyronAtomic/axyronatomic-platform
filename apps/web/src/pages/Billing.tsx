@@ -286,11 +286,16 @@ export function Billing() {
           {ledgerUnavailable ? <p className="muted">No se pudo consultar el historial de movimientos. Actualiza la información para volver a intentarlo.</p> : ledgerEntries.length ? <div className="billing-ledger">
             {ledgerEntries.map((entry, index) => {
               const amount = Number(entry.amount);
+              const type = String(entry.type || "").toLowerCase();
+              const amountLabel = !Number.isFinite(amount) ? "—"
+                : type === "reserve" ? "−" + Math.abs(amount).toLocaleString()
+                : type === "consume" ? Math.abs(amount).toLocaleString() + " consumidos"
+                : amount > 0 ? "+" + amount.toLocaleString() : amount.toLocaleString();
               const balanceAfter = Number(entry.balance_after ?? entry.balanceAfter);
               const createdAt = entry.created_at ?? entry.createdAt;
               return <div className="billing-row" key={String(entry.id ?? index)}>
-                <div><strong>{entry.type || entry.source || "Movimiento"}</strong><span>{entry.source || "—"} · {createdAt ? new Date(createdAt).toLocaleString() : "—"}</span></div>
-                <div><strong>{Number.isFinite(amount) ? (amount > 0 ? "+" : "") + amount.toLocaleString() : "—"}</strong><span>Saldo: {Number.isFinite(balanceAfter) ? balanceAfter.toLocaleString() : "—"}</span></div>
+                <div><strong>{type === "consume" ? "Consumo de reserva" : entry.type || entry.source || "Movimiento"}</strong><span>{entry.source || "—"} · {createdAt ? new Date(createdAt).toLocaleString() : "—"}</span></div>
+                <div><strong>{amountLabel}</strong><span>Saldo: {Number.isFinite(balanceAfter) ? balanceAfter.toLocaleString() : "—"}</span></div>
               </div>;
             })}
           </div> : <p className="muted">No hay movimientos de créditos registrados.</p>}
