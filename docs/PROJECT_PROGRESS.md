@@ -452,3 +452,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La fecha mostrada se deriva de la sesión más reciente creada. La columna se llama ahora «Último inicio de sesión» para no presentarla como actividad general; si no existe sesión, se muestra `—`.
 - El frontend no convierte saldos ausentes en cero.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Auditoría de soporte: filtro operativo en el panel — 2026-11-30
+
+- La vista de auditoría administrativa ahora permite alternar entre todos los eventos y los eventos de soporte.
+- El filtro de soporte incluye acciones `support.*` y objetivos de tickets/outbox, por lo que permite localizar respuestas administrativas, cambios de estado y reintentos de notificaciones.
+- El filtrado se aplica antes de la búsqueda y paginación local sobre los eventos reales que ya entrega el resumen administrativo; no añade un endpoint paralelo ni datos simulados.
+- Se conserva la búsqueda, exportación CSV y paginación existentes. El acceso sigue protegido por la autenticación y los permisos de administración existentes.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
