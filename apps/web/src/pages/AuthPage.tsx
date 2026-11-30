@@ -153,7 +153,7 @@ export function OAuthCallbackPage() {
     if (token) {
       localStorage.setItem("axyron_token", token);
       window.history.replaceState(null, "", window.location.pathname);
-      window.location.replace("/app/account");
+      window.location.replace(consumeCoreAuthReturn() || "/app/account");
       return;
     }
     const messages: Record<string, string> = {
