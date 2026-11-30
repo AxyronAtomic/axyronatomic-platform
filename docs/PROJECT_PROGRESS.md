@@ -595,3 +595,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - PostgreSQL mantiene el outbox durable con reintentos/leases/dead-letter; SQLite queda consistente en la frontera crítica: si la transacción del soporte confirma, la notificación in-app también queda persistida.
 - También se corrigió la consulta PostgreSQL de respuesta administrativa para recuperar realmente el `status` previo usado por la auditoría de transición.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Admin: importes ausentes no convertidos en datos ficticios — 2026-11-30
+
+- El frontend administrativo deja de transformar campos monetarios o métricas de confirmación ausentes en `0` dentro de conciliación crypto, comprobantes y resumen de planes.
+- Cuando la API no entrega el valor, el dato queda como ausente y la capa visual puede mostrar `—`, manteniendo la distinción entre cero real y dato no disponible.
+- No se modificó el backend ni se introdujeron valores simulados.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** pendiente de verificación de Railway.
