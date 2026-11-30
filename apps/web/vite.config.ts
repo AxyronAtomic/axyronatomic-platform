@@ -78,9 +78,13 @@ function securityHeadersPlugin() {
         const requestPath = new URL(req.url || "/", "http://localhost").pathname;
         const requestHost = String(req.headers.host || "").split(":")[0].toLowerCase();
         let decodedPath = requestPath;
-        try { decodedPath = decodeURIComponent(requestPath); } catch { /* malformed paths remain blocked by the raw-path check below */ }
-        const sensitiveProbe = /(?:^|\\/)(?:\\.env(?:\\.[^/]+)?|\\.git(?:\\/|$)|credentials\\.json|secrets?\\.json|id_rsa|id_ed25519|\\.aws(?:\\/|$))(?:\\/|$)/i.test(decodedPath)
-          || /(?:^|\\/)\\.env(?:\\.[^/]+)?(?:\\/|$)/i.test(requestPath);
+        try { decodedPath = decodeURIComponent(requestPath); } catch { /* keep the raw path for denylist matching */ }
+        const probeSegments = decodedPath.toLowerCase().split("/").filter(Boolean);
+        const sensitiveProbe = probeSegments.some((segment) =>
+          segment === ".env" || segment.startsWith(".env.") || segment === ".git" ||
+          segment === ".aws" || segment === "credentials.json" || segment === "secret.json" ||
+          segment === "secrets.json" || segment === "id_rsa" || segment === "id_ed25519"
+        );
         if (sensitiveProbe) {
           res.statusCode = 404;
           res.setHeader("Cache-Control", "no-store");
