@@ -703,3 +703,5 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - 2026-11-30: admin UI deja de convertir datos numéricos ausentes en cero al renderizar gráficas, distribución de modelos y contador de notificaciones; los elementos sin valor se excluyen o muestran `—`/estado sin datos. Commit `f85e6a0e7d50cba7153b7c330d8091097fc81d8a`.
 
 - 2026-11-30: admin.js deja de presentar como cero los contadores operativos y aprobaciones administrativas cuando la API no entrega esos campos; conserva los ceros reales y muestra `—` para valores ausentes. Commit `44c1352e4c314436584aa5acfd433aea1d05028d`.
+
+- 2026-11-30: reemplazado el placeholder de «Ajustes» por configuración administrativa real de modo mantenimiento. Añadida migración PostgreSQL/SQLite `0036_admin_settings`, `GET/PATCH /api/admin/settings`, auditoría de cambios, cache runtime e enforcement del modo mantenimiento sobre rutas de negocio; salud, autenticación y administración permanecen accesibles para recuperación. Frontend `admin.js/admin-data.js` conectado al endpoint real. No se ejecutaron tests ni CI/Actions.
