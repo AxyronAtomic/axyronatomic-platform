@@ -184,6 +184,7 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay y supervisión de liquidac
     paid_invoice_missing_receipt: 'Factura pagada sin comprobante',
     paid_invoice_receipt_not_confirmed: 'Factura pagada sin comprobante confirmado',
     receipt_confirmed_invoice_unpaid: 'Comprobante confirmado, factura no pagada',
+    receipt_rejected: 'Comprobante rechazado por verificación',
     amount_mismatch: 'Importes distintos',
     unsupported_invoice_currency: 'Moneda de factura no compatible',
     paid_subscription_missing: 'Suscripción no encontrada',
@@ -197,7 +198,16 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay y supervisión de liquidac
   <section class="panel"><h3>Conciliación factura → comprobante → suscripción → créditos</h3><p class="muted">Comprobación automática de coherencia. Los estados de espera son normales; las discrepancias se señalan sin ejecutar reparaciones ni modificar datos.</p>
   ${d.cryptoReconciliationUnavailable ? '<p class="muted">El diagnóstico requiere PostgreSQL; no está disponible en este entorno.</p>' : ''}
   <div class="grid kpis">${kpi('Requieren revisión', n(summary.attention || 0), 'shield', 'Discrepancias detectadas')}${kpi('Esperando pago', n(summary.awaitingPayment || 0), 'receipt')}${kpi('Esperando confirmaciones', n(summary.awaitingConfirmations || 0), 'pulse')}${kpi('Conciliadas', n(summary.consistent || 0), 'coin')}</div>
-  ${rows.length ? table(['Factura', 'Usuario', 'Estado factura', 'Comprobante', 'Suscripción', 'Créditos esperados / otorgados', 'Diagnóstico'], rows.map(r => [e(r.invoiceId), e(r.user), B(r.invoiceStatus), B(r.receiptStatus), e(r.subscriptionStatus), n(r.expectedCredits) + ' / ' + n(r.grantedCredits), badge(statusLabel(r.reconciliationStatus), statusTone(r.reconciliationStatus)) + (r.issues.length ? '<p class="muted">' + r.issues.map(x => e(issueLabels[x] || x)).join('<br>') + '</p>' : '')])) : empty('No hay facturas Trust Wallet para conciliar.')}</section>`;
+  ${rows.length ? table(['Factura', 'Usuario', 'Factura / comprobante', 'Red / transacción', 'Suscripción', 'Créditos esperados / otorgados', 'Ledger', 'Diagnóstico'], rows.map(r => [
+    e(r.invoiceId),
+    e(r.user),
+    B(r.invoiceStatus) + '<br>' + B(r.receiptStatus) + '<br><small>' + money(r.amount, r.currency) + ' / ' + (r.receiptId ? money(r.receiptAmount, 'USD') : '—') + '</small>',
+    e(r.network) + '<br><code title="' + e(r.txHash) + '">' + e(r.txHash ? r.txHash.slice(0, 16) + '…' : '—') + '</code><br><small>' + n(r.confirmations) + ' confirmaciones</small>',
+    e(r.subscriptionStatus) + '<br><small>Fin: ' + e(r.subscriptionPeriodEnd || '—') + '</small>',
+    n(r.expectedCredits) + ' / ' + n(r.grantedCredits),
+    n(r.subscriptionGrantCount) + ' otorgamiento(s)',
+    badge(statusLabel(r.reconciliationStatus), statusTone(r.reconciliationStatus)) + (r.issues.length ? '<p class="muted">' + r.issues.map(x => e(issueLabels[x] || x)).join('<br>') + '</p>' : '')
+  ])) : empty('No hay facturas Trust Wallet para conciliar.')}</section>`;
 } });
 V.creditos = LV('Créditos (ledger)', 'Movimientos globales de créditos y ajustes manuales.', 'ledger', ['Movimiento', 'Fecha', 'Usuario', 'Tipo', 'Descripción', 'Importe'], l => [e(l.id), fd(l.date), e(l.user), B(l.type, 'info'), e(l.desc), `<b class="${l.amount > 0 ? 'pos' : 'neg'}">${l.amount > 0 ? '+' : ''}${n(l.amount)}</b>`],
   { top: () => `<section class="panel"><h3>Ajuste manual de créditos</h3><form class="form aform" data-api="ledger|POST" data-confirm="El ajuste quedará registrado en el ledger y en la auditoría. ¿Continuar?" data-ok="Ajuste registrado" data-reset data-reload><label>Usuario (ID o correo)<input name="user" required></label><label>Operación<select name="direction" required><option value="add">Añadir créditos</option><option value="remove">Restar créditos</option></select></label><label>Cantidad de créditos<input name="amount" type="number" min="1" max="1000000" step="1" required></label><label>Motivo<input name="reason" required minlength="5"></label><button class="btn btn-primary">Aplicar ajuste</button></form></section>` });
