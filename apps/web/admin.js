@@ -353,7 +353,7 @@ V.soporte = async el => {
   const outboxPanel = outbox ?
     `<section class="panel"><h3>Cola de notificaciones de soporte</h3>
       <p class="muted">Estado de entrega de notificaciones persistentes. Los reintentos solo se permiten para eventos en cola de fallos definitivos.</p>
-      <div class="grid kpis">${kpi('Pendientes', n(counts.pending || 0), 'pulse')}${kpi('Procesando', n(counts.processing || 0), 'device')}${kpi('Entregadas', n(counts.delivered || 0), 'check')}${kpi('Fallidas definitivas', n(counts.dead_letter || 0), 'alert')}</div>
+      <div class="grid kpis">${kpi('Pendientes', n(counts.pending || 0), 'pulse')}${kpi('Procesando', n(counts.processing || 0), 'device')}${kpi('Entregadas', n(counts.delivered || 0), 'receipt')}${kpi('Fallidas definitivas', n(counts.dead_letter || 0), 'shield')}</div>
       ${table(['Evento', 'Tipo', 'Audiencia', 'Estado', 'Intentos', 'Creado', 'Procesado', 'Acción'], outbox.events.map(event => [
         `<small>${e(event.id)}</small>`, e(event.kind), e(event.audience), B(event.status), n(event.attempts), fd(event.createdAt), fd(event.processedAt),
         event.status === 'dead_letter' ? btn('Reintentar', `notificationOutbox|POST|/retry/${e(event.id)}`, { danger: 1, confirm: 'Se reencolará este evento fallido y se reiniciará su contador de intentos. ¿Continuar?', ok: 'Evento reencolado' }) : '—'
