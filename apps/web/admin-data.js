@@ -547,12 +547,17 @@ async function api(key, o = {}) {
           currency: item.currency || 'USD',
           network: item.network || '—',
           subscriptionStatus: item.subscriptionStatus || '—',
+          subscriptionPeriodEnd: dateValue(item.subscriptionPeriodEnd),
           expectedCredits: Number(item.expectedCredits || 0),
           grantedCredits: Number(item.grantedCredits || 0),
+          subscriptionGrantCount: Number(item.subscriptionGrantCount || 0),
           confirmations: Number(item.confirmations || 0),
+          receiptAmount: Number(item.receiptAmountCents || 0) / 100,
+          receiptId: item.receiptId || '',
           reconciliationStatus: normalizedStatus,
           issues: normalizedStatus === 'attention' ? [rawStatus] : [],
           txHash: item.txHash || '',
+          paidAt: dateValue(item.paidAt),
           created: dateValue(item.invoiceCreatedAt)
         };
       });
