@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
 import { ledgerApi, releaseInference, releasePostgresInferenceInTransaction } from "@axyron/db";
@@ -222,7 +222,20 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 100), 1), 500);
   const cutoff = new Date(Date.now() - minutes * 60_000);
   const rows = db.select({ id: gpuJobs.id }).from(gpuJobs)
-    .where(and(eq(gpuJobs.status, "running"), eq(gpuJobs.provider, "gpu.ai"), isNotNull(gpuJobs.workerSessionId), lt(gpuJobs.updatedAt, cutoff)))
+    .leftJoin(workerSessions, eq(gpuJobs.workerSessionId, workerSessions.id))
+    .where(and(
+      eq(gpuJobs.status, "running"),
+      eq(gpuJobs.provider, "gpu.ai"),
+      isNotNull(gpuJobs.workerSessionId),
+      lt(gpuJobs.updatedAt, cutoff),
+      or(
+        isNull(workerSessions.id),
+        ne(workerSessions.status, "active"),
+        isNull(workerSessions.lastHeartbeatAt),
+        lt(workerSessions.lastHeartbeatAt, cutoff),
+      ),
+    ))
+    .orderBy(gpuJobs.updatedAt)
     .limit(limit).all();
   const summary: InferenceWorkerRecoverySummary = { scanned: rows.length, requeued: 0, skipped: 0, errors: [] };
 
@@ -278,11 +291,14 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
   const minutes = Math.min(Math.max(Math.trunc(opts.heartbeatTimeoutMinutes ?? 5), 1), 120);
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 100), 1), 500);
   const result = await pool.query(
-    `SELECT id,worker_session_id,worker_claim_token
-       FROM gpu_jobs
-      WHERE status='running' AND provider='gpu.ai' AND worker_session_id IS NOT NULL
-        AND updated_at < NOW() - ($1::int * INTERVAL '1 minute')
-      ORDER BY updated_at ASC LIMIT $2`,
+    `SELECT g.id,g.worker_session_id,g.worker_claim_token
+       FROM gpu_jobs g
+       LEFT JOIN worker_sessions w ON w.id=g.worker_session_id
+      WHERE g.status='running' AND g.provider='gpu.ai' AND g.worker_session_id IS NOT NULL
+        AND g.updated_at < NOW() - ($1::int * INTERVAL '1 minute')
+        AND (w.id IS NULL OR w.status <> 'active' OR w.last_heartbeat_at IS NULL
+          OR w.last_heartbeat_at < NOW() - ($1::int * INTERVAL '1 minute'))
+      ORDER BY g.updated_at ASC LIMIT $2`,
     [minutes, limit],
   );
   const summary: InferenceWorkerRecoverySummary = { scanned: result.rows.length, requeued: 0, skipped: 0, errors: [] };
