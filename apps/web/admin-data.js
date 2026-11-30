@@ -547,7 +547,7 @@ async function api(key, o = {}) {
         { name: 'API de AXYRON', status: h.ok ? 'ok' : 'down' },
         { name: 'Inferencia IA', status: inf.provider?.configured ? 'ok' : 'warn' }
       ],
-      series: (s.series || []).map(point => ({ d: point.d, users: Number(point.users || 0), inf: Number(point.inf || 0), revenue: Number(point.revenueCents || 0) / 100 })), byModel: []
+      series: (s.series || []).map(point => ({ d: point.d, users: Number(point.users || 0), inf: Number(point.inf || 0), revenue: Number(point.revenueCents || 0) / 100 })), byModel: (s.byModel || []).map(item => ({ name: String(item.name || 'auto-model'), credits: Number(item.credits || 0) }))
     };
   }
   if (['users', 'subscriptions', 'payments', 'inferences', 'audit'].includes(key) && method === 'GET') {
