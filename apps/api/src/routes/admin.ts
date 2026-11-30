@@ -232,11 +232,13 @@ admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (
     if (receiptStatus === "rejected") issues.push("receipt_rejected");
     if (receiptStatus === "confirmed" && invoiceStatus !== "paid") issues.push("receipt_confirmed_invoice_unpaid");
     if (invoiceStatus === "paid" && !row.receiptId) issues.push("paid_invoice_missing_receipt");
-    if (invoiceStatus === "paid" && receiptStatus !== "confirmed") issues.push("paid_invoice_receipt_not_confirmed");
+    if (invoiceStatus === "paid" && row.receiptId && receiptStatus !== "confirmed") issues.push("paid_invoice_receipt_not_confirmed");
     if (invoiceStatus === "paid" && !row.subscriptionStatus) issues.push("paid_subscription_missing");
     if (invoiceStatus === "paid" && row.creditsMetadataValid !== true) issues.push("invalid_credit_metadata");
-    if (invoiceStatus === "paid" && row.creditsMetadataValid === true && expectedCredits! > 0 &&
-        (Number(row.subscriptionGrantCount ?? 0) !== 1 || Number(row.grantedCredits ?? 0) !== expectedCredits)) {
+    if (invoiceStatus === "paid" && row.creditsMetadataValid === true &&
+        (expectedCredits! > 0
+          ? Number(row.subscriptionGrantCount ?? 0) !== 1 || Number(row.grantedCredits ?? 0) !== expectedCredits
+          : Number(row.subscriptionGrantCount ?? 0) !== 0 || Number(row.grantedCredits ?? 0) !== 0)) {
       issues.push("subscription_credit_grant_mismatch");
     }
 
