@@ -581,9 +581,9 @@ auth.get("/notifications", requireAuth, async (c) => {
   await ensureNotificationsSchema();
   const user = c.get("user") as any;
   if (isPg()) {
-    const result = await pg().query("SELECT id,kind,title,message,href,read_at,created_at FROM user_notifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50", [user.id]);
+    const result = await pg().query("SELECT id,kind,title,message,href,read_at AS \"readAt\",created_at AS \"createdAt\" FROM user_notifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50", [user.id]);
     const unread = await pg().query("SELECT COUNT(*)::int AS count FROM user_notifications WHERE user_id=$1 AND read_at IS NULL", [user.id]);
-    return c.json({ ok: true, notifications: result.rows.map(row => ({ ...row, readAt: row.read_at, createdAt: row.created_at })), unreadCount: unread.rows[0]?.count ?? 0 });
+    return c.json({ ok: true, notifications: result.rows, unreadCount: unread.rows[0]?.count ?? 0 });
   }
   const rows = state.sqlite.prepare("SELECT id,kind,title,message,href,read_at AS readAt,created_at AS createdAt FROM user_notifications WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50").all(user.id);
   const unread = state.sqlite.prepare("SELECT COUNT(*) AS count FROM user_notifications WHERE user_id=? AND read_at IS NULL").get(user.id) as any;
