@@ -520,7 +520,7 @@ export function Admin() {
               {memFilterLoading ? "Filtrando historial…" : "Filtrar memoria"}
             </button>
             <button type="button" onClick={() => { setMemFilterNamespace(""); setMemFilterKind(""); setMemFilterPrefix(""); }}>
-              Limpiar filtros
+              Vaciar campos
             </button>
           </div>
           <details>
