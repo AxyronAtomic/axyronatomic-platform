@@ -429,3 +429,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La vista existente de modelos consulta esos agregados para mostrar el número de llamadas de los últimos 30 días cuando la estadística está disponible.
 - Si el agregado no puede consultarse, se muestra `—` en vez de presentar cero como si se hubiera confirmado ausencia de uso. El catálogo y los precios siguen procediendo de `/chat/models`.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Auditoría administrativa: identidad del actor — 2026-11-30
+
+- El resumen administrativo ahora enriquece los eventos de auditoría con el correo del administrador que ejecutó la acción, mediante `LEFT JOIN` a usuarios en PostgreSQL y SQLite.
+- La tabla de auditoría muestra primero el correo del actor; si el usuario ya no tiene una cuenta asociada, conserva el identificador disponible o `Sistema`.
+- No se modificó el modelo de permisos ni se habilitaron acciones de escritura adicionales.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
