@@ -309,7 +309,7 @@ async function show() {
   $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === id));
   document.title = ({ inicio: 'Inicio' }[id] || NAV.flatMap(g => g[1]).find(i => i[0] === id)[1]) + ' · AXYRON ATOMIC';
   const el = document.createElement('main'); el.id = 'view'; el.tabIndex = -1; el.innerHTML = '<div class="skel"><i></i><i></i><i></i></div>'; main.replaceWith(el); main = el;
-  try { await V[id](el); } catch (x) { if (my === ver) el.innerHTML = stateBox(x); } finally { if (id === 'inicio') document.getElementById('adskeeper-loading')?.remove(); }
+  try { await V[id](el); } catch (x) { if (my === ver) el.innerHTML = stateBox(x); }
   closeNav(); window.scrollTo(0, 0);
 }
 $('#nav').innerHTML = NAV.map(g => `<p class="grp">${g[0]}</p>${g[1].map(i => `<a href="#/${i[0]}" data-nav="${i[0]}">${ic(i[2])}<span>${i[1]}</span></a>`).join('')}`).join('');
