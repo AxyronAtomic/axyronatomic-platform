@@ -415,7 +415,6 @@ async function show() {
 $('#nav').innerHTML = NAV.map(g => `<p class="grp">${g[0]}</p>${g[1].map(i => `<a href="#/${i[0]}" data-nav="${i[0]}">${ic(i[2])}<span>${i[1]}</span></a>`).join('')}`).join('');
 $('#bnav').innerHTML = BOTTOM.map(b => { const i = NAV.flatMap(g => g[1]).find(x => x[0] === b); return `<a href="#/${b}" data-nav="${b}">${ic(i[2])}<span>${i[1].replace('AXYRON ', '')}</span></a>`; }).join('');
 $('#uname').textContent = '…'; api('me').then(m => { $('#uname').textContent = m.name; $('#uav').innerHTML = av(m.name); $('#sideName').textContent = m.name; $('#sideAvatar').textContent = (m.name || 'AX').split(' ').map(w => w[0]).slice(0,2).join('').toUpperCase(); }).catch(() => { $('#uname').textContent = 'Cuenta'; $('#uav').innerHTML = av('?'); $('#sideName').textContent = 'Administrador'; });
-if (DEMO) $('#demo').hidden = false;
 api('notifications').then(data => { renderNotificationPopover(data); }).catch(() => {});
 const closeNav = () => { document.body.classList.remove('navopen'); $$('.pop').forEach(p => p.hidden = true); };
 $('#burger').onclick = () => document.body.classList.toggle('navopen');
@@ -1200,7 +1199,7 @@ async function run(el, form) {
       main.prepend(tokenPanel);
       tokenPanel.querySelector('[data-copy-worker-token]').addEventListener('click', () => navigator.clipboard.writeText(r.workerTokenOnce).then(() => toast('Token copiado')).catch(() => toast('No se pudo copiar; selecciona el token manualmente.', 'err')));
     }
-    toast(el.dataset.ok + (DEMO ? ' (demo: no se guardó)' : ''), 'ok');
+    toast(el.dataset.ok, 'ok');
     if (r && r.url && /^https:/.test(r.url)) location.href = r.url;
     if (form && 'reset' in el.dataset) form.reset();
     if ('reload' in el.dataset && !(r && (r.workerTokenOnce || r.received !== undefined || r.workerRecovery !== undefined))) show();
@@ -1334,7 +1333,7 @@ document.addEventListener('click', ev => {
   else if (t.dataset.hist !== undefined) { const h = S.hist[+t.dataset.hist]; $('#prompt').value = h.p; $('#resp').innerHTML = `<div class="ans">${e(h.t).replace(/\n/g, '<br>')}</div>`; $('#prompt').dispatchEvent(new Event('input')); }
   else if (t.dataset.use) S.model = t.dataset.use;
 });
-$('#logout').onclick = async () => { try { await api('sessions', { method: 'DELETE', path: '/current' }); if (DEMO) toast('Demo: no se cierra la sesión.'); else location.href = CFG.loginUrl; } catch (x) { toast(errOf(x)[0], 'err'); } };
+$('#logout').onclick = async () => { try { await api('sessions', { method: 'DELETE', path: '/current' }); location.href = CFG.loginUrl; } catch (x) { toast(errOf(x)[0], 'err'); } };
 
 /* tema */
 const KEY = 'axyron-theme', modes = ['system', 'light', 'dark'], mq = matchMedia('(prefers-color-scheme: dark)'); let mode = 'system'; try { mode = localStorage.getItem(KEY) || 'system'; } catch (x) {}
