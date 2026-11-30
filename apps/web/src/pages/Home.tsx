@@ -206,8 +206,14 @@ function HomeExpansion() {
         <div className="home-plan-row">
           {(plans.length ? plans.slice(0, 6).map((plan: any) => [
             String(plan.name || plan.title || "Plan"),
-            plan.monthlyPrice ? String(plan.monthlyPrice) : "Consultar",
-            plan.yearlyPrice ? String(plan.yearlyPrice) : "Consultar",
+            plan.interval && String(plan.interval).toLowerCase() === "year"
+              ? "Anual"
+              : Number.isFinite(Number(plan.priceCents ?? plan.price_cents))
+                ? new Intl.NumberFormat("es-US", { style: "currency", currency: String(plan.currency || "USD"), maximumFractionDigits: 0 }).format(Number(plan.priceCents ?? plan.price_cents) / 100) + "/mes"
+                : "Consultar",
+            Number(plan.includedCredits ?? plan.included_credits ?? 0) > 0
+              ? Number(plan.includedCredits ?? plan.included_credits).toLocaleString("es-US") + " créditos incluidos"
+              : "Condiciones en el plan",
           ]) : fallbackPlans).map(([name, monthly, yearly]) => (
             <article className="home-plan-card" key={name}>
               <span>{name}</span>
