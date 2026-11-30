@@ -641,3 +641,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Series del resumen, créditos por modelo, grants de suscripción y parámetros de licencias ahora conservan `null` cuando la API no entrega el dato; la UI puede distinguir dato no disponible de cero real.
 - No se alteraron contratos del backend ni se añadieron valores simulados.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** Railway pendiente de completar el despliegue de `main`.
+
+
+### Admin: preservar contadores de notificaciones ausentes — 2026-11-30
+
+- `apps/web/admin-data.js` deja de convertir `unreadCount` y `notification outbox attempts` ausentes en `0`.
+- Cuando el backend no proporciona esos campos, permanecen como `null` para que la UI pueda distinguir dato no disponible de cero real.
+- No se modificó el contrato del backend ni se introdujeron datos simulados.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados.
+- **Despliegue:** Railway pendiente de verificar para este commit.
