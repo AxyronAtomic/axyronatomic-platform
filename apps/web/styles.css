@@ -447,9 +447,13 @@ html[data-theme="light"] .model-carousel-viewport .model-table thead th{
   display:flex;
   align-items:flex-start;
   gap:1rem;
-  width:max-content;
+  width:100%;
   transition:transform .7s cubic-bezier(.22,.61,.36,1);
   will-change:transform;
+}
+.adskeeper-carousel-track .adskeeper-home-slot{
+  flex:0 0 calc((100% - 2rem) / 3);
+  width:calc((100% - 2rem) / 3);
 }
 .adskeeper-home-slot{
   flex:0 0 calc((100% - 2rem) / 3);
@@ -514,6 +518,10 @@ html[data-theme="light"] .model-carousel-viewport .model-table thead th{
     max-height:none;
   }
   .adskeeper-carousel-track{gap:.8rem}
+  .adskeeper-carousel-track .adskeeper-home-slot{
+    flex-basis:100%;
+    width:100%;
+  }
 }
 html[data-theme="light"] .adskeeper-home{
   background:
