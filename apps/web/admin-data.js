@@ -210,9 +210,21 @@ async function api(key, o = {}) {
     return request('/auth/notifications/' + encodeURIComponent(id) + '/read', { method: 'POST' });
   }
   if (key === 'notificationOutbox' && method === 'GET') {
-    const r = await request('/admin/support/notification-outbox?limit=50&offset=0');
+    const status = String(o.query?.status || '').trim();
+    const allowedStatuses = ['', 'pending', 'processing', 'delivered', 'dead_letter'];
+    const limit = Number(o.query?.limit || 50), offset = Number(o.query?.offset || 0);
+    if (!allowedStatuses.includes(status) || !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+        !Number.isInteger(offset) || offset < 0 || offset > 10000) {
+      throw new ApiError(400, 'Filtro o paginación de la cola no válidos.', 'invalid_input');
+    }
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status) params.set('status', status);
+    const r = await request('/admin/support/notification-outbox?' + params.toString());
     return {
       summary: r.summary || {},
+      filter: r.filter || null,
+      limit: Number(r.limit || limit),
+      offset: Number(r.offset || offset),
       events: (r.events || []).map(event => ({
         id: event.id, kind: event.kind || '—', audience: event.audience || '—',
         status: event.status || '—', attempts: Number(event.attempts || 0),
