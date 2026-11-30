@@ -785,20 +785,33 @@ async function api(key, o = {}) {
       request('/chat/models'),
       summary(30).then(value => ({ ok: true, value })).catch(() => ({ ok: false, value: null }))
     ]);
-    const usage = new Map((usageResult.value?.byModel || []).map(item => [String(item.name), Number(item.calls || 0)]));
+    const usage = new Map((usageResult.value?.byModel || []).flatMap(item => {
+      const calls = Number(item.calls);
+      if (!Number.isFinite(calls)) return [];
+      return [[String(item.id || item.modelId || item.name), calls], [String(item.name), calls]];
+    }));
+    const models = Array.isArray(catalog.models) ? catalog.models : [];
+    const providers = [...new Map(models
+      .map(m => [String(m.provider || '').trim(), m.provider || ''])
+      .filter(([id]) => id)
+    ].values()).map(name => ({ name, status: 'Disponible', latency: null }));
+    const price = (value, unit) => value == null ? '—' : Number(value).toFixed(4) + ' / ' + unit;
     return {
-      providers: [],
+      providers,
       usageAvailable: usageResult.ok,
-      items: (catalog.models || []).map(m => ({
+      items: models.map(m => ({
         id: m.id,
         name: m.name || m.id,
         provider: m.provider || '—',
+        context: m.contextLength == null ? null : Number(m.contextLength),
+        inputPrice: price(m.customerPricing?.inputPerMillion, '1M tokens'),
+        outputPrice: price(m.customerPricing?.outputPerMillion, '1M tokens'),
+        cacheReadPrice: price(m.customerPricing?.cacheReadPer1k, '1K tokens'),
+        cacheWritePrice: price(m.customerPricing?.cacheWritePer1k, '1K tokens'),
         status: m.enabled === true ? 'Activo' : m.enabled === false ? 'Desactivado' : 'En catálogo',
         enabled: m.enabled == null ? null : Boolean(m.enabled),
-        cost: m.customerPricing?.inputPerMillion != null
-          ? Number(m.customerPricing.inputPerMillion).toFixed(4) + ' / 1M tokens'
-          : '—',
-        calls: usageResult.ok ? (usage.get(String(m.id)) ?? 0) : null
+        cost: price(m.customerPricing?.inputPerMillion, '1M tokens'),
+        calls: usageResult.ok ? (usage.get(String(m.id)) ?? usage.get(String(m.name)) ?? null) : null
       }))
     };
   }
