@@ -103,6 +103,8 @@ export function Home() {
         </div>
       </section>
 
+      <HomeExpansion />
+
       <section id="preguntas" className="ref-faq">
         <div className="ref-faq-heading"><p className="ref-kicker">PREGUNTAS FRECUENTES</p><h2>Resuelve tus dudas</h2><p>Encuentra respuestas sobre AXYRON ATOMIC.</p></div>
         <div className="ref-faq-list">{faqs.map(([q,a]) => <details key={q}><summary>{q}<b>＋</b></summary><p>{a}</p></details>)}</div>
@@ -112,5 +114,127 @@ export function Home() {
 
       <footer className="ref-footer"><Link to="/" className="ref-footer-brand"><img src="/logo.jpg" alt="" />{APP_NAME}</Link><div><Link to="/pricing">Planes</Link><Link to="/docs">Documentación</Link><Link to="/support">Soporte</Link></div><small>© {new Date().getFullYear()} AXYRON ATOMIC. Todos los derechos reservados.</small></footer>
     </div>
+  );
+}
+
+
+function HomeExpansion() {
+  const [plans, setPlans] = useState<any[]>([]);
+  const [plansReady, setPlansReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api("/api/billing/public-plans")
+      .then((result) => {
+        if (!active) return;
+        setPlans(Array.isArray(result?.plans) ? result.plans.filter((plan: any) => plan?.active !== false) : []);
+        setPlansReady(Boolean(result?.ok));
+      })
+      .catch(() => {
+        if (active) setPlansReady(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const fallbackPlans = [
+    ["Starter", "$19/mes", "$190/año"],
+    ["Professional", "$49/mes", "$490/año"],
+    ["Advanced", "$99/mes", "$990/año"],
+    ["Business", "$299/mes", "$2,990/año"],
+    ["Business Plus", "$699/mes", "$6,990/año"],
+    ["Enterprise", "Personalizado", "Personalizado"],
+  ];
+
+  return (
+    <section className="home-expansion" aria-label="Información ampliada de AXYRON ATOMIC">
+      <div className="home-expansion-intro">
+        <div>
+          <p className="ref-kicker">TODO EN UN SOLO LUGAR</p>
+          <h2>Más información antes de empezar</h2>
+          <p>Conoce qué puedes hacer con AXYRON ATOMIC, cómo se conectan sus servicios y dónde continuar después de crear tu cuenta.</p>
+        </div>
+      </div>
+
+      <div className="home-expansion-grid">
+        <article className="home-info-card">
+          <span>01 / IA E INFERENCIA</span>
+          <h3>Elige cómo trabajar con IA</h3>
+          <p>Accede al chat, selecciona modelos disponibles y ejecuta solicitudes de inferencia desde tu espacio autenticado.</p>
+          <Link to="/app/chat">Abrir espacio de IA →</Link>
+        </article>
+        <article className="home-info-card">
+          <span>02 / CRÉDITOS</span>
+          <h3>Controla tu consumo</h3>
+          <p>Consulta tu saldo, revisa el consumo y gestiona la compra de créditos desde tu cuenta.</p>
+          <Link to="/app/credits">Ver créditos →</Link>
+        </article>
+        <article className="home-info-card">
+          <span>03 / FACTURACIÓN</span>
+          <h3>Planes y pagos</h3>
+          <p>Consulta planes publicados, suscripciones, facturas y opciones de compra disponibles para tu cuenta.</p>
+          <Link to="/app/billing">Ver facturación →</Link>
+        </article>
+        <article className="home-info-card">
+          <span>04 / DESARROLLADORES</span>
+          <h3>Construye con la plataforma</h3>
+          <p>Consulta la documentación y las interfaces disponibles para integrar AXYRON ATOMIC en tus propios proyectos.</p>
+          <Link to="/docs">Ver documentación →</Link>
+        </article>
+        <article className="home-info-card">
+          <span>05 / SOPORTE</span>
+          <h3>Ayuda cuando la necesites</h3>
+          <p>Desde tu cuenta puedes abrir solicitudes, consultar su estado y continuar la conversación con soporte.</p>
+          <Link to="/app/support">Abrir soporte →</Link>
+        </article>
+        <article className="home-info-card">
+          <span>06 / CUENTA</span>
+          <h3>Gestiona tu espacio</h3>
+          <p>Después de registrarte podrás acceder a tu cuenta, sesiones y las funciones privadas habilitadas para tu usuario.</p>
+          <Link to="/app/account">Gestionar cuenta →</Link>
+        </article>
+      </div>
+
+      <div className="home-plans-preview">
+        <div className="home-plans-heading">
+          <div>
+            <p className="ref-kicker">PLANES</p>
+            <h2>Elige el nivel que necesitas</h2>
+            <p>{plansReady && plans.length ? "Planes publicados actualmente en el catálogo comercial." : "Referencia de los niveles comerciales definidos para AXYRON ATOMIC."}</p>
+          </div>
+          <Link className="ref-outline-link" to="/pricing">Comparar planes →</Link>
+        </div>
+        <div className="home-plan-row">
+          {(plans.length ? plans.slice(0, 6).map((plan: any) => [
+            String(plan.name || plan.title || "Plan"),
+            plan.monthlyPrice ? String(plan.monthlyPrice) : "Consultar",
+            plan.yearlyPrice ? String(plan.yearlyPrice) : "Consultar",
+          ]) : fallbackPlans).map(([name, monthly, yearly]) => (
+            <article className="home-plan-card" key={name}>
+              <span>{name}</span>
+              <strong>{monthly}</strong>
+              <small>{yearly}</small>
+            </article>
+          ))}
+        </div>
+      </div>
+
+      <div className="home-detail-band">
+        <article>
+          <span>FLUJO REAL</span>
+          <h3>De la cuenta al resultado</h3>
+          <p>Registro → selección de modelo → solicitud de inferencia → procesamiento → resultado → consumo de créditos.</p>
+        </article>
+        <article>
+          <span>TRANSPARENCIA</span>
+          <h3>Información antes de usar</h3>
+          <p>La Home muestra el catálogo público y el acceso a planes; los datos privados de saldo, facturación y operaciones se consultan dentro de tu cuenta.</p>
+        </article>
+        <article>
+          <span>SEGUIMIENTO</span>
+          <h3>Soporte y operaciones</h3>
+          <p>Si necesitas ayuda, puedes abrir una solicitud y seguir sus respuestas desde el área de soporte autenticada.</p>
+        </article>
+      </div>
+    </section>
   );
 }
