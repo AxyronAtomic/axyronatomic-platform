@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod/v3";
 import { AuthorizationError, AuthorizationService, CycleError, CycleService, EvidenceError, EvidenceService } from "@axyron/aee";
@@ -15,9 +15,7 @@ const resourceSchema = z.object({ type: z.string().min(1).max(120), id: z.string
 const engineSchema = z.enum(["atomic_core", "memory", "learning", "research", "optimization", "training", "experiment", "evaluation", "evolution", "recovery"]);
 
 function createMemoryContentHash(payload: unknown): string {
-  const encoded = JSON.stringify(payload);
-  if (encoded === undefined) throw new Error("memory_payload_invalid");
-  return createHash("sha256").update(encoded, "utf8").digest("hex");
+  return hashCanonical(payload);
 }
 
 function governanceError(c: any, error: unknown) {
