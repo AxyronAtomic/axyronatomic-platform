@@ -405,10 +405,18 @@ V.auditoria = async el => {
 V.seguridad = async el => {
   const s = await api('security');
   const checks = (s.readiness?.checks || []).filter(x => ['postgresql', 'cors', 'trusted_proxy', 'authorized_model', 'email_delivery', 'object_storage', 'gpu_execution_gate'].includes(x.id));
-  el.innerHTML = head('Seguridad', 'Controles de producción y accesos rechazados registrados por la API.') +
+  const blocks = Array.isArray(s.ipBlocks) ? s.ipBlocks : [];
+  el.innerHTML = head('Seguridad', 'Controles de producción, accesos rechazados y bloqueos IP administrados por la API.') +
     (checks.length ? `<section class="panel"><h3>Controles de seguridad e infraestructura</h3>${table(['Control', 'Resultado', 'Bloqueante', 'Detalle'], checks.map(x => [e(x.id), B(x.status), x.blocking ? 'Sí' : 'No', e(x.detail)]))}</section>` : `<section class="panel"><h3>Diagnóstico no disponible</h3><p>No se pudo obtener el informe de preparación del backend.</p></section>`) +
     `<section class="panel"><h3>Intentos de acceso rechazados</h3><p class="muted">${n(s.total)} eventos recientes registrados en la base de datos</p>${table(['Fecha', 'Correo', 'Dirección IP', 'Resultado'], s.items.map(x => [fd(x.date), e(x.email), e(x.ip), B(x.result)]))}</section>
-    <section class="panel"><h3>Bloqueos manuales de IP</h3><p>La API aún no implementa una lista de bloqueo ni operaciones para bloquear direcciones IP. Esta sección no ejecuta bloqueos ficticios.</p></section>`;
+    <section class="panel"><h3>Bloqueos manuales de IP</h3>
+      <form class="form aform" data-api="security|POST|/ip-blocks" data-confirm="La IP quedará bloqueada para nuevos inicios de sesión. ¿Continuar?" data-ok="IP bloqueada" data-reset data-reload>
+        <div class="grid two"><label>Dirección IP<input name="ip" required maxlength="64" placeholder="203.0.113.10"></label>
+        <label>Motivo<input name="reason" required minlength="3" maxlength="500" placeholder="Actividad sospechosa"></label></div>
+        <div class="row-actions"><button class="btn btn-primary">Bloquear IP</button></div>
+      </form>
+      ${blocks.length ? table(['IP','Motivo','Creado por','Fecha','Acción'], blocks.map(x => [e(x.ip), e(x.reason), e(x.createdBy), fd(x.createdAt), btn('Desbloquear', `security|DELETE|/ip-blocks/${e(x.id)}`, { danger: 1, confirm: '¿Eliminar este bloqueo de IP?', ok: 'IP desbloqueada' })])) : '<p class="muted">No hay IPs bloqueadas.</p>'}
+    </section>`;
 };
 V.ajustes = async el => {
   const [h, r] = await Promise.all([api('health'), api('roles')]), sys = h.system || {};
