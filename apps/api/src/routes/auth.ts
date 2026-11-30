@@ -571,7 +571,7 @@ auth.get("/notifications", requireAuth, async (c) => {
   if (isPg()) {
     const result = await pg().query("SELECT id,kind,title,message,href,read_at,created_at FROM user_notifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50", [user.id]);
     const unread = await pg().query("SELECT COUNT(*)::int AS count FROM user_notifications WHERE user_id=$1 AND read_at IS NULL", [user.id]);
-    return c.json({ ok: true, notifications: result.rows, unreadCount: unread.rows[0]?.count ?? 0 });
+    return c.json({ ok: true, notifications: result.rows.map(row => ({ ...row, readAt: row.read_at, createdAt: row.created_at })), unreadCount: unread.rows[0]?.count ?? 0 });
   }
   const rows = state.sqlite.prepare("SELECT id,kind,title,message,href,read_at AS readAt,created_at AS createdAt FROM user_notifications WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50").all(user.id);
   const unread = state.sqlite.prepare("SELECT COUNT(*) AS count FROM user_notifications WHERE user_id=? AND read_at IS NULL").get(user.id) as any;
@@ -582,23 +582,38 @@ auth.post("/notifications/:id/read", requireAuth, async (c) => {
   await ensureNotificationsSchema();
   const user = c.get("user") as any;
   const now = new Date();
+  let changed = false;
   if (isPg()) {
-    const result = await pg().query("UPDATE user_notifications SET read_at=COALESCE(read_at,$1) WHERE id=$2 AND user_id=$3 RETURNING id", [now,c.req.param("id"),user.id]);
-    if (!result.rowCount) return c.json({ ok: false, error: "notification_not_found" }, 404);
+    const result = await pg().query("UPDATE user_notifications SET read_at=$1 WHERE id=$2 AND user_id=$3 AND read_at IS NULL RETURNING id", [now,c.req.param("id"),user.id]);
+    changed = (result.rowCount ?? 0) === 1;
+    if (!changed) {
+      const existing = await pg().query("SELECT id FROM user_notifications WHERE id=$1 AND user_id=$2 LIMIT 1", [c.req.param("id"),user.id]);
+      if (!existing.rowCount) return c.json({ ok: false, error: "notification_not_found" }, 404);
+    }
   } else {
-    const result = state.sqlite.prepare("UPDATE user_notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?").run(now.getTime(),c.req.param("id"),user.id);
-    if (Number(result.changes ?? 0) !== 1) return c.json({ ok: false, error: "notification_not_found" }, 404);
+    const result = state.sqlite.prepare("UPDATE user_notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL").run(now.getTime(),c.req.param("id"),user.id);
+    changed = Number(result.changes ?? 0) === 1;
+    if (!changed) {
+      const existing = state.sqlite.prepare("SELECT id FROM user_notifications WHERE id=? AND user_id=? LIMIT 1").get(c.req.param("id"),user.id);
+      if (!existing) return c.json({ ok: false, error: "notification_not_found" }, 404);
+    }
   }
-  return c.json({ ok: true });
+  return c.json({ ok: true, changed });
 });
 
 auth.post("/notifications/read-all", requireAuth, async (c) => {
   await ensureNotificationsSchema();
   const user = c.get("user") as any;
   const now = new Date();
-  if (isPg()) await pg().query("UPDATE user_notifications SET read_at=$1 WHERE user_id=$2 AND read_at IS NULL", [now,user.id]);
-  else state.sqlite.prepare("UPDATE user_notifications SET read_at=? WHERE user_id=? AND read_at IS NULL").run(now.getTime(),user.id);
-  return c.json({ ok: true });
+  let updatedCount = 0;
+  if (isPg()) {
+    const result = await pg().query("UPDATE user_notifications SET read_at=$1 WHERE user_id=$2 AND read_at IS NULL RETURNING id", [now,user.id]);
+    updatedCount = result.rowCount ?? result.rows.length;
+  } else {
+    const result = state.sqlite.prepare("UPDATE user_notifications SET read_at=? WHERE user_id=? AND read_at IS NULL").run(now.getTime(),user.id);
+    updatedCount = Number(result.changes ?? 0);
+  }
+  return c.json({ ok: true, updatedCount });
 });
 auth.get("/activity", requireAuth, async (c) => {
   const user = c.get("user") as any;
