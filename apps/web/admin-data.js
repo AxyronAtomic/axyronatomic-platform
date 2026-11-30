@@ -186,9 +186,28 @@ async function api(key, o = {}) {
     if (u.role !== 'admin') throw new ApiError(403, 'Tu cuenta no tiene permisos de administrador.', 'forbidden');
     return { id: u.id, name: u.displayName || u.email || 'Administrador', email: u.email || '', role: u.role, status: u.status };
   }
-  if (key === 'notifications') {
+  if (key === 'notifications' && method === 'GET') {
     const r = await request('/auth/notifications');
-    return { items: (r.notifications || []).map(x => ({ type: x.kind || 'info', desc: x.title ? x.title + ': ' + (x.message || '') : (x.message || ''), date: dateValue(x.created_at || x.createdAt), href: x.href })) };
+    return {
+      items: (r.notifications || []).map(x => ({
+        id: String(x.id || ''),
+        kind: String(x.kind || 'info'),
+        title: String(x.title || 'Notificación'),
+        message: String(x.message || ''),
+        date: dateValue(x.created_at || x.createdAt),
+        readAt: dateValue(x.read_at || x.readAt),
+        href: String(x.href || '')
+      })).filter(x => x.id),
+      unreadCount: Number(r.unreadCount || 0)
+    };
+  }
+  if (key === 'notifications' && method === 'POST' && path === '/read-all') {
+    return request('/auth/notifications/read-all', { method: 'POST' });
+  }
+  if (key === 'notifications' && method === 'POST' && path.startsWith('/')) {
+    const id = path.slice(1);
+    if (!id || id.length > 256) throw new ApiError(400, 'Notificación no válida.', 'invalid_notification_id');
+    return request('/auth/notifications/' + encodeURIComponent(id) + '/read', { method: 'POST' });
   }
   if (key === 'tickets' && method === 'GET' && path) {
     const id = path.startsWith('/') ? path.slice(1) : path;
