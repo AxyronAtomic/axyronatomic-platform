@@ -185,7 +185,6 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay y supervisión de liquidac
     paid_invoice_receipt_not_confirmed: 'Factura pagada sin comprobante confirmado',
     receipt_confirmed_invoice_unpaid: 'Comprobante confirmado, factura no pagada',
     receipt_rejected: 'Comprobante rechazado por verificación',
-    amount_mismatch: 'Importes distintos',
     unsupported_invoice_currency: 'Moneda de factura no compatible',
     paid_subscription_missing: 'Suscripción no encontrada',
     invalid_credit_metadata: 'Metadatos de créditos inválidos',
@@ -204,7 +203,7 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay y supervisión de liquidac
     B(r.invoiceStatus) + '<br>' + B(r.receiptStatus) + '<br><small>Factura: ' + money(r.amount, r.currency) + '</small>',
     e(r.network) + '<br><code title="' + e(r.txHash) + '">' + e(r.txHash ? r.txHash.slice(0, 16) + '…' : '—') + '</code><br><small>' + n(r.confirmations) + ' confirmaciones</small>',
     e(r.subscriptionStatus) + '<br><small>Fin: ' + e(r.subscriptionPeriodEnd || '—') + '</small>',
-    n(r.expectedCredits) + ' / ' + n(r.grantedCredits),
+    (r.invoiceStatus === 'paid' && (!r.creditsMetadataValid || r.expectedCredits == null) ? 'Metadatos inválidos' : r.expectedCredits == null ? '—' : n(r.expectedCredits)) + ' / ' + n(r.grantedCredits),
     n(r.subscriptionGrantCount) + ' otorgamiento(s)',
     badge(statusLabel(r.reconciliationStatus), statusTone(r.reconciliationStatus)) + (r.issues.length ? '<p class="muted">' + r.issues.map(x => e(issueLabels[x] || x)).join('<br>') + '</p>' : '')
   ])) : empty('No hay facturas Trust Wallet para conciliar.')}</section>`;
