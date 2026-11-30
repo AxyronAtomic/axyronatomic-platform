@@ -246,7 +246,7 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay y supervisión de liquidac
   <section class="panel"><h3>Comprobantes Trust Wallet</h3><p class="muted">Registros de cadena guardados por la API. Supervisión de solo lectura; no modifica pagos ni saldos.</p>${(d.cryptoReceipts || []).length ? table(['Factura', 'Usuario', 'Red', 'Activo', 'Importe', 'Comprobante', 'Confirmaciones', 'Bloque', 'Tx hash', 'Fecha'], d.cryptoReceipts.map(r => [e(r.invoiceId), e(r.user), e(r.network), e(r.asset), money(r.amount), badge(r.status === 'confirmed' ? 'Confirmado' : r.status === 'pending' ? 'Pendiente' : 'Rechazado', r.status === 'confirmed' ? 'ok' : r.status === 'pending' ? 'warn' : 'bad'), n(r.confirmations), e(r.blockNumber ?? '—'), `<code title="${e(r.txHash)}">${e(r.txHash ? r.txHash.slice(0, 18) + '…' : '—')}</code>`, fd(r.created)])) : empty('Todavía no hay comprobantes cripto registrados.')}</section>
   <section class="panel"><h3>Conciliación factura → comprobante → suscripción → créditos</h3><p class="muted">Comprobación automática de coherencia. Los estados de espera son normales; las discrepancias se señalan sin ejecutar reparaciones ni modificar datos.</p>
   ${d.cryptoReconciliationUnavailable ? '<p class="muted">El diagnóstico requiere PostgreSQL; no está disponible en este entorno.</p>' : ''}
-  <div class="grid kpis">${kpi('Requieren revisión', n(summary.attention || 0), 'shield', 'Discrepancias detectadas')}${kpi('Esperando pago', n(summary.awaitingPayment || 0), 'receipt')}${kpi('Esperando confirmaciones', n(summary.awaitingConfirmations || 0), 'pulse')}${kpi('Conciliadas', n(summary.consistent || 0), 'coin')}</div>
+  <div class="grid kpis">${kpi('Requieren revisión', n(summary.attention), 'shield', 'Discrepancias detectadas')}${kpi('Esperando pago', n(summary.awaitingPayment), 'receipt')}${kpi('Esperando confirmaciones', n(summary.awaitingConfirmations), 'pulse')}${kpi('Conciliadas', n(summary.consistent), 'coin')}</div>
   ${rows.length ? table(['Factura', 'Usuario', 'Factura / comprobante', 'Red / transacción', 'Suscripción', 'Créditos esperados / otorgados', 'Ledger', 'Diagnóstico', 'Siguiente paso seguro'], rows.map(r => [
     e(r.invoiceId),
     e(r.user),
@@ -375,7 +375,7 @@ V.soporte = async el => {
   const outboxPanel = outbox ?
     `<section class="panel"><div class="ph"><h3>Cola de notificaciones de soporte</h3><button class="btn btn-outline" type="button" data-outbox-refresh>Actualizar</button></div>
       <p class="muted">Estado persistente de entrega. Los reintentos solo se permiten para eventos fallidos definitivamente.</p>
-      <div class="grid kpis">${kpi('Pendientes', n(counts.pending || 0), 'pulse')}${kpi('Procesando', n(counts.processing || 0), 'device')}${kpi('Entregadas', n(counts.delivered || 0), 'receipt')}${kpi('Fallidas definitivas', n(counts.dead_letter || 0), 'shield')}</div>
+      <div class="grid kpis">${kpi('Pendientes', n(counts.pending), 'pulse')}${kpi('Procesando', n(counts.processing), 'device')}${kpi('Entregadas', n(counts.delivered), 'receipt')}${kpi('Fallidas definitivas', n(counts.dead_letter), 'shield')}</div>
       <div class="filters" aria-label="Filtrar eventos de la cola">${outboxStatuses.map(([value, label]) => `<button type="button" class="pill-btn ${S.outboxStatus === value ? 'on' : ''}" data-outbox-filter="${value}">${label}</button>`).join('')}</div>
       ${table(['Evento', 'Tipo', 'Audiencia', 'Estado', 'Intentos', 'Creado', 'Procesado', 'Acción'], outbox.events.map(event => [
         `<small>${e(event.id)}</small>`, e(event.kind), e(event.audience), B(event.status), n(event.attempts), fd(event.createdAt), fd(event.processedAt),
@@ -527,7 +527,7 @@ async function beginAeeWorkerAction(action, workerId, expected, next) {
     panel.dataset.aeeWorkerActionPanel = '1';
     panel.innerHTML = '<h3>Autorización de worker</h3><p class="muted"></p><p class="muted"></p><p class="muted">Esta operación sensible exige dos administradores aprobadores distintos del solicitante.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-worker-recheck>Comprobar aprobaciones y continuar</button><button type="button" class="btn btn-ghost" data-aee-worker-close>Cerrar</button></div>';
     panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + authorization.requestId + ' · Acción: ' + action;
-    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired) + ' · ' + String(authorization.reason || '');
     main.prepend(panel);
     toast('Solicitud sensible creada. Deben registrarse dos aprobaciones independientes.', 'ok');
   } catch (error) {
@@ -553,7 +553,7 @@ async function recheckAeeWorkerAction(button) {
       const panel = button.closest('[data-aee-worker-action-panel]');
       const lines = panel ? panel.querySelectorAll('p') : [];
       if (lines[0]) lines[0].textContent = 'Solicitud: ' + (authorization.requestId || '—') + ' · Acción: ' + pending.action;
-      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired) + ' · ' + String(authorization.reason || '');
       toast('Todavía faltan aprobaciones para ejecutar la operación sensible.', 'err');
       return;
     }
@@ -620,7 +620,7 @@ async function requestAeeCycles(form) {
     panel.dataset.aeeCyclesPanel = '1';
     panel.innerHTML = '<h3>Autorización de ciclos AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Un administrador distinto del solicitante debe aprobar esta operación. No se ejecutará ningún ciclo hasta que la API confirme la autorización.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-cycles-recheck>Comprobar aprobación y ejecutar</button><button type="button" class="btn btn-ghost" data-aee-cycles-close>Cerrar</button></div>';
     panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + authorization.requestId + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
-    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired) + ' · ' + String(authorization.reason || '');
     main.prepend(panel);
     toast('Solicitud de ciclos creada. Falta la aprobación independiente.', 'ok');
   } catch (error) {
@@ -646,7 +646,7 @@ async function recheckAeeCycles(button) {
       const panel = button.closest('[data-aee-cycles-panel]');
       const lines = panel ? panel.querySelectorAll('p') : [];
       if (lines[0]) lines[0].textContent = 'Solicitud: ' + (authorization.requestId || '—') + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
-      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired) + ' · ' + String(authorization.reason || '');
       toast('La autorización todavía no permite ejecutar los ciclos.', 'err');
       return;
     }
@@ -719,7 +719,7 @@ async function requestAeeWorkerTaskCompletion(form) {
     panel.dataset.aeeTaskCompletePanel = '1';
     panel.innerHTML = '<h3>Autorización para completar tarea AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Operación sensible: requiere dos aprobaciones humanas independientes antes de consumir la autorización.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-task-complete-recheck>Comprobar aprobación y completar</button><button type="button" class="btn btn-ghost" data-aee-task-complete-close>Cerrar</button></div>';
     panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + authorization.requestId + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
-    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · Motivo: ' + String(authorization.reason || '—');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired) + ' · Motivo: ' + String(authorization.reason || '—');
     panel._aeeTaskComplete = { taskId, assignment, result, event, payload, authorizationNonce, authorizationIdempotencyKey, consumeNonce: aeeNonce() };
     main.prepend(panel);
     toast('Solicitud de completado creada. Falta la aprobación independiente.', 'ok');
@@ -745,7 +745,7 @@ async function recheckAeeWorkerTaskCompletion(button) {
     const lines = panel.querySelectorAll('p');
     if (authorization.executionPermitted !== true) {
       if (lines[0]) lines[0].textContent = 'Solicitud: ' + (authorization.requestId || '—') + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
-      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · Motivo: ' + String(authorization.reason || '—');
+      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired) + ' · Motivo: ' + String(authorization.reason || '—');
       toast('La autorización todavía no permite completar la tarea.', 'err');
       return;
     }
@@ -816,7 +816,7 @@ async function requestAeeWorkerTask(form) {
     panel.dataset.aeeTaskAuthPanel = '1';
     panel.innerHTML = '<h3>Autorización para encolar tarea AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Esta operación es sensible y requiere dos aprobaciones humanas independientes.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-task-recheck>Comprobar aprobación y encolar</button><button type="button" class="btn btn-ghost" data-aee-task-close>Cerrar</button></div>';
     panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + a.requestId + ' · Estado: ' + String(a.status || a.decision || 'pendiente');
-    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(a.approvalsReceived || 0) + ' / ' + Number(a.approvalsRequired || 0) + ' · ' + String(a.reason || '');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(a.approvalsReceived) + ' / ' + n(a.approvalsRequired) + ' · ' + String(a.reason || '');
     panel.dataset.requestId = a.requestId;
     panel.dataset.authNonce = authorizationNonce;
     panel.dataset.authIdempotency = authorizationIdempotencyKey;
@@ -843,7 +843,7 @@ async function recheckAeeWorkerTask(button) {
     }});
     const a = result.authorization || {};
     panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + (a.requestId || panel.dataset.requestId) + ' · Estado: ' + String(a.status || a.decision || 'pendiente');
-    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(a.approvalsReceived || 0) + ' / ' + Number(a.approvalsRequired || 0) + ' · ' + String(a.reason || '');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(a.approvalsReceived) + ' / ' + n(a.approvalsRequired) + ' · ' + String(a.reason || '');
     if (a.executionPermitted !== true) {
       toast('La autorización todavía no permite encolar la tarea.', 'err');
       return;
@@ -898,7 +898,7 @@ async function requestAeeSupervision(button) {
     panel.dataset.aeeSupervisionPanel = '1';
     panel.innerHTML = '<h3>Autorización de supervisión AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Un administrador distinto del solicitante debe aprobar esta operación.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-supervision-recheck>Comprobar aprobación y supervisar</button><button type="button" class="btn btn-ghost" data-aee-supervision-close>Cerrar</button></div>';
     panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + a.requestId + ' · Estado: ' + String(a.status || a.decision || 'pendiente');
-    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(a.approvalsReceived || 0) + ' / ' + Number(a.approvalsRequired || 0) + ' · ' + String(a.reason || '');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(a.approvalsReceived) + ' / ' + n(a.approvalsRequired) + ' · ' + String(a.reason || '');
     panel.dataset.requestId = a.requestId;
     panel.dataset.authNonce = nonce;
     panel.dataset.authIdempotency = idempotencyKey;
@@ -923,7 +923,7 @@ async function recheckAeeSupervision(button) {
     }});
     const a = authorization.authorization || {};
     panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + (a.requestId || panel.dataset.requestId || '—') + ' · Estado: ' + String(a.status || a.decision || 'pendiente');
-    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(a.approvalsReceived || 0) + ' / ' + Number(a.approvalsRequired || 0) + ' · ' + String(a.reason || '');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(a.approvalsReceived) + ' / ' + n(a.approvalsRequired) + ' · ' + String(a.reason || '');
     if (a.executionPermitted !== true) {
       toast('La autorización todavía no permite supervisar el AEE.', 'err');
       return;
@@ -995,7 +995,7 @@ async function beginAeeObjectiveAction(action, objectiveId) {
     panel.dataset.aeeActionPanel = '1';
     panel.innerHTML = '<h3>Autorización para ' + e(action) + '</h3><p class="muted"></p><p class="muted"></p><p class="muted">Requiere aprobación independiente. No se realizará la operación hasta que la API confirme el permiso.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-action-recheck>Comprobar aprobación y continuar</button><button type="button" class="btn btn-ghost" data-aee-action-close>Cerrar</button></div>';
     panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + authorization.requestId + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
-    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired) + ' · ' + String(authorization.reason || '');
     main.prepend(panel);
     toast('Solicitud enviada a gobernanza. Falta la aprobación independiente.', 'ok');
   } catch (error) {
@@ -1021,7 +1021,7 @@ async function recheckAeeObjectiveAction(button) {
       const panel = button.closest('[data-aee-action-panel]');
       const lines = panel ? panel.querySelectorAll('p') : [];
       if (lines[0]) lines[0].textContent = 'Solicitud: ' + (authorization.requestId || '—') + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
-      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired) + ' · ' + String(authorization.reason || '');
       toast('La autorización todavía no permite ejecutar la operación.', 'err');
       return;
     }
@@ -1050,7 +1050,7 @@ function aeeAuthorizationPanel(authorization) {
   panel.className = 'panel';
   panel.dataset.aeeAuthorizationPanel = '1';
   const requestId = authorization.requestId || '—';
-  const approvals = Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0);
+  const approvals = n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired);
   panel.innerHTML = '<h3>Autorización de creación AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Un administrador distinto del solicitante debe aprobar esta operación. Después, el solicitante podrá comprobar la aprobación y crear el objetivo.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-recheck>Comprobar aprobación y crear</button><button type="button" class="btn btn-ghost" data-aee-auth-close>Cerrar</button></div>';
   panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + requestId + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
   panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + approvals + ' · Motivo: ' + String(authorization.reason || '—');
@@ -1114,7 +1114,7 @@ async function recheckAeeObjective(button) {
       const p = button.closest('[data-aee-authorization-panel]');
       const lines = p ? p.querySelectorAll('p') : [];
       if (lines[0]) lines[0].textContent = 'Solicitud: ' + (authorization.requestId || '—') + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
-      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · Motivo: ' + String(authorization.reason || '—');
+      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired) + ' · Motivo: ' + String(authorization.reason || '—');
       toast('La autorización todavía no permite ejecutar la creación.', 'err');
       return;
     }
@@ -1147,7 +1147,7 @@ async function approveAeeRequest(form) {
       nonce: aeeNonce()
     }});
     const authorization = result.authorization || {};
-    toast('Respuesta registrada. Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0), 'ok');
+    toast('Respuesta registrada. Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired), 'ok');
     form.reset();
   } catch (error) {
     toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
@@ -1176,7 +1176,7 @@ async function aeeGovernedCoreRequest(action, payload, executePath, executeBody,
   panel.dataset.aeeCorePending = '1';
   panel.innerHTML = '<h3>Autorización AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Operación sensible: requiere dos aprobaciones independientes.</p><div class="row-actions"><button class="btn btn-primary" data-aee-core-recheck>Comprobar aprobaciones y continuar</button><button class="btn btn-ghost" data-aee-core-close>Cerrar</button></div>';
   panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + authorization.requestId + ' · ' + String(authorization.status || authorization.decision || 'pendiente');
-  panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0);
+  panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(authorization.approvalsReceived) + ' / ' + n(authorization.approvalsRequired);
   panel._aeeCorePending = { action, payload, executePath, executeBody, authNonce, authIdempotencyKey, consumeNonce: aeeNonce() };
   main.prepend(panel);
 }
@@ -1191,7 +1191,7 @@ async function recheckAeeCoreRequest(button) {
     }});
     const a = r.authorization || {};
     panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + (a.requestId || '—') + ' · ' + String(a.status || a.decision || 'pendiente');
-    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(a.approvalsReceived || 0) + ' / ' + Number(a.approvalsRequired || 0);
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + n(a.approvalsReceived) + ' / ' + n(a.approvalsRequired);
     if (a.executionPermitted !== true) return toast('Todavía faltan aprobaciones.', 'err');
     const body = { ...(p.executeBody || {}), authorizationRequestId: a.requestId, authorizationNonce: p.consumeNonce };
     const result = await api('aeeGovernance', { method: 'POST', path: p.executePath, body });
