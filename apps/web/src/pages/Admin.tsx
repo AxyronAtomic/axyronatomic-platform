@@ -46,6 +46,10 @@ export function Admin() {
   const [aeeAction, setAeeAction] = useState("status_snapshot");
   const [aeeResult, setAeeResult] = useState<any>(null);
   const [memKey, setMemKey] = useState("core-note");
+  const [memLookupKey, setMemLookupKey] = useState("core-note");
+  const [memVersion, setMemVersion] = useState("1");
+  const [memDetail, setMemDetail] = useState<any>(null);
+  const [memHistoryLoading, setMemHistoryLoading] = useState(false);
   const [phaseData, setPhaseData] = useState<any>({});
   const [phaseMsg, setPhaseMsg] = useState("");
   const [planMsg, setPlanMsg] = useState("");
@@ -146,6 +150,23 @@ export function Admin() {
       setPhaseMsg(`Memoria persistente guardada · versión ${result.memory?.version ?? "?"}`);
     } else {
       setPhaseMsg(`No se pudo guardar la memoria: ${result?.error || "unknown_error"}`);
+    }
+  }
+  async function loadAeeMemoryVersion() {
+    const key = memLookupKey.trim();
+    const version = Number(memVersion);
+    if (!key || !Number.isSafeInteger(version) || version < 1) {
+      setPhaseMsg("Indica una clave y una versión válida (entero mayor que cero).");
+      return;
+    }
+    setMemHistoryLoading(true);
+    try {
+      const result = await api(`/api/aee/governance/memory/admin/note/${encodeURIComponent(key)}/versions/${version}`, { auth: true })
+        .catch((e: unknown) => ({ ok: false, error: String(e) }));
+      setMemDetail(result);
+      setPhaseMsg(result?.ok ? `Versión ${result.memory?.version} recuperada del historial.` : `No se pudo recuperar esa versión: ${result?.error || "unknown_error"}`);
+    } finally {
+      setMemHistoryLoading(false);
     }
   }
   async function phasePost(_url:string, _body:any){ setPhaseMsg("Las mutaciones AEE requieren autorización gobernada; esta vista solo ejecuta acciones con contrato explícito."); }
@@ -396,6 +417,14 @@ export function Admin() {
           {aeeResult ? <pre>{JSON.stringify(aeeResult, null, 2)}</pre> : null}
           <div className="admin-engine-list">{asArray(aeeData?.engines).map((en:any)=><div key={en.id}><strong>{en.name}</strong><span>{en.status}</span><small>{en.notes}</small></div>)}</div>
           <details><summary>Orchestration AEE · health / metrics / workers</summary><pre>{JSON.stringify(aeeBoundary, null, 2)}</pre></details>
+          <div className="admin-form-grid">
+            <label>Clave de memoria a consultar<input value={memLookupKey} onChange={e => setMemLookupKey(e.target.value)} /></label>
+            <label>Versión histórica<input type="number" min="1" max="1000000" value={memVersion} onChange={e => setMemVersion(e.target.value)} /></label>
+          </div>
+          <button type="button" onClick={() => void loadAeeMemoryVersion()} disabled={memHistoryLoading}>
+            {memHistoryLoading ? "Consultando versión…" : "Consultar versión histórica"}
+          </button>
+          {memDetail ? <details open><summary>Resultado de la versión consultada</summary><pre>{JSON.stringify(memDetail, null, 2)}</pre></details> : null}
           <details><summary>Memoria AEE · estado de integración</summary><pre>{JSON.stringify(aeeMemory, null, 2)}</pre></details>
           {phaseMsg?<pre>{phaseMsg}</pre>:null}
         </article>
