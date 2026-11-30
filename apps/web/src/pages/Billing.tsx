@@ -178,7 +178,7 @@ export function Billing() {
               const key = purchaseIntentKey || newIdempotencyKey("credit-purchase");
               setPurchaseIntentKey(key);
               void action("/api/billing/credits/purchase-intent", { credits }, { "Idempotency-Key": key })
-                .then((result) => { if (result.ok) setPurchaseIntentKey(null); });
+                .then((result) => { if (result?.ok) setPurchaseIntentKey(null); });
             }}>
             {busy ? "Procesando…" : "Crear factura QvaPay"}
           </button>
