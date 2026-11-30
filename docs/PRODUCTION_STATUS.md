@@ -42,3 +42,14 @@ Siguiente paso funcional: realizar una solicitud desde una sesión autenticada d
 - Commits: API `2c45b073` y `11ae2b7c`; web `6154310b`.
 - Railway confirmó `SUCCESS` para API `2c45b073` y web `6154310b`. La corrección adicional `11ae2b7c` está pendiente de confirmación de despliegue en API.
 - No se ejecutó una inferencia real autenticada ni se validó el ciclo completo de créditos. Este cambio mejora la seguridad del flujo y la actualización del chat, pero no prueba el proveedor GPU ni el resultado end-to-end.
+
+## AXYRON-CYBER-CORE: OAuth PKCE y licencias (2026-11-30)
+
+- La API de producción desplegó con estado `SUCCESS` el commit `6b7ec07ec2fd2639f9d09fcd2ac69c816f4d87f1`.
+- Se corrigió el intercambio PKCE: `POST /api/core/oauth/token` no exige una sesión previa, porque el cliente nativo todavía no dispone de un bearer token al canjear el código.
+- La excepción se limita a ese método y ruta. El middleware de autenticación sigue protegiendo las demás rutas de Core; el código de autorización continúa ligado al redirect URI y al PKCE challenge, tiene caducidad y se consume una sola vez.
+- El cliente recibe una sesión de 24 horas tras el canje. La emisión de una licencia firmada Ed25519 sigue requiriendo una suscripción activa, una instalación registrada y la clave privada de producción configurada.
+- El frontend mantiene la aprobación explícita del usuario y reanuda la solicitud pendiente tras el acceso por correo o OAuth externo.
+- La base de datos contiene migraciones para entitlements, instalaciones y códigos OAuth PKCE.
+- **No se ha validado todavía un flujo real desde el ejecutable local hasta la API**, ni la emisión/verificación de una licencia en un dispositivo real. Tampoco se ha confirmado que la clave pública correspondiente esté integrada y fijada en todas las versiones del cliente.
+- Próxima validación necesaria: ejecutar el flujo con una cuenta de prueba y una suscripción Core activa, sin compartir contraseñas ni tokens; comprobar registro de dispositivo, canje PKCE, emisión de lease, verificación Ed25519 en cliente y revocación.
