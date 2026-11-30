@@ -197,7 +197,7 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay y supervisión de liquidac
   <section class="panel"><h3>Conciliación factura → comprobante → suscripción → créditos</h3><p class="muted">Comprobación automática de coherencia. Los estados de espera son normales; las discrepancias se señalan sin ejecutar reparaciones ni modificar datos.</p>
   ${d.cryptoReconciliationUnavailable ? '<p class="muted">El diagnóstico requiere PostgreSQL; no está disponible en este entorno.</p>' : ''}
   <div class="grid kpis">${kpi('Requieren revisión', n(summary.attention || 0), 'shield', 'Discrepancias detectadas')}${kpi('Esperando pago', n(summary.awaitingPayment || 0), 'receipt')}${kpi('Esperando confirmaciones', n(summary.awaitingConfirmations || 0), 'pulse')}${kpi('Conciliadas', n(summary.consistent || 0), 'coin')}</div>
-  ${rows.length ? table(['Factura', 'Usuario', 'Factura / comprobante', 'Red / transacción', 'Suscripción', 'Créditos esperados / otorgados', 'Ledger', 'Diagnóstico'], rows.map(r => [
+  ${rows.length ? table(['Factura', 'Usuario', 'Factura / comprobante', 'Red / transacción', 'Suscripción', 'Créditos esperados / otorgados', 'Ledger', 'Diagnóstico', 'Siguiente paso seguro'], rows.map(r => [
     e(r.invoiceId),
     e(r.user),
     B(r.invoiceStatus) + '<br>' + B(r.receiptStatus) + '<br><small>Factura: ' + money(r.amount, r.currency) + '</small>',
@@ -205,7 +205,8 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay y supervisión de liquidac
     e(r.subscriptionStatus) + '<br><small>Fin: ' + e(r.subscriptionPeriodEnd || '—') + '</small>',
     (r.invoiceStatus === 'paid' && (!r.creditsMetadataValid || r.expectedCredits == null) ? 'Metadatos inválidos' : r.expectedCredits == null ? '—' : n(r.expectedCredits)) + ' / ' + n(r.grantedCredits),
     n(r.subscriptionGrantCount) + ' otorgamiento(s)',
-    badge(statusLabel(r.reconciliationStatus), statusTone(r.reconciliationStatus)) + (r.issues.length ? '<p class="muted">' + r.issues.map(x => e(issueLabels[x] || x)).join('<br>') + '</p>' : '')
+    badge(statusLabel(r.reconciliationStatus), statusTone(r.reconciliationStatus)) + (r.issues.length ? '<p class="muted">' + r.issues.map(x => e(issueLabels[x] || x)).join('<br>') + '</p>' : ''),
+    '<small>' + e(r.recoveryGuidance || 'Sin reparación automática.') + '</small>'
   ])) : empty('No hay facturas Trust Wallet para conciliar.')}</section>`;
 } });
 V.creditos = LV('Créditos (ledger)', 'Movimientos globales de créditos y ajustes manuales.', 'ledger', ['Movimiento', 'Fecha', 'Usuario', 'Tipo', 'Descripción', 'Importe'], l => [e(l.id), fd(l.date), e(l.user), B(l.type, 'info'), e(l.desc), `<b class="${l.amount > 0 ? 'pos' : 'neg'}">${l.amount > 0 ? '+' : ''}${n(l.amount)}</b>`],
