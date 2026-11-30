@@ -15,6 +15,35 @@ import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 
 export const billing = new Hono<Authed>();
 
+billing.get("/public-catalog", async (c) => {
+  // Public pricing catalog: expose the active commercial catalog exactly as
+  // configured in the backend, including monthly and annual intervals.
+  // A plan can be visible here before it becomes purchasable; checkout still
+  // requires a positive configured credit allowance.
+  if (isPg()) {
+    const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at
+      FROM plans
+      WHERE active=true
+      ORDER BY created_at ASC, id ASC`);
+    return c.json({
+      ok: true,
+      plans: r.rows.map((plan: any) => ({
+        ...plan,
+        purchasable: Number(plan.included_credits ?? 0) > 0,
+      })),
+    });
+  }
+  const rows = state.db.select().from(plans).where(eq(plans.active, true))
+    .orderBy(asc(plans.createdAt), asc(plans.id)).all();
+  return c.json({
+    ok: true,
+    plans: rows.map((plan: any) => ({
+      ...plan,
+      purchasable: Number(plan.includedCredits ?? 0) > 0,
+    })),
+  });
+});
+
 billing.get("/public-plans", async (c) => {
   // Do not advertise or sell commercial plans until a measured credit allowance exists.
   if (isPg()) {
