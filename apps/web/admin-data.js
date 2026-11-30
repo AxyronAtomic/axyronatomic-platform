@@ -137,7 +137,7 @@ function normalizeInvoices(rows, users) {
     date: dateValue(pick(i, 'created_at', 'createdAt')),
     user: userById.get(pick(i, 'user_id', 'userId')) || pick(i, 'user_id', 'userId') || '—',
     amount: pick(i, 'amount_cents', 'amountCents') == null ? null : Number(pick(i, 'amount_cents', 'amountCents')) / 100,
-    currency: pick(i, 'currency') || 'USD',
+    currency: pick(i, 'currency'),
     method: pick(i, 'provider') || '—',
     status: statusLabel(i.status),
     provider: pick(i, 'provider'),
@@ -352,8 +352,8 @@ async function api(key, o = {}) {
     const rows = (r.entries || []).map(entry => {
       let meta = {};
       try { meta = typeof entry.meta_json === 'string' ? JSON.parse(entry.meta_json) : (entry.metaJson || {}); } catch {}
-      const rawAmount = Number(entry.amount || 0);
-      const amount = ['consume', 'reserve'].includes(String(entry.type).toLowerCase()) ? -Math.abs(rawAmount) : rawAmount;
+      const rawAmount = entry.amount == null ? null : Number(entry.amount);
+      const amount = rawAmount == null ? null : (['consume', 'reserve'].includes(String(entry.type).toLowerCase()) ? -Math.abs(rawAmount) : rawAmount);
       return {
         id: entry.id,
         date: dateValue(pick(entry, 'created_at', 'createdAt')),
@@ -616,7 +616,7 @@ async function api(key, o = {}) {
     const params = new URLSearchParams({ limit: String(limit), offset: String((page - 1) * limit) });
     if (query) params.set('q', query);
     const result = await request('/admin/support/audit?' + params.toString());
-    return { items: normalizeAudit(result.items || []), total: Number(result.total || 0) };
+    return { items: normalizeAudit(result.items || []), total: result.total == null ? null : Number(result.total) };
   }
   if (['users', 'subscriptions', 'payments', 'inferences', 'audit'].includes(key) && method === 'GET') {
     const s = await summary();
