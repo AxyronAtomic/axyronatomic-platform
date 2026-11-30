@@ -529,7 +529,7 @@ async function api(key, o = {}) {
     if (key === 'payments') {
       const [receiptData, reconciliationData] = await Promise.all([
         request('/admin/crypto-receipts?limit=100'),
-        request('/admin/crypto-reconciliation?limit=100')
+        request('/admin/crypto-reconciliation?limit=100').catch(() => ({ items: [], summary: {}, unavailable: true }))
       ]);
       const cryptoReconciliation = (reconciliationData.items || []).map(item => ({
         invoiceId: item.invoiceId,
@@ -565,7 +565,7 @@ async function api(key, o = {}) {
         created: dateValue(pick(receipt, 'createdAt', 'created_at')),
         verified: dateValue(pick(receipt, 'verifiedAt', 'verified_at'))
       }));
-      return { ...page, cryptoReceipts, cryptoReconciliation, cryptoReconciliationSummary };
+      return { ...page, cryptoReceipts, cryptoReconciliation, cryptoReconciliationSummary, cryptoReconciliationUnavailable: reconciliationData.unavailable === true };
     }
     if (key === 'subscriptions') {
       const plans = s.plans || [];
