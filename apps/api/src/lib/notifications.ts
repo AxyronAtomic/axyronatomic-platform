@@ -31,7 +31,7 @@ export async function createNotificationOnce(input: NotificationInput): Promise<
       "CREATE TABLE IF NOT EXISTS user_notifications (id text PRIMARY KEY,user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind text NOT NULL,title text NOT NULL,message text NOT NULL,href text,read_at timestamptz,created_at timestamptz NOT NULL)",
     );
     await pg().query(
-      "CREATE INDEX IF NOT EXISTS user_notifications_user_created_idx ON user_notifications(user_id,created_at DESC)",
+      "CREATE INDEX IF NOT EXISTS user_notifications_user_created_idx ON user_notifications(user_id,created_at DESC); CREATE INDEX IF NOT EXISTS user_notifications_unread_idx ON user_notifications(user_id,read_at) WHERE read_at IS NULL",
     );
     const result = await pg().query(
       "INSERT INTO user_notifications(id,user_id,kind,title,message,href,created_at) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING",
