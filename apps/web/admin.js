@@ -206,7 +206,8 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay y supervisión de liquidac
     (r.invoiceStatus === 'paid' && (!r.creditsMetadataValid || r.expectedCredits == null) ? 'Metadatos inválidos' : r.expectedCredits == null ? '—' : n(r.expectedCredits)) + ' / ' + n(r.grantedCredits),
     n(r.subscriptionGrantCount) + ' otorgamiento(s)',
     badge(statusLabel(r.reconciliationStatus), statusTone(r.reconciliationStatus)) + (r.issues.length ? '<p class="muted">' + r.issues.map(x => e(issueLabels[x] || x)).join('<br>') + '</p>' : ''),
-    '<small>' + e(r.recoveryGuidance || 'Sin reparación automática.') + '</small>'
+    '<small>' + e(r.recoveryGuidance || 'Sin reparación automática.') + '</small>' +
+      (r.auditEvents && r.auditEvents.length ? '<p class="muted"><small>Eventos registrados (' + n(r.auditEvents.length) + '):<br>' + r.auditEvents.map(ev => e(ev.createdAt || '—') + ' · ' + e(ev.action) + ' · ' + e(ev.actor) + (ev.network ? ' · ' + e(ev.network) : '') + (ev.asset ? ' ' + e(ev.asset) : '') + (ev.confirmations != null ? ' · ' + n(ev.confirmations) + ' conf.' : '') + (ev.providerStatus ? ' · ' + e(ev.providerStatus) : '') + (ev.reason ? ' · ' + e(ev.reason) : '')).join('<br>') + '</small></p>' : '<p class="muted"><small>Sin eventos de auditoría vinculados a esta factura.</small></p>')
   ])) : empty('No hay facturas Trust Wallet para conciliar.')}</section>`;
 } });
 V.creditos = LV('Créditos (ledger)', 'Movimientos globales de créditos y ajustes manuales.', 'ledger', ['Movimiento', 'Fecha', 'Usuario', 'Tipo', 'Descripción', 'Importe'], l => [e(l.id), fd(l.date), e(l.user), B(l.type, 'info'), e(l.desc), `<b class="${l.amount > 0 ? 'pos' : 'neg'}">${l.amount > 0 ? '+' : ''}${n(l.amount)}</b>`],
