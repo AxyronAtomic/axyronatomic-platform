@@ -110,6 +110,11 @@ export async function cancelInferenceJob(ctx: Ctx, jobId: string, userId: string
   const job = ctx.db.select().from(gpuJobs).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId))).get();
   if (!job) return { ok: false as const, status: 404, body: { ok: false, error: "not_found" } };
   if (["succeeded", "failed", "canceled"].includes(job.status)) return { ok: true as const, status: 200, body: { ok: true, job, deduped: true } };
+  // A worker-owned GPU job cannot be safely canceled from the API: the worker may already be generating.
+  // Releasing its reservation here would allow paid compute to finish after the user was refunded.
+  if (job.provider === "gpu.ai" && job.workerSessionId) {
+    return { ok: false as const, status: 409, body: { ok: false, error: "worker_cancellation_not_supported", job } };
+  }
   if (job.providerJobId) {
     const adapter = ctx.orchestrator.getAdapter(job.provider as any);
     if (!adapter?.cancel) {
