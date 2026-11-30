@@ -65,6 +65,22 @@ export function Billing() {
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
+    const payment = new URLSearchParams(window.location.search).get("payment");
+    if (payment !== "success" && payment !== "cancel") return;
+
+    // The redirect parameter is only a navigation signal. Never treat it as
+    // proof of payment: the invoice status returned by the authenticated API
+    // remains authoritative.
+    setMessage(payment === "success"
+      ? "Regreso de QvaPay detectado. Consultando el estado real de la factura…"
+      : "El pago fue cancelado o no completado. Consultando el estado real de la factura…");
+
+    const timer = window.setTimeout(() => { void load(); }, 300);
+    window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+    return () => window.clearTimeout(timer);
+  }, [load]);
+
+  useEffect(() => {
     if (!cryptoMethods.length) return;
     const current = cryptoMethods.some(
       method => method.network === cryptoNetwork && method.asset === cryptoAsset,
