@@ -336,19 +336,35 @@ admin.get("/credits/inference-reconciliation", requirePermission("credits:adjust
     FROM credit_ledger l
     WHERE l.ref_type='gpu_job' AND l.type IN ('reserve','consume','release')
       AND NOT EXISTS (SELECT 1 FROM gpu_jobs j WHERE j.id=l.ref_id AND j.user_id=l.user_id)`;
+  // Real provider cost captured from the settlement result (worker-measured or
+  // provider-reported). It is informational: customer credits stay the quote.
+  const billingSql = isPg()
+    ? `SELECT COUNT(CASE WHEN jsonb_typeof(meta_json->'billing'->'providerCostUsd')='number' THEN 1 END) AS "measuredJobs",
+         COALESCE(SUM(CASE WHEN jsonb_typeof(meta_json->'billing'->'providerCostUsd')='number'
+           THEN (meta_json->'billing'->>'providerCostUsd')::numeric ELSE 0 END),0) AS "providerCostUsd"
+       FROM credit_ledger WHERE type='consume' AND ref_type='gpu_job'`
+    : `SELECT COUNT(json_extract(meta_json,'$.billing.providerCostUsd')) AS "measuredJobs",
+         COALESCE(SUM(CAST(json_extract(meta_json,'$.billing.providerCostUsd') AS REAL)),0) AS "providerCostUsd"
+       FROM credit_ledger WHERE type='consume' AND ref_type='gpu_job'
+         AND json_extract(meta_json,'$.billing.providerCostUsd') IS NOT NULL`;
   if (isPg()) {
-    const [summaryResult, sampleResult, orphanResult] = await Promise.all([
-      pg().query(summarySql), pg().query(sampleSql), pg().query(orphanSql),
+    const [summaryResult, sampleResult, orphanResult, billingResult] = await Promise.all([
+      pg().query(summarySql), pg().query(sampleSql), pg().query(orphanSql), pg().query(billingSql),
     ]);
     const summary = Object.fromEntries(Object.entries(summaryResult.rows[0] ?? {}).map(([key,value]) => [key, Number(value ?? 0)]));
     summary.orphanLifecycleEntries = Number(orphanResult.rows[0]?.orphanLifecycleEntries ?? 0);
+    summary.providerMeasuredJobs = Number(billingResult.rows[0]?.measuredJobs ?? 0);
+    summary.providerCostUsd = Number(billingResult.rows[0]?.providerCostUsd ?? 0);
     return c.json({ ok:true, readOnly:true, scope:"all_inference_jobs", summary, issueSamples:sampleResult.rows, sampleLimit:100 });
   }
   const summaryRow = state.sqlite.prepare(summarySql).get();
   const issueSamples = state.sqlite.prepare(sampleSql).all();
   const orphanRow = state.sqlite.prepare(orphanSql).get();
+  const billingRow = state.sqlite.prepare(billingSql).get();
   const summary = Object.fromEntries(Object.entries(summaryRow ?? {}).map(([key,value]) => [key, Number(value ?? 0)]));
   summary.orphanLifecycleEntries = Number(orphanRow?.orphanLifecycleEntries ?? 0);
+  summary.providerMeasuredJobs = Number(billingRow?.measuredJobs ?? 0);
+  summary.providerCostUsd = Number(billingRow?.providerCostUsd ?? 0);
   return c.json({ ok:true, readOnly:true, scope:"all_inference_jobs", summary, issueSamples, sampleLimit:100 });
 });
 

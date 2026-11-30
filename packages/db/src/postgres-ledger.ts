@@ -301,12 +301,41 @@ async function assertJobReservation(client: PoolClient, job: PgJobRow, userId: s
   }
 }
 
+function sanitizeProviderBilling(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const b = value as Record<string, unknown>;
+  const num = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const out: Record<string, unknown> = {};
+  if (typeof b.provider === "string" && b.provider) out.provider = b.provider;
+  if (typeof b.source === "string" && b.source) out.source = b.source;
+  out.measured = b.measured === true;
+  for (const key of ["generationCostUsd", "warmupCostUsd", "totalCostUsd"] as const) {
+    const n = num(b[key]);
+    if (n != null) out[key] = n;
+  }
+  for (const key of ["runId", "warmupRunId", "instanceId", "warmupInstanceId"] as const) {
+    const v = b[key];
+    if (typeof v === "string" && v) out[key] = v.slice(0, 128);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function extractBillingMeta(result: unknown): Record<string, unknown> | null {
   if (!result || typeof result !== "object") return null;
   const r = result as Record<string, unknown>;
+  const providerBilling = sanitizeProviderBilling(r.providerBilling ?? r.provider_billing);
   const providerCostUsd = Number(r.providerCostUsd ?? r.costUsd);
   const axyronChargeUsd = Number(r.axyronChargeUsd);
   const out: Record<string, unknown> = {};
+  if (providerBilling) {
+    out.providerBilling = providerBilling;
+    if (providerBilling.measured === true && typeof providerBilling.totalCostUsd === "number") {
+      out.providerCostUsd = providerBilling.totalCostUsd;
+    }
+  }
   if (Number.isFinite(providerCostUsd) && providerCostUsd >= 0) out.providerCostUsd = providerCostUsd;
   if (Number.isFinite(axyronChargeUsd) && axyronChargeUsd >= 0) out.axyronChargeUsd = axyronChargeUsd;
   if (typeof r.provider === "string" && r.provider) out.provider = r.provider;

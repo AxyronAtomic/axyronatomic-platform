@@ -54,6 +54,25 @@ export function inferenceModel(job: any): { modelName: string; modelId: string |
   };
 }
 
+/** Real provider cost reported by the worker, when it was actually measured. */
+export function resultBilling(job: any) {
+  const result = parseJson(job?.resultJson ?? job?.result_json);
+  const raw = result?.providerBilling ?? result?.provider_billing;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const num = (value: unknown) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const totalCostUsd = num(raw.totalCostUsd ?? raw.total_cost_usd);
+  return {
+    measured: raw.measured === true,
+    source: typeof raw.source === "string" ? raw.source : null,
+    providerCostUsd: totalCostUsd,
+    generationCostUsd: num(raw.generationCostUsd ?? raw.generation_cost_usd),
+    warmupCostUsd: num(raw.warmupCostUsd ?? raw.warmup_cost_usd),
+  };
+}
+
 export function inferenceTimings(job: any, now = Date.now()) {
   const created = timestamp(job?.createdAt ?? job?.created_at);
   const queued = timestamp(job?.queuedAt ?? job?.queued_at);
@@ -166,7 +185,7 @@ const ADMIN_JOB_COLUMNS = `j.id,j.user_id AS "userId",u.email AS "userEmail",j.s
   j.error,j.last_provider_status AS "lastProviderStatus",j.worker_session_id AS "workerSessionId",
   j.worker_attempts AS "workerAttempts",j.queued_at AS "queuedAt",j.running_at AS "runningAt",
   j.settled_at AS "settledAt",j.canceled_at AS "canceledAt",j.created_at AS "createdAt",
-  j.updated_at AS "updatedAt",j.request_json AS "requestJson"`;
+  j.updated_at AS "updatedAt",j.request_json AS "requestJson",j.result_json AS "resultJson"`;
 
 const WORKER_COLUMNS = `id,provider,label,status,readiness,hardware_json AS "hardwareJson",
   capabilities_json AS "capabilitiesJson",last_heartbeat_at AS "lastHeartbeatAt",
@@ -263,6 +282,7 @@ export async function buildInferenceOverview(opts: { limit?: number; status?: st
     const worker = workers.find((w) => w.id === (job.workerSessionId ?? job.worker_session_id));
     return {
       ...publicInferenceJob(job, now),
+      billing: resultBilling(job),
       workerConnection: worker?.connection ?? "unknown",
       workerLastHeartbeatAt: worker?.lastHeartbeatAt ?? null,
     };

@@ -789,3 +789,15 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Admin: tarjeta «04 · INFERENCE OBSERVABILITY» con métricas, workers, consumo por modelo, errores y jobs; conciliación de créditos de solo lectura (resumen e incidencias) sin reconstruir el orden histórico ni modificar saldos.
 - **Pruebas ejecutadas:** no, por instrucción del proyecto. **Typecheck:** `npm run typecheck` PASS. **Build:** `npm run build` PASS. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
 - **Pendiente:** ejecución GPU real, liquidación/conciiación contra un proveedor real y prueba E2E de los estados `stale`/`disconnected` en un entorno autorizado.
+
+
+### Conciliación financiera: coste real del proveedor y settlement — 2026-11-30
+
+- La liquidación de inferencia ya no descarta el coste medido por el worker. `extractBillingMeta` (SQLite y PostgreSQL) normaliza `providerBilling` del resultado: proveedor, fuente, `measured`, coste de generación/warmup, coste total y run/instance IDs acotados a 128 caracteres.
+- Cuando el worker reporta `providerBilling.measured=true`, el coste total se persiste como `providerCostUsd` en el `meta_json` de la entrada `consume` del ledger. Los costes explícitos `providerCostUsd`/`costUsd` y `axyronChargeUsd` del resultado directo siguen teniendo prioridad.
+- El coste real es informativo: los créditos cobrados siguen siendo la cotización reservada (`consumedCredits`), no se recalcula la tarifa del cliente a partir del coste del proveedor. La reserva no puede sobrepasarse.
+- La conciliación administrativa añade `providerMeasuredJobs` y `providerCostUsd` agregados de las entradas `consume`, para comparar coste real frente a créditos liquidados.
+- La observabilidad admin expone por job `estimatedCostCredits`, `consumedCredits`, créditos liberados y, cuando existe, `billing.providerCostUsd` medido. No se expone el prompt ni el resultado.
+- Sin cambios en idempotencia, fencing por claim, liberación de reservas en fallo/cancelación ni auditoría: esas garantías ya existían y se mantienen.
+- **Pruebas ejecutadas:** no, por instrucción del proyecto. **Typecheck:** PASS. **Build:** PASS. **Verificación SQLite:** consulta de coste agregado validada con base en memoria. **PG:** sintaxis revisada, no ejecutada. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+- **Pendiente:** ejecutar la conciliación contra PostgreSQL autorizado y una inferencia real con `providerBilling.measured=true`; decidir si el precio al cliente debe ajustarse al coste medido (hoy no se ajusta).
