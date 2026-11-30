@@ -595,17 +595,17 @@ async function api(key, o = {}) {
     const stats = s.stats || {};
     return {
       kpis: {
-        users: Number(stats.users ?? NaN), active: Number(stats.active ?? NaN), newUsers: Number(stats.newUsers ?? NaN),
+        users: stats.users == null ? null : Number(stats.users), active: stats.active == null ? null : Number(stats.active), newUsers: stats.newUsers == null ? null : Number(stats.newUsers),
         mrr: stats.mrrCents == null ? null : Number(stats.mrrCents) / 100,
         revenue: stats.revenueCents == null ? null : Number(stats.revenueCents) / 100,
         credits: stats.credits == null ? null : Number(stats.credits),
-        inferences: Number(stats.inferences ?? NaN), tickets: support.total == null ? null : Number(support.total)
+        inferences: stats.inferences == null ? null : Number(stats.inferences), tickets: support.total == null ? null : Number(support.total)
       },
       services: [
         { name: 'API de AXYRON', status: h.ok ? 'ok' : 'down' },
         { name: 'Inferencia IA', status: inf.provider?.configured ? 'ok' : 'warn' }
       ],
-      series: (s.series || []).map(point => ({ d: point.d, users: Number(point.users || 0), inf: Number(point.inf || 0), revenue: Number(point.revenueCents || 0) / 100 })), byModel: (s.byModel || []).map(item => ({ name: String(item.name || 'auto-model'), credits: Number(item.credits || 0) }))
+      series: (s.series || []).map(point => ({ d: point.d, users: point.users == null ? null : Number(point.users), inf: point.inf == null ? null : Number(point.inf), revenue: point.revenueCents == null ? null : Number(point.revenueCents) / 100 })), byModel: (s.byModel || []).map(item => ({ name: String(item.name || 'auto-model'), credits: item.credits == null ? null : Number(item.credits) }))
     };
   }
   if (key === 'audit' && method === 'GET' && o.query?.scope === 'support') {
@@ -652,7 +652,7 @@ async function api(key, o = {}) {
           expectedCredits: item.expectedCredits == null ? null : Number(item.expectedCredits),
           creditsMetadataValid: item.creditsMetadataValid === true,
           grantedCredits: item.grantedCredits == null ? null : Number(item.grantedCredits),
-          subscriptionGrantCount: Number(item.subscriptionGrantCount ?? item.grantCount ?? 0),
+          subscriptionGrantCount: item.subscriptionGrantCount == null && item.grantCount == null ? null : Number(item.subscriptionGrantCount ?? item.grantCount),
           confirmations: item.confirmations == null ? null : Number(item.confirmations),
           receiptId: item.receiptId || '',
           reconciliationStatus: normalizedStatus,
@@ -743,8 +743,8 @@ async function api(key, o = {}) {
       plan: x.plan_name || x.planName || x.plan_id || x.planId,
       enabled: x.enabled === true || x.enabled === 1,
       releaseReady: r.releaseReady === true,
-      maxDevices: Number(x.max_devices ?? x.maxDevices ?? 1),
-      offlineGraceHours: Number(x.offline_grace_hours ?? x.offlineGraceHours ?? 72),
+      maxDevices: x.max_devices == null && x.maxDevices == null ? null : Number(x.max_devices ?? x.maxDevices),
+      offlineGraceHours: x.offline_grace_hours == null && x.offlineGraceHours == null ? null : Number(x.offline_grace_hours ?? x.offlineGraceHours),
       updated: dateValue(x.updated_at || x.updatedAt)
     }));
     return paginate(rows, o.query || {});
