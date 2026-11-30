@@ -481,3 +481,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La tabla de auditoría ahora muestra un resultado resumido derivado de metadatos conocidos de soporte (`status`, `kind` o `audience`) sin exponer el `meta_json` completo en la interfaz.
 - Esto permite distinguir directamente cambios de estado, respuestas y eventos de notificación/reintento sin abrir datos internos de la auditoría.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Soporte: trazabilidad por ticket en la conversación administrativa — 2026-11-30
+
+- Añadido `GET /api/admin/support/tickets/{id}/audit`, protegido por `admin:read`, para consultar exclusivamente los eventos de `audit_log` cuyo objetivo es el ticket solicitado.
+- PostgreSQL y SQLite devuelven acción, actor, fecha y metadatos de resultado sin exponer el cuerpo de los mensajes ni el `meta_json` completo en la interfaz.
+- La conversación administrativa carga en paralelo el ticket y su historial de auditoría, mostrando una sección «Trazabilidad» junto a los mensajes y acciones del ticket.
+- OpenAPI actualizado. **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
