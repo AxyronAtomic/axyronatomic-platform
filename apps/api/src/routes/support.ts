@@ -40,17 +40,25 @@ async function notifyActiveAdmins(event: {
   title: string;
   message: string;
 }) {
-  const admins = isPg()
-    ? (await pg().query("SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC")).rows
-    : state.sqlite.prepare("SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC").all() as Array<{ id: string }>;
-  await Promise.all(admins.map((admin: any) => createNotificationOnce({
-    id: event.eventId + ":" + String(admin.id),
-    userId: String(admin.id),
-    kind: event.kind,
-    title: event.title,
-    message: event.message,
-    href: "/admin.html",
-  })));
+  try {
+    const admins = isPg()
+      ? (await pg().query("SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC")).rows
+      : state.sqlite.prepare("SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC").all() as Array<{ id: string }>;
+    await Promise.all(admins.map((admin: any) => createNotificationOnce({
+      id: event.eventId + ":" + String(admin.id),
+      userId: String(admin.id),
+      kind: event.kind,
+      title: event.title,
+      message: event.message,
+      href: "/admin.html",
+    })));
+  } catch (error) {
+    // A notification-store outage must not turn a committed support action into an API failure.
+    console.error("[support] administrator notification failed", {
+      kind: event.kind,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 support.post("/tickets", async (c) => {
