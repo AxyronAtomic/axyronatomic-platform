@@ -99,7 +99,8 @@ V.sistema = async el => {
   const uptime = sys.uptimeSec == null ? '—' : Math.floor(sys.uptimeSec / 86400) + ' d ' + Math.floor((sys.uptimeSec % 86400) / 3600) + ' h';
   const readinessPanel = rd ? `<section class="panel"><h3>Preparación de producción ${badge(rd.ready ? 'Listo' : 'Requiere atención', rd.ready ? 'ok' : 'warn')}</h3><p class="muted">Entorno: ${e(rd.environment)} · Correctos: ${n(rd.summary.pass)} · Advertencias: ${n(rd.summary.warn)} · Fallos: ${n(rd.summary.fail)} · Bloqueantes: ${n(rd.summary.blockingFailures)}</p>${table(['Control', 'Resultado', 'Bloqueante', 'Detalle'], rd.checks.map(x => [e(x.id), badge(x.status, x.status === 'pass' ? 'ok' : x.status === 'fail' ? 'bad' : 'warn'), x.blocking ? 'Sí' : 'No', e(x.detail)]))}</section>` : `<section class="panel"><h3>Preparación de producción</h3><p class="muted">No se pudo consultar el diagnóstico administrativo.</p></section>`;
   const metricsPanel = metrics ? `<section class="panel"><h3>Métricas internas de la API</h3><p class="muted">Snapshot devuelto por el endpoint administrativo /system/metrics · ${e(h.system.timestamp || '—')}</p><pre class="admin-metrics" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto"></pre></section>` : `<section class="panel"><h3>Métricas internas de la API</h3><p class="muted">${h.metricsUnavailable ? 'El endpoint de métricas no está disponible o rechazó la consulta.' : 'El backend no devolvió métricas en este momento.'}</p></section>`;
-  const incidents = Array.isArray(h.incidents) ? h.incidents : [];
+  const incidentsAvailable = Array.isArray(h.incidents);
+  const incidents = incidentsAvailable ? h.incidents : [];
   const incidentRows = incidents.map(x => [
     e(x.title),
     B(x.severity),
@@ -115,7 +116,7 @@ V.sistema = async el => {
       <label>Descripción<textarea name="description" required minlength="1" maxlength="10000" rows="3" placeholder="Describe el incidente y su impacto."></textarea>
       <div class="row-actions"><button class="btn btn-primary">Registrar incidente</button></div>
     </form>
-    ${incidents.length ? table(['Incidente','Severidad','Estado','Creado por','Fecha','Acción'], incidentRows) : '<p class="muted">No hay incidentes registrados.</p>'}</section>`;
+    ${!incidentsAvailable ? '<p class="muted">El registro de incidentes no está disponible en este momento.</p>' : (incidents.length ? table(['Incidente','Severidad','Estado','Creado por','Fecha','Acción'], incidentRows) : '<p class="muted">No hay incidentes registrados.</p>')}</section>`;
   el.innerHTML = head('Estado del sistema', 'Estado, preparación y métricas consultados directamente en la API administrativa.') + `<section class="grid kpis">${kpi('Entorno', e(sys.env || '—'), 'gear')}${kpi('Base de datos', e(sys.dbMode || '—'), 'device')}${kpi('Versión API', e(sys.version || '—'), 'cpu')}${kpi('Tiempo activo', uptime, 'pulse')}</section>${readinessPanel}${metricsPanel}<section class="panel"><h3>Servicios</h3>${table(['Servicio', 'Estado', 'Latencia', 'Disponibilidad'], h.services.map(s => [`<i class="dot ${s.status}"></i> ${e(s.name)}`, B({ ok: 'Operativo', warn: 'Degradado', down: 'Caído' }[s.status] || s.status), (s.latency == null ? '—' : s.latency + ' ms'), (s.uptime == null ? '—' : s.uptime + '%')]))}</section>${incidentsPanel}`;
   if (metrics) el.querySelector('.admin-metrics').textContent = JSON.stringify(metrics, null, 2);
 };
