@@ -939,22 +939,25 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
   const now = new Date();
   if (isPg()) {
     const result = await tx(async (cx) => {
-      const locked = await cx.query(
-        "SELECT id,status FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",
-        [subscriptionId, userId],
-      );
-      const subscription = locked.rows[0];
-      if (!subscription || !["active", "past_due"].includes(String(subscription.status))) return "not_cancellable";
+      // Match crypto settlement lock order (invoice, then subscription).
+      // This prevents cancellation racing a chain verification that has
+      // already claimed/locked the pending invoice.
       const pendingRenewal = await cx.query(
         `SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending'
          AND meta_json->>'subscriptionAction'='renewal' AND meta_json->>'subscriptionId'=$2
          AND (provider <> 'trust_wallet'
            OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()
            OR EXISTS (SELECT 1 FROM crypto_payment_receipts r WHERE r.invoice_id=invoices.id AND r.status='pending'))
-         LIMIT 1`,
+         LIMIT 1 FOR UPDATE`,
         [userId, subscriptionId],
       );
       if (pendingRenewal.rowCount) return "pending_invoice";
+      const locked = await cx.query(
+        "SELECT id,status FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",
+        [subscriptionId, userId],
+      );
+      const subscription = locked.rows[0];
+      if (!subscription || !["active", "past_due"].includes(String(subscription.status))) return "not_cancellable";
       await cx.query("UPDATE subscriptions SET status='canceled' WHERE id=$1 AND user_id=$2", [subscriptionId, userId]);
       await cx.query(
         `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
