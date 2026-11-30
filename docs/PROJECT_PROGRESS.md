@@ -444,3 +444,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La capa de datos valida los filtros y límites antes de llamar a la API y no introduce datos de demostración.
 - Los reintentos existentes continúan limitados a eventos dead_letter y requieren confirmación explícita en el panel.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Usuarios: saldo de créditos y último inicio de sesión — 2026-11-30
+
+- El resumen administrativo obtiene el saldo de créditos desde `credit_ledger` usando la misma regla contable que el servicio de ledger: concesiones, liberaciones, reembolsos y ajustes suman; reservas descuentan; consumos no vuelven a descontar una reserva ya debitada.
+- PostgreSQL y SQLite calculan el saldo con consultas equivalentes.
+- La fecha mostrada se deriva de la sesión más reciente creada. La columna se llama ahora «Último inicio de sesión» para no presentarla como actividad general; si no existe sesión, se muestra `—`.
+- El frontend no convierte saldos ausentes en cero.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
