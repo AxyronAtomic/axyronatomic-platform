@@ -383,6 +383,7 @@ $('#nav').innerHTML = NAV.map(g => `<p class="grp">${g[0]}</p>${g[1].map(i => `<
 $('#bnav').innerHTML = BOTTOM.map(b => { const i = NAV.flatMap(g => g[1]).find(x => x[0] === b); return `<a href="#/${b}" data-nav="${b}">${ic(i[2])}<span>${i[1].replace('AXYRON ', '')}</span></a>`; }).join('');
 $('#uname').textContent = '…'; api('me').then(m => { $('#uname').textContent = m.name; $('#uav').innerHTML = av(m.name); $('#sideName').textContent = m.name; $('#sideAvatar').textContent = (m.name || 'AX').split(' ').map(w => w[0]).slice(0,2).join('').toUpperCase(); }).catch(() => { $('#uname').textContent = 'Cuenta'; $('#uav').innerHTML = av('?'); $('#sideName').textContent = 'Administrador'; });
 if (DEMO) $('#demo').hidden = false;
+api('notifications').then(data => { renderNotificationPopover(data); }).catch(() => {});
 const closeNav = () => { document.body.classList.remove('navopen'); $$('.pop').forEach(p => p.hidden = true); };
 $('#burger').onclick = () => document.body.classList.toggle('navopen');
 $('#scrim').onclick = closeNav;
