@@ -147,6 +147,124 @@ admin.get("/credits/ledger", requirePermission("credits:adjust"), async (c) => {
   return c.json({ ok: true, entries: rows });
 });
 
+admin.get("/credits/reconciliation", requirePermission("credits:adjust"), async (c) => {
+  // Full-ledger aggregate only. Per-entry balance_after is intentionally not replayed:
+  // PostgreSQL now() is transaction-start time, so timestamp ordering cannot prove commit order.
+  const summarySql = `WITH per_user AS (
+    SELECT user_id,
+      SUM(CASE
+        WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
+        WHEN type='reserve' THEN -amount
+        ELSE 0
+      END)::bigint AS balance
+    FROM credit_ledger
+    GROUP BY user_id
+  )
+  SELECT
+    (SELECT COUNT(*) FROM credit_ledger)::bigint AS "totalEntries",
+    (SELECT COUNT(*) FROM users)::bigint AS "totalUsers",
+    (SELECT COUNT(*) FROM per_user WHERE balance < 0)::bigint AS "negativeBalanceUsers",
+    (SELECT COUNT(*) FROM credit_ledger WHERE amount < 0 AND type <> 'adjust_admin')::bigint AS "invalidNegativeEntries",
+    (SELECT COUNT(*) FROM credit_ledger WHERE type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin'))::bigint AS "unknownTypes",
+    (SELECT COUNT(*) FROM credit_ledger WHERE type='adjust_admin')::bigint AS "adminAdjustments",
+    (SELECT COUNT(*) FROM credit_ledger l WHERE l.type='adjust_admin' AND NOT EXISTS (
+      SELECT 1 FROM audit_log a
+      WHERE a.action='credits.adjusted' AND a.target_type='user' AND a.target_id=l.user_id
+        AND a.meta_json->>'ledgerId'=l.id
+    ))::bigint AS "adjustmentsMissingAudit"`;
+  const sampleSql = `SELECT l.id,l.user_id AS "userId",u.email,l.amount,l.created_at AS "createdAt",
+      l.meta_json AS "metaJson"
+    FROM credit_ledger l JOIN users u ON u.id=l.user_id
+    WHERE l.type='adjust_admin' AND NOT EXISTS (
+      SELECT 1 FROM audit_log a
+      WHERE a.action='credits.adjusted' AND a.target_type='user' AND a.target_id=l.user_id
+        AND a.meta_json->>'ledgerId'=l.id
+    )
+    ORDER BY l.created_at DESC,l.id DESC LIMIT 100`;
+  const negativeSql = `SELECT l.user_id AS "userId",u.email,
+      SUM(CASE
+        WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount
+        WHEN l.type='reserve' THEN -l.amount
+        ELSE 0
+      END)::bigint AS balance
+    FROM credit_ledger l JOIN users u ON u.id=l.user_id
+    GROUP BY l.user_id,u.email
+    HAVING SUM(CASE
+      WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount
+      WHEN l.type='reserve' THEN -l.amount
+      ELSE 0
+    END) < 0
+    ORDER BY balance ASC,l.user_id ASC LIMIT 100`;
+  if (isPg()) {
+    const [summaryResult, missingResult, negativeResult] = await Promise.all([
+      pg().query(summarySql),
+      pg().query(sampleSql),
+      pg().query(negativeSql),
+    ]);
+    const raw = summaryResult.rows[0] ?? {};
+    const summary = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, Number(value ?? 0)]));
+    return c.json({
+      ok: true, readOnly: true, scope: "all_ledger_entries",
+      summary, missingAuditSamples: missingResult.rows, negativeBalanceSamples: negativeResult.rows,
+      balanceAfterReplay: "not_performed",
+      balanceAfterNote: "No se reconstruye el orden histórico por created_at: PostgreSQL asigna now() al inicio de la transacción y ese orden no demuestra el orden de commit.",
+    });
+  }
+  const summarySqlite = `WITH per_user AS (
+    SELECT user_id,
+      SUM(CASE
+        WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
+        WHEN type='reserve' THEN -amount
+        ELSE 0
+      END) AS balance
+    FROM credit_ledger GROUP BY user_id
+  )
+  SELECT
+    (SELECT COUNT(*) FROM credit_ledger) AS totalEntries,
+    (SELECT COUNT(*) FROM users) AS totalUsers,
+    (SELECT COUNT(*) FROM per_user WHERE balance < 0) AS negativeBalanceUsers,
+    (SELECT COUNT(*) FROM credit_ledger WHERE amount < 0 AND type <> 'adjust_admin') AS invalidNegativeEntries,
+    (SELECT COUNT(*) FROM credit_ledger WHERE type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin')) AS unknownTypes,
+    (SELECT COUNT(*) FROM credit_ledger WHERE type='adjust_admin') AS adminAdjustments,
+    (SELECT COUNT(*) FROM credit_ledger l WHERE l.type='adjust_admin' AND NOT EXISTS (
+      SELECT 1 FROM audit_log a
+      WHERE a.action='credits.adjusted' AND a.target_type='user' AND a.target_id=l.user_id
+        AND json_extract(a.meta_json,'$.ledgerId')=l.id
+    )) AS adjustmentsMissingAudit`;
+  const sampleSqlite = `SELECT l.id,l.user_id AS userId,u.email,l.amount,l.created_at AS createdAt,l.meta_json AS metaJson
+    FROM credit_ledger l JOIN users u ON u.id=l.user_id
+    WHERE l.type='adjust_admin' AND NOT EXISTS (
+      SELECT 1 FROM audit_log a
+      WHERE a.action='credits.adjusted' AND a.target_type='user' AND a.target_id=l.user_id
+        AND json_extract(a.meta_json,'$.ledgerId')=l.id
+    )
+    ORDER BY l.created_at DESC,l.id DESC LIMIT 100`;
+  const negativeSqlite = `SELECT l.user_id AS userId,u.email,
+      SUM(CASE
+        WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount
+        WHEN l.type='reserve' THEN -l.amount
+        ELSE 0
+      END) AS balance
+    FROM credit_ledger l JOIN users u ON u.id=l.user_id
+    GROUP BY l.user_id,u.email
+    HAVING SUM(CASE
+      WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount
+      WHEN l.type='reserve' THEN -l.amount
+      ELSE 0
+    END) < 0
+    ORDER BY balance ASC,l.user_id ASC LIMIT 100`;
+  const summary = state.sqlite.prepare(summarySqlite).get();
+  const missingAuditSamples = state.sqlite.prepare(sampleSqlite).all();
+  const negativeBalanceSamples = state.sqlite.prepare(negativeSqlite).all();
+  return c.json({
+    ok: true, readOnly: true, scope: "all_ledger_entries",
+    summary: Object.fromEntries(Object.entries(summary ?? {}).map(([key, value]) => [key, Number(value ?? 0)])),
+    missingAuditSamples, negativeBalanceSamples,
+    balanceAfterReplay: "not_performed",
+    balanceAfterNote: "No se reconstruye el orden histórico por created_at porque no prueba el orden de commit.",
+  });
+});
+
 admin.get("/crypto-receipts", requirePermission("billing:manage"), async (c) => {
   const limitRaw = c.req.query("limit") ?? "50";
   const limit = Number(limitRaw);
