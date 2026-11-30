@@ -526,6 +526,25 @@ async function api(key, o = {}) {
     else if (key === 'inferences') rows = normalizeJobs(s.jobs || [], s.users || []);
     else rows = normalizeAudit(s.audit || []);
     const page = paginate(rows, o.query || {});
+    if (key === 'payments') {
+      const receiptData = await request('/admin/crypto-receipts?limit=100');
+      const cryptoReceipts = (receiptData.receipts || []).map(receipt => ({
+        id: receipt.id,
+        invoiceId: receipt.invoiceId || receipt.invoice_id,
+        user: receipt.email || receipt.userId || receipt.user_id || '—',
+        network: receipt.network || '—',
+        asset: receipt.asset || '—',
+        txHash: receipt.txHash || receipt.tx_hash || '',
+        amount: Number(pick(receipt, 'amountCents', 'amount_usd_cents') || 0) / 100,
+        status: receipt.status || '—',
+        invoiceStatus: receipt.invoiceStatus || '—',
+        confirmations: Number(receipt.confirmations || 0),
+        blockNumber: pick(receipt, 'blockNumber', 'block_number'),
+        created: dateValue(pick(receipt, 'createdAt', 'created_at')),
+        verified: dateValue(pick(receipt, 'verifiedAt', 'verified_at'))
+      }));
+      return { ...page, cryptoReceipts };
+    }
     if (key === 'subscriptions') {
       const plans = s.plans || [];
       const subscriptions = s.subscriptions || [];
