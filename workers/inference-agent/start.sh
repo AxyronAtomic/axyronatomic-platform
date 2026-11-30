@@ -19,4 +19,17 @@ cleanup() {
   wait "$gateway_pid" "$agent_pid" 2>/dev/null || true
 }
 trap cleanup EXIT TERM INT
-wait -n "$gateway_pid" "$agent_pid"
+# An expired/revoked worker credential is a safe, normal stop for the Node agent.
+# Keep the private gateway alive for Railway health checks until the owner updates
+# the worker secret and redeploys; do not restart the whole container in a loop.
+if wait -n -p finished "$gateway_pid" "$agent_pid"; then
+  status=0
+else
+  status=$?
+fi
+if [[ "${finished:-}" == "$agent_pid" && "$status" -eq 0 ]]; then
+  echo '{"level":"warn","event":"inference_agent_stopped_waiting_for_credential_update"}'
+  wait "$gateway_pid"
+else
+  exit "$status"
+fi
