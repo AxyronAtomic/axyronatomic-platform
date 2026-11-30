@@ -24,6 +24,7 @@ import { bodyLimit } from "./middleware/body-limit.ts";
 import { isProductionEnvironment } from "./lib/env.ts";
 import { modelArtifactSummary } from "./lib/model.ts";
 import { getNanoGptModelCatalog } from "./lib/gpu.ts";
+import { getAdminRuntimeSettings } from "./lib/admin-settings.ts";
 
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
@@ -38,6 +39,28 @@ app.use("/api/*", async (c, next) => {
   c.header("cache-control", "no-store");
   c.header("content-security-policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
   c.header("x-permitted-cross-domain-policies", "none");
+  await next();
+});
+app.use("/api/*", async (c, next) => {
+  const path = c.req.path;
+  const publicDuringMaintenance =
+    path === "/api/health" ||
+    path === "/api/system/live" ||
+    path === "/api/system/ready" ||
+    path === "/api/openapi.json" ||
+    path.startsWith("/api/auth/") ||
+    path.startsWith("/api/admin/");
+  if (!publicDuringMaintenance) {
+    const settings = await getAdminRuntimeSettings();
+    if (settings.maintenanceEnabled) {
+      return c.json({
+        ok: false,
+        error: "maintenance_mode",
+        message: settings.maintenanceMessage,
+        ...(c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {}),
+      }, 503, { "retry-after": "300" });
+    }
+  }
   await next();
 });
 app.use("/api/*", requestLog);
