@@ -1,3 +1,10 @@
+### Billing: verificación real tras retorno de QvaPay — 2026-11-30
+
+- `apps/web/src/pages/Billing.tsx` ahora detecta `?payment=success`/`?payment=cancel` como señales de retorno, pero no las interpreta como confirmación de pago.
+- Tras el retorno, consulta de nuevo `/api/billing/invoices`; el estado persistido de la factura sigue siendo la fuente de verdad y el webhook verificado continúa siendo quien concede créditos/activa la suscripción.
+- La query de retorno se limpia del historial del navegador después de iniciar la actualización para evitar reutilizar una señal antigua al navegar dentro de Billing.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
 ### Billing: recuperación de pago QvaPay desde facturas — 2026-11-30
 
 - `apps/web/src/pages/Billing.tsx` ahora recupera de forma segura `meta.paymentUrl` de las facturas reales y permite volver a abrir el checkout QvaPay mientras la factura siga pendiente.
