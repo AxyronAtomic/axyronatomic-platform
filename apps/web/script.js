@@ -118,6 +118,7 @@
   const modelCountLabel = document.getElementById('model-count-label');
   const modelTableBody = document.getElementById('model-table-body');
   const modelCatalogUpdated = document.getElementById('model-catalog-updated');
+  const modelRetry = document.getElementById('model-catalog-retry');
   if (modelCount && modelCountLabel && modelTableBody) {
     const catalogUrl = 'https://api.axyronatomic.com/api/public/models';
     const formatContext = value => {
@@ -135,6 +136,8 @@
       row.appendChild(cell);
     };
     const refreshModelCatalog = async () => {
+      if (modelRetry) modelRetry.disabled = true;
+      if (modelCountLabel) modelCountLabel.textContent = 'Actualizando catálogo…';
       try {
         const response = await fetch(catalogUrl, { cache: 'no-store', credentials: 'omit' });
         if (!response.ok) throw new Error('catalog_unavailable');
@@ -168,6 +171,7 @@
         if (typeof startModelCarousel === 'function') startModelCarousel();
         modelCount.textContent = data.count.toLocaleString('es-ES');
         modelCountLabel.textContent = data.count === 1 ? 'modelo activo' : 'modelos activos';
+        if (modelRetry) modelRetry.hidden = true;
         if (modelCatalogUpdated) {
           const updatedAt = new Date(data.updatedAt);
           modelCatalogUpdated.textContent = Number.isNaN(updatedAt.getTime())
@@ -185,6 +189,9 @@
         modelCount.textContent = '—';
         modelCountLabel.textContent = 'Catálogo no disponible';
         if (modelCatalogUpdated) modelCatalogUpdated.textContent = 'No se pudo actualizar el catálogo.';
+        if (modelRetry) modelRetry.hidden = false;
+      } finally {
+        if (modelRetry) modelRetry.disabled = false;
       }
     };
     if (modelRetry) modelRetry.addEventListener('click', refreshModelCatalog);
