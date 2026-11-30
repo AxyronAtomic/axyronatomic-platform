@@ -772,9 +772,18 @@ async function api(key, o = {}) {
       providers: [],
       usageAvailable: usageResult.ok,
       items: (catalog.models || []).map(m => ({
-        id: m.id, name: m.name || m.id, provider: m.provider || '—',
-        status: 'En catálogo', enabled: null,
-        cost: m.customerPricing?.inputPerMillion != null ? ('
+        id: m.id,
+        name: m.name || m.id,
+        provider: m.provider || '—',
+        status: 'En catálogo',
+        enabled: null,
+        cost: m.customerPricing?.inputPerMillion != null
+          ? Number(m.customerPricing.inputPerMillion).toFixed(4) + ' / 1M tokens'
+          : '—',
+        calls: usageResult.ok ? (usage.get(String(m.id)) ?? 0) : null
+      }))
+    };
+  }
   if (key === 'health') {
     const [h, inf, readiness, metrics] = await Promise.all([
       request(CFG.endpoints.systemStatus),
