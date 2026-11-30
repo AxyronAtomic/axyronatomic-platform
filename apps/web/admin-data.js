@@ -773,6 +773,41 @@ async function api(key, o = {}) {
     }));
     return paginate(rows, o.query || {});
   }
+  if (key === 'incidents' && method === 'GET') {
+    const r = await request('/admin/incidents?limit=200');
+    const rows = (r.incidents || []).map(x => ({
+      id: x.id,
+      title: x.title || '—',
+      severity: x.severity || 'medium',
+      status: x.status || 'open',
+      description: x.description || '—',
+      source: x.source || 'admin',
+      createdBy: x.createdByEmail || x.createdBy || '—',
+      created: dateValue(x.createdAt),
+      updated: dateValue(x.updatedAt),
+      resolved: dateValue(x.resolvedAt)
+    }));
+    return paginate(rows, o.query || {});
+  }
+  if (key === 'incidents' && method === 'POST') {
+    const body = o.body || {};
+    if (!body.title || String(body.title).trim().length < 5 || !body.description || String(body.description).trim().length < 1) {
+      throw new ApiError(400, 'Título y descripción son obligatorios.', 'invalid_input');
+    }
+    return request('/admin/incidents', { method: 'POST', body: {
+      title: String(body.title).trim(),
+      severity: body.severity || 'medium',
+      description: String(body.description).trim(),
+      source: body.source || 'admin'
+    }});
+  }
+  if (key === 'incidents' && method === 'PATCH') {
+    const id = path.startsWith('/') ? path.slice(1) : path;
+    return request('/admin/incidents/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      body: o.body || {}
+    });
+  }
   if (key === 'security' && method === 'GET') {
     const [r, h] = await Promise.all([
       request('/admin/security/login-attempts?limit=100'),
@@ -823,11 +858,12 @@ async function api(key, o = {}) {
     };
   }
   if (key === 'health') {
-    const [h, inf, readiness, metrics] = await Promise.all([
+    const [h, inf, readiness, metrics, incidents] = await Promise.all([
       request(CFG.endpoints.systemStatus),
       request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } })),
       request('/system/readiness', { allowErrorResponse: true }).catch(() => null),
-      request('/system/metrics', { allowErrorResponse: true }).catch(() => null)
+      request('/system/metrics', { allowErrorResponse: true }).catch(() => null),
+      request('/admin/incidents?limit=100').catch(() => ({ incidents: [] }))
     ]);
     return {
       services: [
@@ -837,7 +873,8 @@ async function api(key, o = {}) {
       system: { env: h.env || '—', dbMode: h.dbMode || '—', version: h.version || '—', uptimeSec: h.uptimeSec == null ? null : Number(h.uptimeSec), timestamp: dateValue(h.timestamp) },
       readiness: readiness ? { ready: readiness.ready === true, environment: readiness.environment || '—', summary: readiness.summary || {}, checks: Array.isArray(readiness.checks) ? readiness.checks : [] } : null,
       metrics: metrics && metrics.httpStatus < 400 && metrics.metrics ? metrics.metrics : null,
-      metricsUnavailable: !metrics || metrics.httpStatus >= 400
+      metricsUnavailable: !metrics || metrics.httpStatus >= 400,
+      incidents: Array.isArray(incidents.incidents) ? incidents.incidents : []
     };
   }
   if (['ledger', 'core', 'settings'].includes(key)) {
