@@ -8,7 +8,15 @@ import { readJsonBodySafe } from "../lib/safe-json.ts";
 import { hashToken, makeToken } from "../lib/auth.ts";
 
 export const core = new Hono<Authed>();
-core.use("*", requireAuth);
+// The PKCE code exchange is intentionally public: the native client has no bearer token yet.
+ // All other Core endpoints still require an authenticated AXYRON ATOMIC session.
+core.use("*", async (c, next) => {
+  if (c.req.method === "POST" && c.req.path.endsWith("/oauth/token")) {
+    await next();
+    return;
+  }
+  await requireAuth(c, next);
+});
 
 core.get("/session", async (c) => {
   const user = c.get("user");
