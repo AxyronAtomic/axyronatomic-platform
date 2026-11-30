@@ -424,3 +424,23 @@ html[data-theme="light"] body{background:#f2f3ff;color:#171a32}html[data-theme="
 @media(max-width:900px){.side{background:#0c1025}.charts{grid-template-columns:1fr}.quick{grid-template-columns:repeat(2,minmax(0,1fr))}.top.admin-topbar{gap:10px}.admin-top-context{min-width:0}}
 @media(max-width:560px){#view{padding:18px 14px 34px}.kpis{grid-template-columns:1fr 1fr;gap:9px}.kpi{min-height:130px;padding:13px}.kpi strong{font-size:21px}.kpi .kpi-ic{width:35px;height:35px}.quick{grid-template-columns:1fr 1fr}.admin-top-context{display:none}.top.admin-topbar{padding:9px 12px}.search{max-width:none}.user-btn .uname{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Centro de notificaciones administrativas */
+.admin #bell{position:relative}
+.admin .notification-count{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;border:2px solid #0d1028;border-radius:999px;background:#f05b78;color:#fff;font-size:10px;font-weight:800;line-height:1}
+.admin .notification-count[hidden]{display:none}
+.admin .notif-head{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.15rem .1rem .65rem;border-bottom:1px solid var(--line)}
+.admin .notif-head>span{color:var(--muted);font-size:.72rem}
+.admin .notif-toolbar{display:flex;justify-content:flex-end;padding:.45rem 0}
+.admin .notif-toolbar button,.admin .notif-actions button,.admin .notif-actions a{padding:.25rem .45rem;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--cyan);font:inherit;font-size:.72rem;cursor:pointer;text-decoration:none}
+.admin .notif-toolbar button:hover,.admin .notif-actions button:hover,.admin .notif-actions a:hover{border-color:var(--cyan);background:rgba(55,217,237,.07)}
+.admin .notif-item{align-items:flex-start;gap:.65rem}
+.admin .notif-item.is-unread{background:rgba(55,217,237,.045);border-radius:8px;padding:.65rem .45rem}
+.admin .notif-item.is-read{opacity:.72}
+.admin .notif-copy{min-width:0;flex:1}
+.admin .notif-copy b{display:block;overflow-wrap:anywhere}
+.admin .notif-copy p{margin:.2rem 0;color:var(--muted);font-size:.78rem;line-height:1.4;overflow-wrap:anywhere}
+.admin .notif-actions{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.45rem}
+.admin #notif{max-height:min(70vh,560px);overflow:auto}
+html[data-theme="light"] .admin .notification-count{border-color:#fff}
+@media(max-width:560px){.admin #notif{position:fixed;top:72px;right:10px;width:min(360px,calc(100vw - 20px));max-height:calc(100vh - 90px)}}
