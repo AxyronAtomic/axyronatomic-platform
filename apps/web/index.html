@@ -64,6 +64,47 @@
 @media(max-width:900px){.home-pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.home-pricing{padding:62px 20px}.home-pricing-grid{grid-template-columns:1fr}.home-subscription-note{flex-direction:column;align-items:flex-start}}
 </style>
+<style id="cyber-core-console">
+.cyber-core-visual{min-width:0;min-height:0;padding:1rem 0;perspective:1100px}
+.cyber-console{position:relative;width:min(100%,510px);margin:auto;padding:1.15rem;border:1px solid rgba(87,178,255,.32);border-radius:20px;background:linear-gradient(145deg,rgba(11,23,53,.98),rgba(5,10,29,.99) 65%,rgba(23,13,53,.98));box-shadow:0 28px 70px rgba(0,0,0,.38),0 0 45px rgba(35,112,255,.13),inset 0 1px rgba(255,255,255,.07);transform:rotateY(-5deg) rotateX(2deg);overflow:hidden}
+.cyber-console:before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,#22e0f5,#557bff,#b05cff)}
+.cyber-console-top,.cyber-console-brand,.cyber-console-heading,.cyber-console-status,.cyber-console-foot{display:flex;align-items:center;justify-content:space-between;gap:.8rem}
+.cyber-console-brand{justify-content:flex-start}
+.cyber-console-mark{display:grid;place-items:center;width:36px;height:36px;border:1px solid rgba(34,224,245,.55);border-radius:10px;color:#7beaff;font-weight:800;font-size:1.2rem;box-shadow:inset 0 0 18px rgba(34,224,245,.12),0 0 18px rgba(34,224,245,.1)}
+.cyber-console-brand strong,.cyber-console-brand small{display:block;line-height:1.2;letter-spacing:.13em}
+.cyber-console-brand strong{font-size:.72rem;color:#edf7ff}
+.cyber-console-brand small{margin-top:3px;font-size:.54rem;color:#80a5ce}
+.cyber-console-local,.cyber-console-live{display:flex;align-items:center;gap:.4rem;color:#9cb8d8;font:600 .55rem/1.3 "DM Mono",monospace;letter-spacing:.08em}
+.cyber-console-local i,.cyber-console-live i,.cyber-console-activity i{width:6px;height:6px;display:inline-block;border-radius:50%;background:#42e6b1;box-shadow:0 0 9px rgba(66,230,177,.7)}
+.cyber-console-heading{margin:1.25rem 0 .8rem}
+.cyber-console-heading small,.cyber-console-metrics>div>small,.cyber-console-activity>small{font:600 .53rem/1.4 "DM Mono",monospace;letter-spacing:.12em;color:#6e9ac5}
+.cyber-console-heading h3{margin:.25rem 0 0;color:#f0f6ff;font-size:1.08rem;letter-spacing:-.025em}
+.cyber-console-live{padding:.35rem .55rem;border:1px solid rgba(66,230,177,.25);border-radius:99px;color:#72e8c1}
+.cyber-console-status{justify-content:flex-start;padding:.8rem;border:1px solid rgba(67,151,255,.2);border-radius:12px;background:linear-gradient(100deg,rgba(25,72,131,.32),rgba(16,28,63,.5))}
+.cyber-console-shield{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:12px;background:rgba(34,224,245,.09);border:1px solid rgba(34,224,245,.22)}
+.cyber-console-shield svg{width:27px;height:27px;fill:none;stroke:#64e9ff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px rgba(34,224,245,.5))}
+.cyber-console-status strong,.cyber-console-status small{display:block}
+.cyber-console-status strong{font-size:.73rem;color:#eaf5ff}
+.cyber-console-status small{margin-top:.25rem;color:#8ea8c9;font-size:.59rem;line-height:1.5}
+.cyber-console-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin:.65rem 0}
+.cyber-console-metrics>div{min-width:0;padding:.65rem .6rem;border:1px solid rgba(119,158,215,.15);border-radius:10px;background:rgba(13,25,54,.7)}
+.cyber-console-metrics>div>small,.cyber-console-metrics strong,.cyber-console-metrics span{display:block}
+.cyber-console-metrics strong{margin:.3rem 0 .15rem;color:#e9f5ff;font-size:.73rem}
+.cyber-console-metrics span{color:#829bbd;font-size:.55rem;white-space:nowrap}
+.cyber-console-bottom{display:grid;grid-template-columns:1fr 100px;align-items:center;gap:.5rem;padding:.7rem .8rem;border:1px solid rgba(119,158,215,.13);border-radius:11px;background:rgba(5,13,34,.62)}
+.cyber-console-activity>small{display:block;margin-bottom:.45rem}
+.cyber-console-activity span{display:flex;align-items:center;gap:.45rem;margin:.32rem 0;color:#b6c9e1;font-size:.6rem}
+.cyber-console-activity i{width:5px;height:5px;background:#54cfff;box-shadow:0 0 7px rgba(84,207,255,.6)}
+.cyber-console-visualizer{position:relative;display:grid;place-items:center;aspect-ratio:1}
+.cyber-console-ring,.cyber-console-ring:before,.cyber-console-ring:after{position:absolute;inset:8%;border:1px solid rgba(61,201,255,.55);border-radius:50%;box-shadow:0 0 16px rgba(61,201,255,.12),inset 0 0 16px rgba(61,201,255,.08)}
+.cyber-console-ring:before,.cyber-console-ring:after{content:"";inset:13%;border-color:rgba(151,92,255,.55);transform:rotateX(65deg) rotate(35deg)}
+.cyber-console-ring:after{transform:rotateX(65deg) rotate(-35deg);border-color:rgba(61,201,255,.5)}
+.cyber-console-core{z-index:1;display:grid;place-items:center;width:43px;height:43px;border:1px solid rgba(117,183,255,.55);border-radius:13px;background:linear-gradient(145deg,#183b77,#16133e);color:#8cecff;font:700 .58rem "DM Mono",monospace;box-shadow:0 0 22px rgba(34,174,255,.22)}
+.cyber-console-foot{margin-top:.75rem;padding-top:.65rem;border-top:1px solid rgba(119,158,215,.13);color:#6684aa;font:500 .47rem/1.4 "DM Mono",monospace;letter-spacing:.07em}
+html[data-theme="light"] .cyber-console{background:linear-gradient(145deg,#101f43,#09132f 65%,#1b1642);box-shadow:0 22px 55px rgba(35,75,150,.2)}
+@media(max-width:860px){.cyber-core-visual{padding:.25rem 0;min-height:0}.cyber-console{width:min(100%,470px);transform:none}}
+@media(max-width:420px){.cyber-console{padding:.85rem;border-radius:16px}.cyber-console-metrics{gap:.35rem}.cyber-console-metrics>div{padding:.55rem .45rem}.cyber-console-metrics span{font-size:.5rem}.cyber-console-bottom{grid-template-columns:1fr 78px}.cyber-console-foot{font-size:.4rem}}
+</style>
 </head>
 <body>
 
@@ -148,10 +189,28 @@
   </section>
 
   <section class="cyber-core" id="cyber-core" aria-labelledby="cyber-core-title">
-    <div class="cyber-core-visual" aria-hidden="true">
-      <div class="cyber-core-emblem"><svg class="i"><use href="#i-shield"/></svg><span>AXYRON</span><strong>CYBER CORE</strong></div>
-      <span class="cyber-core-orbit cyber-core-orbit-one"></span>
-      <span class="cyber-core-orbit cyber-core-orbit-two"></span>
+    <div class="cyber-core-visual" aria-label="Vista conceptual de la consola local de AXYRON-CYBER-CORE">
+      <div class="cyber-console">
+        <div class="cyber-console-top">
+          <div class="cyber-console-brand"><span class="cyber-console-mark">A</span><span><strong>AXYRON</strong><small>CYBER CORE</small></span></div>
+          <span class="cyber-console-local"><i></i> MOTOR LOCAL</span>
+        </div>
+        <div class="cyber-console-heading"><div><small>SECURITY OVERVIEW</small><h3>Centro de protección</h3></div><span class="cyber-console-live"><i></i> ACTIVO</span></div>
+        <div class="cyber-console-status">
+          <div class="cyber-console-shield"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 40 10v12c0 10-6.8 17.5-16 22C14.8 39.5 8 32 8 22V10z"/><path d="m16 24 5 5 11-12"/></svg></div>
+          <div><strong>Protección supervisada</strong><small>Políticas y permisos aplicados antes de ejecutar acciones</small></div>
+        </div>
+        <div class="cyber-console-metrics">
+          <div><small>AGENTES</small><strong>Modular</strong><span>Especializados</span></div>
+          <div><small>CONTROL</small><strong>Políticas</strong><span>Identidad y permisos</span></div>
+          <div><small>AUDITORÍA</small><strong>Registro</strong><span>Actividad trazable</span></div>
+        </div>
+        <div class="cyber-console-bottom">
+          <div class="cyber-console-activity"><small>CAPACIDADES DEL MOTOR</small><span><i></i> Análisis de amenazas</span><span><i></i> Threat hunting</span><span><i></i> Respuesta a incidentes</span></div>
+          <div class="cyber-console-visualizer" aria-hidden="true"><div class="cyber-console-ring"></div><div class="cyber-console-core">CORE</div></div>
+        </div>
+        <div class="cyber-console-foot"><span>ENTORNO DE EJECUCIÓN LOCAL</span><span>AXYRON SECURITY SYSTEMS</span></div>
+      </div>
     </div>
     <div class="cyber-core-copy">
       <small class="eyebrow">CIBERSEGURIDAD · PRODUCTO AXYRON</small>
