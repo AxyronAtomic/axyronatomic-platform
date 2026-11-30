@@ -100,9 +100,6 @@ export async function syncInferenceJobPg(pool: pg.Pool, orchestrator: InferenceO
     if (job.status === "succeeded") await ensureSettledArtifacts(pool, job);
     return { ok: true as const, status: 200, body: { ok: true, job: await getJob(pool, jobId, userId), terminal: true } };
   }
-  if (job.provider === "gpu.ai") {
-    return { ok: false as const, status: 409, body: { ok: false, error: "worker_cancellation_not_supported", job } };
-  }
   if (!job.provider_job_id) {
     return { ok: true as const, status: 200, body: { ok: true, job, terminal: false, sync: "no_provider_job_id" } };
   }
@@ -173,7 +170,7 @@ export async function cancelInferenceJobPg(pool: pg.Pool, orchestrator: Inferenc
   }
   // A worker-owned GPU job cannot be safely canceled from the API: the worker may already be generating.
   // Keep the reservation until a worker-side cancellation protocol can stop and acknowledge the run.
-  if (job.provider === "gpu.ai" && (job as any).worker_session_id) {
+  if (job.provider === "gpu.ai") {
     return { ok: false as const, status: 409, body: { ok: false, error: "worker_cancellation_not_supported", job } };
   }
   if (job.provider_job_id) {
