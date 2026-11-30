@@ -41,7 +41,14 @@ export async function createNotificationOnce(input: NotificationInput): Promise<
     inserted = Number(result.changes) === 1;
   }
 
-  if (!inserted) return;
+  // A duplicate event may be a retry after persistence succeeded but email delivery failed.
+  // Confirm ownership before retrying; the Resend idempotency key prevents duplicate sends.
+  if (!inserted) {
+    const existing = isPg()
+      ? (await pg().query("SELECT id FROM user_notifications WHERE id=$1 AND user_id=$2 AND kind=$3 LIMIT 1", [input.id, input.userId, input.kind])).rows[0]
+      : state.sqlite.prepare("SELECT id FROM user_notifications WHERE id=? AND user_id=? AND kind=? LIMIT 1").get(input.id, input.userId, input.kind);
+    if (!existing) return;
+  }
   try {
     const account = isPg()
       ? (await pg().query("SELECT email, email_verified_at FROM users WHERE id=$1 LIMIT 1", [input.userId])).rows[0]
