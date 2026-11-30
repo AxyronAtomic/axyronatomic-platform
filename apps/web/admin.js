@@ -220,7 +220,12 @@ V.gpu = async el => {
     const actions = w.rawStatus === 'revoked'
       ? badge('Revocado', 'bad')
       : `${btn('Registrar / emitir token', `gpuBridge|POST|/workers/${e(w.id)}/register`, { body: { hardware: '{}' }, confirm: 'Se emitirá una credencial que solo se mostrará una vez. ¿Continuar?', ok: 'Worker registrado' })} ${btn('Rotar token', `gpuBridge|POST|/workers/${e(w.id)}/rotate-token`, { confirm: 'El token anterior y las autorizaciones vigentes quedarán invalidados. ¿Continuar?', ok: 'Token rotado' })} ${btn('Revocar', `gpuBridge|POST|/workers/${e(w.id)}/revoke`, { danger: 1, confirm: 'Se revocará el worker y sus autorizaciones activas. Esta acción no se puede deshacer. ¿Continuar?', ok: 'Worker revocado' })}`;
-    return [`<b>${e(w.label)}</b><br><small>${e(w.id)}</small>`, e(w.provider), B(w.status), badge(w.readiness, w.readiness === 'prepared' ? 'ok' : 'warn'), w.heartbeat ? fd(w.heartbeat) : '—', actions];
+    const tokenExpiry = w.tokenExpiresAt ? new Date(w.tokenExpiresAt).getTime() : NaN;
+    const tokenStatus = Number.isFinite(tokenExpiry)
+      ? (tokenExpiry <= Date.now() ? badge('Token caducado', 'bad') : tokenExpiry <= Date.now() + 24 * 60 * 60 * 1000 ? badge('Token vence en 24 h', 'warn') : badge('Token vigente', 'ok'))
+      : badge('Token no registrado', 'warn');
+    const tokenMeta = Number.isFinite(tokenExpiry) ? 'Credencial: ' + fd(w.tokenExpiresAt) : 'Sin vencimiento registrado';
+    return [`<b>${e(w.label)}</b><br><small>${e(w.id)}</small><br><small>${e(tokenMeta)}</small>`, e(w.provider), B(w.status) + '<br>' + tokenStatus, badge(w.readiness, w.readiness === 'prepared' ? 'ok' : 'warn'), w.heartbeat ? fd(w.heartbeat) : '—', actions];
   });
   const experimentRows = experiments.map(x => [`<b>${e(x.name || x.id)}</b><br><small>${e(x.id)}</small>`, B(x.status), fd(x.createdAt || x.created_at), e(x.notes || '—')]);
   const jobRows = jobs.map(x => {
