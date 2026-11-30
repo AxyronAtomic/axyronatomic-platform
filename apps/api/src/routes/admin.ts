@@ -8,7 +8,8 @@ import { state } from "../lib/state.ts";
 import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
-import { gpuOrchestrator } from "../lib/gpu.ts";
+import { getNanoGptModelCatalog, gpuOrchestrator } from "../lib/gpu.ts";
+import { AUTO_MODEL_ID, listModelOverrides } from "../lib/model-overrides.ts";
 import { recoverInferenceJobsPg } from "../lib/inference-jobs-pg.ts";
 import { recoverInferenceJobs } from "../lib/inference-jobs.ts";
 import { recoverStaleInferenceJobsPg, recoverStaleInferenceJobsSqlite } from "@axyron/gpu-bridge";
@@ -1324,5 +1325,109 @@ admin.get("/summary", async (c) => {
     invoices: state.db.select().from(invoices).orderBy(desc(invoices.createdAt)).limit(100).all(),
     jobs: state.db.select().from(gpuJobs).orderBy(desc(gpuJobs.createdAt)).limit(100).all(),
     audit: state.sqlite.prepare("SELECT a.*, a.created_at AS createdAt, a.actor_user_id AS actorUserId, a.target_type AS targetType, a.target_id AS targetId, a.meta_json AS metaJson, actor.email AS actorEmail FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id ORDER BY a.created_at DESC LIMIT 100").all(),
+  });
+});
+
+// Model enable/disable management. The provider catalog stays the source of truth for
+// which models exist; an override can only disable (or restore) a catalog model, and a
+// missing override always means "enabled". Model IDs may contain "/" so the ID travels
+// in the body instead of the path.
+admin.get("/models", requirePermission("admin:read"), async (c) => {
+  let overrides;
+  try {
+    overrides = await listModelOverrides();
+  } catch {
+    return c.json({ ok: false, error: "model_overrides_unavailable" }, 503);
+  }
+  const byId = new Map(overrides.map((o) => [o.modelId, o]));
+  let catalog: any[] | null = null;
+  try {
+    catalog = await getNanoGptModelCatalog();
+  } catch {
+    catalog = null;
+  }
+  const models = (catalog ?? []).map((m: any) => {
+    const override = byId.get(m.id) ?? null;
+    return { ...m, enabled: override ? override.enabled : true, override };
+  });
+  const catalogIds = new Set((catalog ?? []).map((m: any) => m.id));
+  return c.json({
+    ok: true,
+    provider: "nanogpt",
+    catalogAvailable: catalog !== null,
+    models,
+    // Persisted overrides that cannot be matched to the live catalog (removed upstream, or catalog unavailable).
+    unmatchedOverrides: overrides.filter((o) => !catalogIds.has(o.modelId)),
+  });
+});
+
+admin.put("/models", requirePermission("admin:write"), async (c) => {
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    modelId: z.string().trim().min(1).max(180),
+    enabled: z.boolean(),
+    reason: z.string().trim().max(500).optional(),
+  }).strict().safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const { modelId, enabled } = parsed.data;
+  const reason = parsed.data.reason || null;
+  if (modelId === AUTO_MODEL_ID) return c.json({ ok: false, error: "auto_model_cannot_be_overridden" }, 400);
+
+  let existing;
+  try {
+    existing = (await listModelOverrides()).find((o) => o.modelId === modelId) ?? null;
+  } catch {
+    return c.json({ ok: false, error: "model_overrides_unavailable" }, 503);
+  }
+
+  // Unknown IDs are never accepted. Only a catalog model may get a new override; restoring
+  // an already persisted override stays possible even if the model left the catalog.
+  const restoringExisting = enabled && existing !== null;
+  if (!restoringExisting) {
+    let inCatalog = false;
+    try {
+      inCatalog = (await getNanoGptModelCatalog()).some((m: any) => m.id === modelId);
+    } catch {
+      return c.json({ ok: false, error: "model_catalog_unavailable" }, 503);
+    }
+    if (!inCatalog) return c.json({ ok: false, error: "model_not_in_catalog" }, 404);
+  }
+
+  const actorId = c.get("user").id;
+  const now = new Date();
+  const previousEnabled = existing ? existing.enabled : true;
+  if (previousEnabled === enabled) {
+    return c.json({ ok: true, changed: false, model: { id: modelId, enabled, override: existing } });
+  }
+  const action = enabled ? "admin.model.enabled" : "admin.model.disabled";
+  const meta = JSON.stringify({ modelId, enabled, previousEnabled, reason });
+
+  if (isPg()) {
+    await tx(async (cx) => {
+      await cx.query(
+        `INSERT INTO admin_model_overrides(model_id,enabled,reason,updated_by,updated_at) VALUES($1,$2,$3,$4,$5)
+         ON CONFLICT(model_id) DO UPDATE SET enabled=EXCLUDED.enabled, reason=EXCLUDED.reason, updated_by=EXCLUDED.updated_by, updated_at=EXCLUDED.updated_at`,
+        [modelId, enabled, reason, actorId, now],
+      );
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,$3,'model',$4,$5::jsonb,$6)`,
+        [randomUUID(), actorId, action, modelId, meta, now],
+      );
+    });
+  } else {
+    state.sqlite.transaction(() => {
+      state.sqlite.prepare(
+        `INSERT INTO admin_model_overrides(model_id,enabled,reason,updated_by,updated_at) VALUES(?,?,?,?,?)
+         ON CONFLICT(model_id) DO UPDATE SET enabled=excluded.enabled, reason=excluded.reason, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
+      ).run(modelId, enabled ? 1 : 0, reason, actorId, now.getTime());
+      state.sqlite.prepare(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)`,
+      ).run(randomUUID(), actorId, action, "model", modelId, meta, now.getTime());
+    }).immediate();
+  }
+  return c.json({
+    ok: true, changed: true,
+    model: { id: modelId, enabled, override: { modelId, enabled, reason, updatedBy: actorId, updatedAt: now.toISOString() } },
   });
 });

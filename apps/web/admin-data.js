@@ -841,12 +841,19 @@ async function api(key, o = {}) {
       }))
     };
   }
+  if (key === 'models' && method === 'PUT') {
+    const modelId = String(o.body?.modelId || '').trim();
+    if (!modelId || typeof o.body?.enabled !== 'boolean') throw new ApiError(400, 'Modelo o estado no válido.', 'invalid_input');
+    const body = { modelId, enabled: o.body.enabled };
+    if (typeof o.body.reason === 'string' && o.body.reason.trim()) body.reason = o.body.reason.trim();
+    return request('/admin/models', { method: 'PUT', body });
+  }
   if (method !== 'GET') {
     throw new ApiError(501, 'Esta acción todavía no tiene una operación administrativa equivalente en el backend. No se realizó ningún cambio.', 'backend_action_missing');
   }
   if (key === 'models') {
     const [catalog, usageResult] = await Promise.all([
-      request('/chat/models'),
+      request('/admin/models'),
       summary(30).then(value => ({ ok: true, value })).catch(() => ({ ok: false, value: null }))
     ]);
     const usage = new Map((usageResult.value?.byModel || []).flatMap(item => {
@@ -862,6 +869,10 @@ async function api(key, o = {}) {
     const price = (value, unit) => value == null ? '—' : Number(value).toFixed(4) + ' / ' + unit;
     return {
       providers,
+      catalogAvailable: catalog.catalogAvailable === true,
+      unmatchedOverrides: Array.isArray(catalog.unmatchedOverrides) ? catalog.unmatchedOverrides.map(x => ({
+        id: x.modelId, enabled: x.enabled === true, reason: x.reason || null, updatedAt: dateValue(x.updatedAt)
+      })) : [],
       usageAvailable: usageResult.ok,
       items: models.map(m => ({
         id: m.id,

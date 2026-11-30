@@ -24,6 +24,7 @@ import { bodyLimit } from "./middleware/body-limit.ts";
 import { isProductionEnvironment } from "./lib/env.ts";
 import { modelArtifactSummary } from "./lib/model.ts";
 import { getNanoGptModelCatalog } from "./lib/gpu.ts";
+import { filterEnabledModels, getDisabledModelIds } from "./lib/model-overrides.ts";
 import { getAdminRuntimeSettings } from "./lib/admin-settings.ts";
 
 export const app = new Hono();
@@ -103,7 +104,7 @@ app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: proc
 // Public landing-page catalog: expose only display-safe model metadata and customer prices.
 app.get("/api/public/models", async (c) => {
   try {
-    const catalog = await getNanoGptModelCatalog();
+    const catalog = filterEnabledModels(await getNanoGptModelCatalog(), await getDisabledModelIds());
     const models = catalog.map((model: any) => ({
       id: model.id,
       name: model.name,

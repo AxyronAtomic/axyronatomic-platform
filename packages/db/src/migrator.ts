@@ -798,6 +798,16 @@ CREATE TABLE IF NOT EXISTS admin_ip_blocks (
 );
 CREATE INDEX IF NOT EXISTS admin_ip_blocks_created_idx ON admin_ip_blocks(created_at DESC);
 `) },
+  { id: "0037_admin_model_overrides", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS admin_model_overrides (
+  model_id TEXT PRIMARY KEY
+    CHECK (length(model_id) BETWEEN 1 AND 180 AND model_id <> 'auto-model'),
+  enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
+  reason TEXT CHECK (reason IS NULL OR length(reason) <= 500),
+  updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at INTEGER NOT NULL
+);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

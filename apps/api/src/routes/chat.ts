@@ -7,6 +7,7 @@ import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { getNanoGptModelCatalog, makeOrchestrator } from "../lib/gpu.ts";
 import { getAuthorizedModelConfig } from "../lib/model.ts";
+import { filterEnabledModels, getDisabledModelIds, isModelEnabled } from "../lib/model-overrides.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { prepareChatThroughAtomicLayers } from "../lib/atomic-layers.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
@@ -16,7 +17,7 @@ chat.use("*", requireAuth);
 
 chat.get("/models", async (c) => {
   try {
-    const models = await getNanoGptModelCatalog();
+    const models = filterEnabledModels(await getNanoGptModelCatalog(), await getDisabledModelIds());
     return c.json({ ok: true, provider: "nanogpt", models: [
       { id: "auto-model", name: "Selección automática", provider: null, pricing: null, capabilities: {}, automatic: true },
       ...models,
@@ -262,6 +263,15 @@ chat.post("/conversations/:id/messages", async (c) => {
       }
     } catch {
       return c.json({ ok: false, error: "model_catalog_unavailable", inference: "not_started" }, 503);
+    }
+    // Administrative overrides are enforced server-side so a stale or hand-built request cannot
+    // bypass the UI. If the policy cannot be read, fail closed rather than run a possibly disabled model.
+    try {
+      if (!isModelEnabled(selectedModelId, await getDisabledModelIds())) {
+        return c.json({ ok: false, error: "model_disabled", inference: "not_started" }, 403);
+      }
+    } catch {
+      return c.json({ ok: false, error: "model_policy_unavailable", inference: "not_started" }, 503);
     }
   }
   const requestedMaxTokens = parsed.data.maxTokens ?? 256;
