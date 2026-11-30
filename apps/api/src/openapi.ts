@@ -73,5 +73,6 @@ export const openApiLite = {
     "/api/gpu-bridge/worker/poll": { post: { security: [], description: "Worker HTTPS-outbound polling with worker bearer token + session id. Simulated/protocol-tested; no external GPU.ai session validated." } },
     "/api/gpu-bridge/worker/report": { post: { security: [] } },
     "/api/webhooks/qvapay": { post: { security: [] } },
+  },
   components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer" } } },
 };
