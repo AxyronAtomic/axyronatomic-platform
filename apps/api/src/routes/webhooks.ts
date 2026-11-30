@@ -135,8 +135,12 @@ webhooks.post("/qvapay", async (c) => {
             return { ok: false, error: "invalid_subscription_invoice_metadata" };
           }
           if (meta.subscriptionAction === "renewal") {
-            const sub = (await cx.query(`SELECT id,status FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE`, [String(meta.subscriptionId || ""), inv.user_id])).rows[0];
+            const sub = (await cx.query(`SELECT id,status,plan_id FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE`, [String(meta.subscriptionId || ""), inv.user_id])).rows[0];
             if (!sub || !["active", "past_due"].includes(String(sub.status))) return { ok: false, error: "subscription_not_renewable" };
+            // The invoice snapshots its plan at intent creation. If the
+            // subscription was switched while payment was pending, do not
+            // charge/grant the old plan while extending the new one.
+            if (String(sub.plan_id) !== String(meta.planId)) return { ok: false, error: "subscription_plan_changed" };
             subscriptionId = String(sub.id);
           } else {
             const plan = (await cx.query(`SELECT id FROM plans WHERE id=$1 LIMIT 1`, [String(meta.planId)])).rows[0];
@@ -300,6 +304,9 @@ webhooks.post("/qvapay", async (c) => {
         if (currentMeta.subscriptionAction === "renewal") {
           const sub = state.db.select().from(subscriptions).where(and(eq(subscriptions.id, String(currentMeta.subscriptionId || "")), eq(subscriptions.userId, current.userId))).get();
           if (!sub || !["active", "past_due"].includes(sub.status)) throw new Error("subscription_not_renewable");
+          // Keep SQLite settlement aligned with PostgreSQL: never settle a
+          // renewal invoice against a subscription whose plan has changed.
+          if (String(sub.planId) !== String(currentMeta.planId)) throw new Error("subscription_plan_changed");
           currentSubscriptionId = sub.id;
         } else {
           const plan = state.db.select().from(plans).where(eq(plans.id, String(currentMeta.planId))).get();
