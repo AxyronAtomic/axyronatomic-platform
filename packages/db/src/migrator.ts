@@ -725,6 +725,11 @@ CREATE TABLE IF NOT EXISTS support_messages (
 );
 CREATE INDEX IF NOT EXISTS support_messages_ticket_created_idx ON support_messages(ticket_id, created_at ASC);
 `) },
+  { id: "0031_chat_submission_idempotency", up: sqlite => {
+    addColumn(sqlite, "gpu_jobs", "idempotency_key", "idempotency_key TEXT");
+    addColumn(sqlite, "gpu_jobs", "request_hash", "request_hash TEXT");
+    sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS gpu_jobs_user_idempotency_unique ON gpu_jobs(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL");
+  } },
   { id: "0030_signed_admin_credit_adjustments", up: sqlite => sqlite.exec(`
 DROP TRIGGER IF EXISTS trg_credit_ledger_insert_guard;
 CREATE TRIGGER trg_credit_ledger_insert_guard
