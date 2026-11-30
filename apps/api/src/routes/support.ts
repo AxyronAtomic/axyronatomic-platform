@@ -33,6 +33,26 @@ function messageDto(row: any) {
   };
 }
 
+/** Notify every active administrator through the same idempotent in-app/email pipeline. */
+async function notifyActiveAdmins(event: {
+  eventId: string;
+  kind: string;
+  title: string;
+  message: string;
+}) {
+  const admins = isPg()
+    ? (await pg().query("SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC")).rows
+    : state.sqlite.prepare("SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC").all() as Array<{ id: string }>;
+  await Promise.all(admins.map((admin: any) => createNotificationOnce({
+    id: event.eventId + ":" + String(admin.id),
+    userId: String(admin.id),
+    kind: event.kind,
+    title: event.title,
+    message: event.message,
+    href: "/admin.html",
+  })));
+}
+
 support.post("/tickets", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
@@ -54,6 +74,12 @@ support.post("/tickets", async (c) => {
       state.sqlite.prepare("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES(?,?,?,?,0,?)").run(messageId,ticketId,userId,parsed.data.message,now.getTime());
     }).immediate();
   }
+  await notifyActiveAdmins({
+    eventId: "support:new:" + ticketId,
+    kind: "support_new_ticket",
+    title: "Nuevo ticket de soporte",
+    message: "Un cliente ha abierto el ticket " + ticketId + ": " + parsed.data.subject,
+  });
   return c.json({ ok: true, ticket: { id: ticketId, subject: parsed.data.subject, priority: parsed.data.priority, status: "open", createdAt: now } }, 201);
 });
 
@@ -102,6 +128,12 @@ support.post("/tickets/:id/replies", async (c) => {
     }).immediate();
   }
   if (!found) return c.json({ ok: false, error: "ticket_not_found" }, 404);
+  await notifyActiveAdmins({
+    eventId: "support:customer-reply:" + messageId,
+    kind: "support_customer_reply",
+    title: "Nueva respuesta de cliente",
+    message: "Un cliente ha respondido al ticket " + id + ".",
+  });
   return c.json({ ok: true, messageId }, 201);
 });
 
