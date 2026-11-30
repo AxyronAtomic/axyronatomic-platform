@@ -547,3 +547,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - support.ticket_status_changed ahora muestra el estado real como "Estado: Abierto", "Estado: En espera" o "Estado: Resuelto"; si falta el metadato, conserva un resultado explícito de cambio registrado.
 - Actor y fecha continúan procediendo de actorEmail/actorUserId y createdAt del evento real; no se generan datos de auditoría en el frontend.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+### Soporte: auditoría del cambio de estado implícito en respuestas administrativas — 2026-11-30
+
+- La respuesta administrativa a un ticket cambia su estado a `pending`; antes ese cambio implícito no generaba un evento separado `support.ticket_status_changed`.
+- PostgreSQL y SQLite ahora registran el cambio de estado dentro de la misma transacción que inserta el mensaje y la auditoría de la respuesta.
+- El evento adicional solo se crea cuando el estado anterior era distinto de `pending`, evitando eventos redundantes al responder un ticket que ya estaba en espera.
+- La metadata del cambio conserva `previousStatus`, `status: pending` y `source: admin_reply`; el cuerpo del mensaje no se copia al audit_log.
+- Esto deja la trazabilidad por ticket capaz de distinguir la respuesta administrativa de la transición de estado que esa respuesta provoca.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
