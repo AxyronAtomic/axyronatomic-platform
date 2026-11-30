@@ -425,7 +425,23 @@ export function Admin() {
             {memHistoryLoading ? "Consultando versión…" : "Consultar versión histórica"}
           </button>
           {memDetail ? <details open><summary>Resultado de la versión consultada</summary><pre>{JSON.stringify(memDetail, null, 2)}</pre></details> : null}
-          <details><summary>Memoria AEE · estado de integración</summary><pre>{JSON.stringify(aeeMemory, null, 2)}</pre></details>
+          <details>
+            <summary>Historial de memoria AEE · registros cargados ({asArray(aeeMemory?.items).length})</summary>
+            <div className="admin-worker-list">
+              {asArray<any>(aeeMemory?.items).map((entry:any) => (
+                <div key={entry.id || `${entry.namespace}:${entry.kind}:${entry.key}:${entry.version}`}>
+                  <strong>{entry.key} · v{entry.version}</strong>
+                  <span>{entry.namespace} / {entry.kind} · {entry.source || "sin origen"}</span>
+                  <small>{entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "Fecha no disponible"} · {entry.contentHash || "sin hash"}</small>
+                  <button type="button" onClick={() => { setMemLookupKey(String(entry.key)); setMemVersion(String(entry.version)); }}>
+                    Seleccionar esta versión
+                  </button>
+                </div>
+              ))}
+              {asArray(aeeMemory?.items).length === 0 ? <p className="muted">No hay versiones de memoria en esta página.</p> : null}
+            </div>
+            <pre>{JSON.stringify(aeeMemory, null, 2)}</pre>
+          </details>
           {phaseMsg?<pre>{phaseMsg}</pre>:null}
         </article>
 
