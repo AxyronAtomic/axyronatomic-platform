@@ -1,3 +1,10 @@
+### Integridad de datos del estado del sistema — 2026-11-30
+
+- Eliminado el campo `incidents: []` generado artificialmente por `admin-data.js`; no representaba un registro real de incidentes del backend.
+- El módulo de estado conserva únicamente datos obtenidos de `/system/status`, `/system/readiness` y `/system/metrics`.
+- La ausencia de un endpoint real de incidentes no se sustituye por datos ficticios.
+- **Pruebas:** no ejecutadas. **CI/Actions:** no utilizados.
+
 ### Corrección de despliegue del catálogo admin — 2026-11-30
 
 - El primer despliegue del cambio de catálogo falló por un error de sintaxis en la construcción de la lista de proveedores.
