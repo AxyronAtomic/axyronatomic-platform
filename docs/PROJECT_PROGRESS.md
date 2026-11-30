@@ -475,3 +475,9 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La interfaz usa este endpoint cuando se selecciona el filtro «Soporte», por lo que ya no depende del límite de 100 eventos del resumen general. La vista «Todas» conserva el resumen administrativo existente.
 - La consulta devuelve metadatos de auditoría y correo del actor, no cuerpos de mensajes ni detalles de notificaciones.
 - OpenAPI actualizado. **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Auditoría de soporte: resultado operativo visible — 2026-11-30
+
+- La tabla de auditoría ahora muestra un resultado resumido derivado de metadatos conocidos de soporte (`status`, `kind` o `audience`) sin exponer el `meta_json` completo en la interfaz.
+- Esto permite distinguir directamente cambios de estado, respuestas y eventos de notificación/reintento sin abrir datos internos de la auditoría.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
