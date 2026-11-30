@@ -35,16 +35,16 @@ billing.use("/subscriptions", requireAuth);
 billing.use("/subscriptions/*", requireAuth);
 
 billing.get("/plans", async (c) => {
-  // Keep the authenticated catalog coherent with checkout: annual plans with
-  // positive credit allowances are currently blocked by billing policy.
+  // Keep the authenticated catalog coherent with checkout: only active plans
+  // with configured positive credit allowances are purchasable.
   if (isPg()) {
-    const r = await pg().query(`SELECT * FROM plans WHERE interval <> 'year' ORDER BY created_at ASC, id ASC`);
+    const r = await pg().query(`SELECT * FROM plans WHERE active=true AND included_credits>0 AND interval <> 'year' ORDER BY created_at ASC, id ASC`);
     return c.json({ ok: true, plans: r.rows, note: "Prices/credits admin-configurable; annual credit plans remain hidden until periodic allocation is implemented." });
   }
   return c.json({
     ok: true,
     plans: state.db.select().from(plans).orderBy(asc(plans.createdAt), asc(plans.id)).all()
-      .filter((plan: any) => String(plan.interval ?? '').toLowerCase() !== 'year'),
+      .filter((plan: any) => Number(plan.includedCredits ?? 0) > 0 && String(plan.interval ?? '').toLowerCase() !== 'year'),
     note: "Prices/credits admin-configurable; annual credit plans remain hidden until periodic allocation is implemented.",
   });
 });
