@@ -18,11 +18,11 @@ export const billing = new Hono<Authed>();
 billing.get("/public-plans", async (c) => {
   // Do not advertise or sell commercial plans until a measured credit allowance exists.
   if (isPg()) {
-    const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at FROM plans WHERE active=true AND included_credits>0 ORDER BY created_at ASC, id ASC`);
+    const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at FROM plans WHERE active=true AND included_credits>0 AND interval <> 'year' ORDER BY created_at ASC, id ASC`);
     return c.json({ ok: true, plans: r.rows, note: "Only plans with configured credit allowances are publicly available." });
   }
   const rows = state.db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.createdAt), asc(plans.id)).all()
-    .filter((plan: any) => Number(plan.includedCredits ?? 0) > 0);
+    .filter((plan: any) => Number(plan.includedCredits ?? 0) > 0 && String(plan.interval ?? '').toLowerCase() !== 'year');
   return c.json({ ok: true, plans: rows, note: "Only plans with configured credit allowances are publicly available." });
 });
 
