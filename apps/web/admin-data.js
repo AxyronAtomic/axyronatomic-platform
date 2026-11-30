@@ -531,25 +531,38 @@ async function api(key, o = {}) {
         request('/admin/crypto-receipts?limit=100'),
         request('/admin/crypto-reconciliation?limit=100').catch(() => ({ items: [], summary: {}, unavailable: true }))
       ]);
-      const cryptoReconciliation = (reconciliationData.items || []).map(item => ({
-        invoiceId: item.invoiceId,
-        user: item.email || item.userId || '—',
-        kind: item.invoiceKind || '—',
-        invoiceStatus: item.invoiceStatus || '—',
-        receiptStatus: item.receiptStatus || 'Sin comprobante',
-        amount: Number(item.invoiceAmountCents || 0) / 100,
-        currency: item.currency || 'USD',
-        network: item.network || '—',
-        subscriptionStatus: item.subscriptionStatus || '—',
-        expectedCredits: Number(item.expectedCredits || 0),
-        grantedCredits: Number(item.grantedCredits || 0),
-        confirmations: Number(item.confirmations || 0),
-        reconciliationStatus: item.reconciliationStatus || 'unknown',
-        issues: Array.isArray(item.issues) ? item.issues : [],
-        txHash: item.txHash || '',
-        created: dateValue(item.invoiceCreatedAt)
-      }));
-      const cryptoReconciliationSummary = reconciliationData.summary || {};
+      const reconciliationRows = reconciliationData.reconciliations || reconciliationData.items || [];
+      const cryptoReconciliation = reconciliationRows.map(item => {
+        const rawStatus = item.reconciliationStatus || 'unknown';
+        const normalizedStatus = rawStatus === 'awaiting_receipt' ? 'awaiting_payment'
+          : rawStatus === 'awaiting_confirmations' ? 'awaiting_confirmations'
+          : rawStatus === 'consistent' ? 'consistent' : 'attention';
+        return {
+          invoiceId: item.invoiceId,
+          user: item.email || item.userId || '—',
+          kind: item.invoiceKind || '—',
+          invoiceStatus: item.invoiceStatus || '—',
+          receiptStatus: item.receiptStatus || 'Sin comprobante',
+          amount: Number(item.invoiceAmountCents || 0) / 100,
+          currency: item.currency || 'USD',
+          network: item.network || '—',
+          subscriptionStatus: item.subscriptionStatus || '—',
+          expectedCredits: Number(item.expectedCredits || 0),
+          grantedCredits: Number(item.grantedCredits || 0),
+          confirmations: Number(item.confirmations || 0),
+          reconciliationStatus: normalizedStatus,
+          issues: normalizedStatus === 'attention' ? [rawStatus] : [],
+          txHash: item.txHash || '',
+          created: dateValue(item.invoiceCreatedAt)
+        };
+      });
+      const cryptoReconciliationSummary = cryptoReconciliation.reduce((summary, item) => {
+        const key = item.reconciliationStatus === 'awaiting_payment' ? 'awaitingPayment'
+          : item.reconciliationStatus === 'awaiting_confirmations' ? 'awaitingConfirmations'
+          : item.reconciliationStatus;
+        summary[key] = (summary[key] || 0) + 1;
+        return summary;
+      }, {});
       const cryptoReceipts = (receiptData.receipts || []).map(receipt => ({
         id: receipt.id,
         invoiceId: receipt.invoiceId || receipt.invoice_id,
