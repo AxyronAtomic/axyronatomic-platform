@@ -1,6 +1,8 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /admin.html
+Disallow: /api/
 Disallow: /account
 Disallow: /billing
 Disallow: /credits
