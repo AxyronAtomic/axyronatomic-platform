@@ -762,6 +762,16 @@ CREATE TABLE IF NOT EXISTS admin_incidents (
 CREATE INDEX IF NOT EXISTS admin_incidents_status_updated_idx ON admin_incidents(status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS admin_incidents_created_idx ON admin_incidents(created_at DESC);
 `) },
+  { id: "0034_admin_ip_blocks", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS admin_ip_blocks (
+  id TEXT PRIMARY KEY,
+  ip TEXT NOT NULL UNIQUE,
+  reason TEXT NOT NULL CHECK (length(reason) BETWEEN 3 AND 500),
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS admin_ip_blocks_created_idx ON admin_ip_blocks(created_at DESC);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
