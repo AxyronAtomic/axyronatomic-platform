@@ -930,6 +930,112 @@ admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => 
   }
 });
 
+// Administrative incident register. Records are persisted in the platform database
+// and are intentionally separate from the immutable audit log.
+admin.get("/incidents", requirePermission("admin:read"), async (c) => {
+  const rawLimit = Number(c.req.query("limit") || 100);
+  if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) {
+    return c.json({ ok: false, error: "invalid_limit" }, 400);
+  }
+  if (isPg()) {
+    const rows = (await pg().query(
+      `SELECT i.id,i.title,i.severity,i.status,i.description,i.source,
+        i.created_by AS "createdBy",u.email AS "createdByEmail",
+        i.created_at AS "createdAt",i.updated_at AS "updatedAt",i.resolved_at AS "resolvedAt"
+       FROM admin_incidents i
+       LEFT JOIN users u ON u.id=i.created_by
+       ORDER BY i.updated_at DESC,i.id DESC LIMIT $1`,
+      [rawLimit],
+    )).rows;
+    return c.json({ ok: true, incidents: rows });
+  }
+  const rows = state.sqlite.prepare(
+    `SELECT i.id,i.title,i.severity,i.status,i.description,i.source,
+      i.created_by AS createdBy,u.email AS createdByEmail,
+      i.created_at AS createdAt,i.updated_at AS updatedAt,i.resolved_at AS resolvedAt
+     FROM admin_incidents i
+     LEFT JOIN users u ON u.id=i.created_by
+     ORDER BY i.updated_at DESC,i.id DESC LIMIT ?`,
+  ).all(rawLimit);
+  return c.json({ ok: true, incidents: rows });
+});
+
+admin.post("/incidents", requirePermission("admin:write"), async (c) => {
+  const parsed = z.object({
+    title: z.string().trim().min(5).max(200),
+    severity: z.enum(["low","medium","high","critical"]).default("medium"),
+    description: z.string().trim().min(1).max(10000),
+    source: z.string().trim().min(1).max(120).default("admin"),
+  }).safeParse(await readJsonBodySafe(c));
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+
+  const actor = c.get("user");
+  const id = randomUUID();
+  const now = new Date();
+  if (isPg()) {
+    await pg().query(
+      `INSERT INTO admin_incidents
+        (id,title,severity,status,description,source,created_by,created_at,updated_at)
+       VALUES ($1,$2,$3,'open',$4,$5,$6,$7,$7)`,
+      [id, parsed.data.title, parsed.data.severity, parsed.data.description, parsed.data.source, actor.id, now],
+    );
+  } else {
+    const ts = Date.now();
+    state.sqlite.prepare(
+      `INSERT INTO admin_incidents
+       (id,title,severity,status,description,source,created_by,created_at,updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+    ).run(id, parsed.data.title, parsed.data.severity, "open", parsed.data.description, parsed.data.source, actor.id, ts, ts);
+  }
+  return c.json({ ok: true, id, status: "open" }, 201);
+});
+
+admin.patch("/incidents/:id", requirePermission("admin:write"), async (c) => {
+  const id = c.req.param("id");
+  if (!id || id.length > 128) return c.json({ ok: false, error: "invalid_id" }, 400);
+  const parsed = z.object({
+    title: z.string().trim().min(5).max(200).optional(),
+    severity: z.enum(["low","medium","high","critical"]).optional(),
+    status: z.enum(["open","investigating","resolved"]).optional(),
+    description: z.string().trim().min(1).max(10000).optional(),
+  }).safeParse(await readJsonBodySafe(c));
+  if (!parsed.success || Object.keys(parsed.data).length === 0) {
+    return c.json({ ok: false, error: "invalid_input" }, 400);
+  }
+
+  const current = isPg()
+    ? (await pg().query("SELECT id FROM admin_incidents WHERE id=$1 LIMIT 1", [id])).rows[0]
+    : state.sqlite.prepare("SELECT id FROM admin_incidents WHERE id=? LIMIT 1").get(id);
+  if (!current) return c.json({ ok: false, error: "incident_not_found" }, 404);
+
+  const status = parsed.data.status;
+  const resolvedAt = status === "resolved" ? new Date() : status ? null : undefined;
+  if (isPg()) {
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    const add = (sql: string, value: unknown) => { sets.push(sql); values.push(value); };
+    if (parsed.data.title !== undefined) add(`title=${values.length + 1}`, parsed.data.title);
+    if (parsed.data.severity !== undefined) add(`severity=${values.length + 1}`, parsed.data.severity);
+    if (parsed.data.status !== undefined) add(`status=${values.length + 1}`, parsed.data.status);
+    if (parsed.data.description !== undefined) add(`description=${values.length + 1}`, parsed.data.description);
+    if (resolvedAt !== undefined) add(`resolved_at=${values.length + 1}`, resolvedAt);
+    add(`updated_at=${values.length + 1}`, new Date());
+    values.push(id);
+    await pg().query(`UPDATE admin_incidents SET ${sets.join(",")} WHERE id=${values.length} `, values);
+  } else {
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    if (parsed.data.title !== undefined) { sets.push("title=?"); values.push(parsed.data.title); }
+    if (parsed.data.severity !== undefined) { sets.push("severity=?"); values.push(parsed.data.severity); }
+    if (parsed.data.status !== undefined) { sets.push("status=?"); values.push(parsed.data.status); }
+    if (parsed.data.description !== undefined) { sets.push("description=?"); values.push(parsed.data.description); }
+    if (resolvedAt !== undefined) { sets.push("resolved_at=?"); values.push(resolvedAt ? resolvedAt.getTime() : null); }
+    sets.push("updated_at=?"); values.push(Date.now()); values.push(id);
+    state.sqlite.prepare(`UPDATE admin_incidents SET ${sets.join(",")} WHERE id=?`).run(...values);
+  }
+  return c.json({ ok: true, id });
+});
+
 // Read-only administrator directory. Privilege changes are intentionally not
 // exposed until the platform has a separate super-admin authorization model.
 admin.get("/roles", requirePermission("admin:read"), async (c) => {
