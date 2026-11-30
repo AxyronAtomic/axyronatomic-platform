@@ -37,10 +37,18 @@ export function Pricing() {
           (Array.isArray(r.plans) ? r.plans : []).forEach((plan: any) => {
             if (!plan || typeof plan.name !== "string") return;
             const key = plan.name.trim();
-            const entry = grouped.get(key) || { name: key, active: true, purchasable: true };
-            entry[planInterval(plan.interval)] = plan;
+            const interval = planInterval(plan.interval);
+            const entry = grouped.get(key) || { name: key, id: null, active: true, purchasable: false };
+            entry[interval] = plan;
+            if (!entry.id && plan.id) entry.id = plan.id;
             entry.active = entry.active && plan.active !== false;
-            entry.purchasable = entry.purchasable && plan.active !== false && plan.purchasable === true;
+            // Annual plans are currently published for price display but are not
+            // purchasable until periodic annual credit allocation is implemented.
+            // The monthly plan must therefore determine whether the card is
+            // actionable instead of letting the unavailable annual row disable it.
+            if (interval === "month") {
+              entry.purchasable = plan.active !== false && plan.purchasable === true;
+            }
             grouped.set(key, entry);
           });
           setPlans(Array.from(grouped.values()));
@@ -103,7 +111,7 @@ export function Pricing() {
       {!loading && !msg && plans.length > 0 && (
         <div className="pricing-grid" aria-label="Planes publicados">
           {plans.map((p, i) => (
-            <article className="pricing-card" key={p.id}>
+            <article className="pricing-card" key={p.id || p.name}>
               <div className="pricing-index">0{i + 1}</div>
               <h2>{p.name}</h2>
               <div className="pricing-price">
