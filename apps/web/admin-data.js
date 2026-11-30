@@ -178,7 +178,14 @@ function normalizeAudit(rows) {
       admin: pick(a, 'actorEmail', 'actor_email') || pick(a, 'actor_user_id', 'actorUserId') || 'Sistema',
       action: a.action || '—',
       target: [pick(a, 'target_type', 'targetType'), pick(a, 'target_id', 'targetId')].filter(Boolean).join(': ') || '—',
-      result: pick(meta, 'status') || pick(meta, 'kind') || pick(meta, 'audience') || '—',
+      result: (() => {
+        if (a.action === 'support.ticket_replied') return meta.messageId ? 'Respuesta enviada' : 'Respuesta registrada';
+        if (a.action === 'support.ticket_status_changed') {
+          const labels = { open: 'Abierto', pending: 'En espera', resolved: 'Resuelto' };
+          return meta.status ? 'Estado: ' + (labels[String(meta.status)] || String(meta.status)) : 'Cambio de estado registrado';
+        }
+        return pick(meta, 'status') || pick(meta, 'kind') || pick(meta, 'audience') || '—';
+      })(),
       ip: pick(meta, 'ip') || '—'
     };
   });
