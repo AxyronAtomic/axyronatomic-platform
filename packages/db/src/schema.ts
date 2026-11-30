@@ -130,8 +130,14 @@ export const conversations = sqliteTable("conversations", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id),
   title: text("title").notNull(),
+  idempotencyKey: text("idempotency_key"),
+  requestHash: text("request_hash"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-});
+}, (t) => ({
+  chatCreateIdempotency: uniqueIndex("conversations_user_idempotency_unique")
+    .on(t.userId, t.idempotencyKey)
+    .where(sql`${t.idempotencyKey} is not null`),
+}));
 
 export const messages = sqliteTable("messages", {
   id: text("id").primaryKey(),
