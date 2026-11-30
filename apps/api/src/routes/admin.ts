@@ -967,8 +967,16 @@ admin.get("/summary", async (c) => {
           FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.status='active') AS "mrrCents"`,
       [days],
     )).rows[0];
+    const series = (await pg().query(
+      "WITH calendar AS (SELECT generate_series(CURRENT_DATE - (($1::int - 1) * INTERVAL '1 day'), CURRENT_DATE, INTERVAL '1 day')::date AS day) " +
+      "SELECT calendar.day::text AS d, " +
+      "(SELECT COUNT(*)::int FROM users u WHERE u.created_at >= calendar.day AND u.created_at < calendar.day + INTERVAL '1 day') AS users, " +
+      "(SELECT COUNT(*)::int FROM gpu_jobs j WHERE j.created_at >= calendar.day AND j.created_at < calendar.day + INTERVAL '1 day') AS inf, " +
+      "(SELECT COALESCE(SUM(i.amount_cents),0)::bigint FROM invoices i WHERE i.status='paid' AND i.paid_at >= calendar.day AND i.paid_at < calendar.day + INTERVAL '1 day') AS \"revenueCents\" " +
+      "FROM calendar ORDER BY calendar.day", [days]
+    )).rows;
     return c.json({
-      ok: true, stats,
+      ok: true, stats, series,
       users: (await pg().query(`SELECT id,email,role,status,email_verified_at,created_at FROM users ORDER BY created_at DESC LIMIT 100`)).rows,
       plans: await list("plans"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: await list("audit_log"),
     });
@@ -985,8 +993,18 @@ admin.get("/summary", async (c) => {
       (SELECT COALESCE(SUM(CASE WHEN p.interval='year' THEN p.price_cents / 12.0 ELSE p.price_cents END),0)
         FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.status='active') AS mrrCents`,
   ).get(cutoff);
+  const series = state.sqlite.prepare(
+    "WITH RECURSIVE calendar(day) AS (" +
+    "SELECT date('now', '-' || (?1 - 1) || ' days') UNION ALL " +
+    "SELECT date(day, '+1 day') FROM calendar WHERE day < date('now')) " +
+    "SELECT calendar.day AS d, " +
+    "(SELECT COUNT(*) FROM users u WHERE date(u.created_at)=calendar.day) AS users, " +
+    "(SELECT COUNT(*) FROM gpu_jobs j WHERE date(j.created_at)=calendar.day) AS inf, " +
+    "(SELECT COALESCE(SUM(i.amount_cents),0) FROM invoices i WHERE i.status='paid' AND date(i.paid_at)=calendar.day) AS revenueCents " +
+    "FROM calendar ORDER BY calendar.day"
+  ).all(days);
   return c.json({
-    ok: true, stats,
+    ok: true, stats, series,
     users: state.db.select().from(users).orderBy(desc(users.createdAt)).limit(100).all().map((u: any) => ({ id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt, createdAt: u.createdAt })),
     plans: state.db.select().from(plans).orderBy(desc(plans.createdAt)).all(),
     subscriptions: state.db.select().from(subscriptions).orderBy(desc(subscriptions.createdAt)).limit(100).all(),
