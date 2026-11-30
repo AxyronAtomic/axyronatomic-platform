@@ -527,7 +527,29 @@ async function api(key, o = {}) {
     else rows = normalizeAudit(s.audit || []);
     const page = paginate(rows, o.query || {});
     if (key === 'payments') {
-      const receiptData = await request('/admin/crypto-receipts?limit=100');
+      const [receiptData, reconciliationData] = await Promise.all([
+        request('/admin/crypto-receipts?limit=100'),
+        request('/admin/crypto-reconciliation?limit=100')
+      ]);
+      const cryptoReconciliation = (reconciliationData.items || []).map(item => ({
+        invoiceId: item.invoiceId,
+        user: item.email || item.userId || '—',
+        kind: item.invoiceKind || '—',
+        invoiceStatus: item.invoiceStatus || '—',
+        receiptStatus: item.receiptStatus || 'Sin comprobante',
+        amount: Number(item.invoiceAmountCents || 0) / 100,
+        currency: item.currency || 'USD',
+        network: item.network || '—',
+        subscriptionStatus: item.subscriptionStatus || '—',
+        expectedCredits: Number(item.expectedCredits || 0),
+        grantedCredits: Number(item.grantedCredits || 0),
+        confirmations: Number(item.confirmations || 0),
+        reconciliationStatus: item.reconciliationStatus || 'unknown',
+        issues: Array.isArray(item.issues) ? item.issues : [],
+        txHash: item.txHash || '',
+        created: dateValue(item.invoiceCreatedAt)
+      }));
+      const cryptoReconciliationSummary = reconciliationData.summary || {};
       const cryptoReceipts = (receiptData.receipts || []).map(receipt => ({
         id: receipt.id,
         invoiceId: receipt.invoiceId || receipt.invoice_id,
@@ -543,7 +565,7 @@ async function api(key, o = {}) {
         created: dateValue(pick(receipt, 'createdAt', 'created_at')),
         verified: dateValue(pick(receipt, 'verifiedAt', 'verified_at'))
       }));
-      return { ...page, cryptoReceipts };
+      return { ...page, cryptoReceipts, cryptoReconciliation, cryptoReconciliationSummary };
     }
     if (key === 'subscriptions') {
       const plans = s.plans || [];
