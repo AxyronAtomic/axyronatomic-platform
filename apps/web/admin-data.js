@@ -819,34 +819,4 @@ async function api(key, o = {}) {
   return unsupported('La operación solicitada (' + key + ')');
 }
 
-Object.assign(globalThis, { CFG, DEMO, api, ApiError }); + Number(m.customerPricing.inputPerMillion).toFixed(4) + ' / 1M tokens') : '—',
-        calls: usageResult.ok ? (usage.get(String(m.id)) ?? 0) : null
-      }))
-    };
-  }
-  if (key === 'health') {
-    const [h, inf, readiness, metrics] = await Promise.all([
-      request(CFG.endpoints.systemStatus),
-      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } })),
-      request('/system/readiness', { allowErrorResponse: true }).catch(() => null),
-      request('/system/metrics', { allowErrorResponse: true }).catch(() => null)
-    ]);
-    return {
-      services: [
-        { name: 'API principal', status: h.ok ? 'ok' : 'down', latency: null, uptime: null },
-        { name: 'Inferencia', status: inf.provider?.configured ? 'ok' : 'warn', latency: null, uptime: null }
-      ],
-      system: { env: h.env || '—', dbMode: h.dbMode || '—', version: h.version || '—', uptimeSec: h.uptimeSec == null ? null : Number(h.uptimeSec), timestamp: dateValue(h.timestamp) },
-      readiness: readiness ? { ready: readiness.ready === true, environment: readiness.environment || '—', summary: readiness.summary || {}, checks: Array.isArray(readiness.checks) ? readiness.checks : [] } : null,
-      metrics: metrics && metrics.httpStatus < 400 && metrics.metrics ? metrics.metrics : null,
-      metricsUnavailable: !metrics || metrics.httpStatus >= 400,
-      incidents: []
-    };
-  }
-  if (['ledger', 'core', 'settings'].includes(key)) {
-    return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
-  }
-  return unsupported('La operación solicitada (' + key + ')');
-}
-
 Object.assign(globalThis, { CFG, DEMO, api, ApiError });
