@@ -209,6 +209,23 @@ async function api(key, o = {}) {
     if (!id || id.length > 256) throw new ApiError(400, 'Notificación no válida.', 'invalid_notification_id');
     return request('/auth/notifications/' + encodeURIComponent(id) + '/read', { method: 'POST' });
   }
+  if (key === 'notificationOutbox' && method === 'GET') {
+    const r = await request('/admin/support/notification-outbox?limit=50&offset=0');
+    return {
+      summary: r.summary || {},
+      events: (r.events || []).map(event => ({
+        id: event.id, kind: event.kind || '—', audience: event.audience || '—',
+        status: event.status || '—', attempts: Number(event.attempts || 0),
+        availableAt: dateValue(event.availableAt), createdAt: dateValue(event.createdAt),
+        processedAt: dateValue(event.processedAt)
+      }))
+    };
+  }
+  if (key === 'notificationOutbox' && method === 'POST' && path.startsWith('/retry/')) {
+    const id = path.slice('/retry/'.length);
+    if (!id || id.length > 256) throw new ApiError(400, 'Evento de notificación no válido.', 'invalid_input');
+    return request('/admin/support/notification-outbox/' + encodeURIComponent(id) + '/retry', { method: 'POST' });
+  }
   if (key === 'tickets' && method === 'GET' && path) {
     const id = path.startsWith('/') ? path.slice(1) : path;
     const r = await request('/admin/support/tickets/' + encodeURIComponent(id));
