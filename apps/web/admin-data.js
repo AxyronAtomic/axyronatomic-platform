@@ -899,7 +899,19 @@ async function api(key, o = {}) {
       incidents: incidents && incidents.httpStatus < 400 && Array.isArray(incidents.incidents) ? incidents.incidents : null
     };
   }
-  if (['ledger', 'core', 'settings'].includes(key)) {
+  if (key === 'settings' && method === 'GET') {
+    const r = await request('/admin/settings');
+    return { settings: r.settings || null };
+  }
+  if (key === 'settings' && method === 'PATCH') {
+    const body = o.body || {};
+    if (typeof body.maintenanceEnabled !== 'boolean' || typeof body.maintenanceMessage !== 'string') {
+      throw new ApiError(400, 'Los ajustes de mantenimiento no son válidos.', 'invalid_input');
+    }
+    const r = await request('/admin/settings', { method: 'PATCH', body });
+    return { settings: r.settings || null };
+  }
+  if (['ledger', 'core'].includes(key)) {
     return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
   }
   return unsupported('La operación solicitada (' + key + ')');
