@@ -611,3 +611,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - SQLite conserva la migración `0035_user_notifications` y ahora incluye también el índice `user_notifications_unread_idx` para la misma ruta de lectura.
 - La creación defensiva de `createNotificationOnce` se mantiene como compatibilidad/recovery y no se elimina.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+
+### Notificaciones: fallback de esquema alineado con la migración — 2026-11-30
+
+- `apps/api/src/lib/notifications.ts` ahora crea también el índice parcial de notificaciones no leídas en sus rutas defensivas PostgreSQL y SQLite.
+- Esto evita que una base antigua creada mediante el fallback de runtime quede con un esquema funcional pero distinto al de la migración `0035_user_notifications`.
+- No se cambió la semántica de idempotencia ni el envío de email: el registro in-app sigue siendo la fuente persistida y Resend conserva su misma clave de idempotencia.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
