@@ -975,8 +975,9 @@ admin.get("/summary", async (c) => {
       "(SELECT COALESCE(SUM(i.amount_cents),0)::bigint FROM invoices i WHERE i.status='paid' AND i.paid_at >= calendar.day AND i.paid_at < calendar.day + INTERVAL '1 day') AS \"revenueCents\" " +
       "FROM calendar ORDER BY calendar.day", [days]
     )).rows;
+    const byModel = (await pg().query("SELECT COALESCE(request_json->'req'->>'providerModelId', 'auto-model') AS name, COALESCE(SUM(consumed_credits),0)::bigint AS credits FROM gpu_jobs WHERE status='succeeded' AND settled_at >= NOW() - ($1::int * INTERVAL '1 day') GROUP BY 1 ORDER BY credits DESC LIMIT 8", [days])).rows;
     return c.json({
-      ok: true, stats, series,
+      ok: true, stats, series, byModel,
       users: (await pg().query(`SELECT id,email,role,status,email_verified_at,created_at FROM users ORDER BY created_at DESC LIMIT 100`)).rows,
       plans: await list("plans"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: await list("audit_log"),
     });
@@ -1003,8 +1004,9 @@ admin.get("/summary", async (c) => {
     "(SELECT COALESCE(SUM(i.amount_cents),0) FROM invoices i WHERE i.status='paid' AND date(i.paid_at)=calendar.day) AS revenueCents " +
     "FROM calendar ORDER BY calendar.day"
   ).all(days);
+  const byModel = state.sqlite.prepare("SELECT COALESCE(json_extract(request_json, '$.req.providerModelId'), 'auto-model') AS name, COALESCE(SUM(consumed_credits),0) AS credits FROM gpu_jobs WHERE status='succeeded' AND settled_at >= ?1 GROUP BY 1 ORDER BY credits DESC LIMIT 8").all(cutoff);
   return c.json({
-    ok: true, stats, series,
+    ok: true, stats, series, byModel,
     users: state.db.select().from(users).orderBy(desc(users.createdAt)).limit(100).all().map((u: any) => ({ id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt, createdAt: u.createdAt })),
     plans: state.db.select().from(plans).orderBy(desc(plans.createdAt)).all(),
     subscriptions: state.db.select().from(subscriptions).orderBy(desc(subscriptions.createdAt)).limit(100).all(),
