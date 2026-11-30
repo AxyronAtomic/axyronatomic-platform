@@ -42,8 +42,45 @@ chat.post("/conversations", async (c) => {
   const title = z.object({ title: z.string().min(1).max(120).optional() }).safeParse(body);
   const t = title.success && title.data.title ? title.data.title : "Nueva conversación";
   const id = randomUUID(); const now = new Date(); const userId = c.get("user").id;
-  if (isPg()) await pg().query(`INSERT INTO conversations(id,user_id,title,created_at) VALUES($1,$2,$3,$4)`, [id, userId, t, now]);
-  else state.db.insert(conversations).values({ id, userId, title: t, createdAt: now }).run();
+  const idempotencyKey = c.req.header("Idempotency-Key");
+  if (idempotencyKey !== undefined && !validIdempotencyKey(idempotencyKey)) {
+    return c.json({ ok: false, error: "invalid_idempotency_key" }, 400);
+  }
+  const requestHash = idempotencyKey
+    ? createHash("sha256").update(JSON.stringify({ title: t })).digest("hex")
+    : null;
+  if (idempotencyKey) {
+    const existing = isPg()
+      ? (await pg().query(`SELECT id,title,request_hash FROM conversations WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1`, [userId, idempotencyKey])).rows[0]
+      : state.db.select({ id: conversations.id, title: conversations.title, requestHash: conversations.requestHash })
+          .from(conversations).where(and(eq(conversations.userId, userId), eq(conversations.idempotencyKey, idempotencyKey))).get();
+    if (existing) {
+      const storedHash = (existing as any).request_hash ?? (existing as any).requestHash;
+      if (storedHash !== requestHash) return c.json({ ok: false, error: "idempotency_key_reused_with_different_request" }, 409);
+      return c.json({ ok: true, conversation: { id: existing.id, title: existing.title }, idempotentReplay: true }, 200);
+    }
+  }
+  try {
+    if (isPg()) {
+      await pg().query(`INSERT INTO conversations(id,user_id,title,idempotency_key,request_hash,created_at) VALUES($1,$2,$3,$4,$5,$6)`,
+        [id, userId, t, idempotencyKey ?? null, requestHash, now]);
+    } else {
+      state.db.insert(conversations).values({ id, userId, title: t, idempotencyKey: idempotencyKey ?? null, requestHash, createdAt: now }).run();
+    }
+  } catch (error) {
+    if (idempotencyKey) {
+      const existing = isPg()
+        ? (await pg().query(`SELECT id,title,request_hash FROM conversations WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1`, [userId, idempotencyKey])).rows[0]
+        : state.db.select({ id: conversations.id, title: conversations.title, requestHash: conversations.requestHash })
+            .from(conversations).where(and(eq(conversations.userId, userId), eq(conversations.idempotencyKey, idempotencyKey))).get();
+      if (existing) {
+        const storedHash = (existing as any).request_hash ?? (existing as any).requestHash;
+        if (storedHash === requestHash) return c.json({ ok: true, conversation: { id: existing.id, title: existing.title }, idempotentReplay: true }, 200);
+        return c.json({ ok: false, error: "idempotency_key_reused_with_different_request" }, 409);
+      }
+    }
+    throw error;
+  }
   return c.json({ ok: true, conversation: { id, title: t }, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
 
