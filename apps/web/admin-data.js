@@ -280,7 +280,17 @@ async function api(key, o = {}) {
         user: entry.email || pick(entry, 'user_id', 'userId') || '—',
         type: entry.type || '—',
         desc: meta.reason || entry.source || entry.ref_type || entry.refType || 'Movimiento de créditos',
-        amount
+        amount,
+        auditAction: entry.auditAction || '',
+        auditActor: entry.auditActorEmail || '',
+        auditDate: dateValue(entry.auditCreatedAt),
+        auditReason: (() => {
+          try {
+            const auditMeta = typeof entry.auditMetaJson === 'string' ? JSON.parse(entry.auditMetaJson) : (entry.auditMetaJson || {});
+            return String(auditMeta.reason || '');
+          } catch { return ''; }
+        })(),
+        auditLinked: Boolean(entry.auditAction)
       };
     });
     return paginate(rows, o.query || {});
