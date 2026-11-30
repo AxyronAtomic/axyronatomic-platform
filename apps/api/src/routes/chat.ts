@@ -11,6 +11,7 @@ import { filterEnabledModels, getDisabledModelIds, isModelEnabled } from "../lib
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { prepareChatThroughAtomicLayers } from "../lib/atomic-layers.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
+import { recordInferenceEvent } from "../lib/inference-observability.ts";
 
 export const chat = new Hono<Authed>();
 chat.use("*", requireAuth);
@@ -443,6 +444,10 @@ chat.post("/conversations/:id/messages", async (c) => {
     const content = "Inferencia privada AxyronAtomic-v1.0-APEX-AEE en cola para el worker GPU autorizado. Créditos reservados; liquidación pendiente del resultado real.";
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
+    await recordInferenceEvent({
+      action: "inference.queued", jobId, userId,
+      meta: { provider: "gpu.ai", model: req.providerModelId || req.modelRef, estimatedCredits: estimated, workerSessionId: internalWorkerSessionId },
+    });
     return c.json({ ok: true, messageId: assistantId, jobId, inference: "queued", billing: "reserved_pending_confirmed_result", provider: "gpu.ai", workerSessionId: internalWorkerSessionId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 202);
   }
 
@@ -491,6 +496,10 @@ chat.post("/conversations/:id/messages", async (c) => {
       lastProviderStatus: run.requestId ? "provider_billing_reconciliation_required" : "provider_submission_outcome_unknown",
       updatedAt: new Date(),
     }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+    await recordInferenceEvent({
+      action: "inference.reconciliation_required", jobId, userId,
+      meta: { provider: run.provider, providerJobId: run.providerJobId, error, requestId: run.requestId },
+    });
     return c.json({
       ok: false, error, inference: "pending_reconciliation", jobId,
       ...(run.requestId ? { providerRequestId: run.requestId } : {}),
@@ -542,11 +551,19 @@ chat.post("/conversations/:id/messages", async (c) => {
     const assistantId = randomUUID();
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, text, jobId, new Date()]);
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content: text, gpuJobId: jobId, createdAt: new Date() }).run();
+    await recordInferenceEvent({
+      action: "inference.completed", jobId, userId,
+      meta: { provider: run.provider, providerJobId: run.providerJobId, model: req.providerModelId || req.modelRef, consumedCredits: settled.consumed, estimatedCredits: estimated },
+    });
     return c.json({ ok: true, messageId: assistantId, jobId, conversationId: convId, inference: "completed", billing: "settled_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, consumedCredits: settled.consumed, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 200);
   }
 
   if (run.status !== "submitted") {
     await L.releaseInference(userId, jobId, estimated, "failed", run.reason);
+    await recordInferenceEvent({
+      action: "inference.released", jobId, userId,
+      meta: { provider: run.provider, reason: run.reason, estimatedCredits: estimated },
+    });
     const assistantId = randomUUID();
     const content = run.reason === "paid_execution_not_authorized"
       ? "Inferencia no ejecutada: proveedor configurado pero ejecución pagada no autorizada (ALLOW_PAID_GPU_EXECUTION=false). Créditos reservados liberados."
@@ -586,6 +603,10 @@ chat.post("/conversations/:id/messages", async (c) => {
   const content = `Trabajo enviado a ${run.provider} (job ${run.providerJobId}). Resultado real pendiente de confirmación; créditos reservados, no liquidados.`;
   if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
   else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
+  await recordInferenceEvent({
+    action: "inference.submitted", jobId, userId,
+    meta: { provider: run.provider, providerJobId: run.providerJobId, model: req.providerModelId || req.modelRef, estimatedCredits: estimated },
+  });
   return c.json({ ok: true, messageId: assistantId, jobId, inference: "submitted", billing: "reserved_pending_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
 });
 

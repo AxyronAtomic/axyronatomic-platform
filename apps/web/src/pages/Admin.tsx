@@ -22,6 +22,30 @@ function gpuJobBilling(job: any): { costUsd: number; runId: string | null } | nu
   return { costUsd: billing.totalCostUsd, runId: typeof billing.runId === "string" ? billing.runId : null };
 }
 
+function formatAdminDate(value?: unknown): string {
+  if (value == null) return "—";
+  const date = new Date(value as any);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+}
+
+function formatAdminDuration(value?: unknown): string {
+  const ms = Number(value);
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  const seconds = ms / 1000;
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+  return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
+}
+
+function connectionLabel(state?: string): string {
+  return ({
+    connected: "CONECTADO", stale: "HEARTBEAT VENCIDO", disconnected: "DESCONECTADO",
+    revoked: "REVOCADO", prepared: "PREPARADO", none: "SIN WORKER", unknown: "DESCONOCIDO",
+    worker_connected: "WORKER CONECTADO", worker_stale: "WORKER CON HEARTBEAT VENCIDO",
+    worker_disconnected: "WORKER DESCONECTADO", no_worker: "SIN WORKER",
+  } as Record<string, string>)[state || ""] || "DESCONOCIDO";
+}
+
 function gpuName(hardwareJson: unknown): string {
   if (!hardwareJson) return "n/d";
   try {
@@ -79,6 +103,8 @@ export function Admin() {
   const [gpuUsage, setGpuUsage] = useState<any>(null);
   const [gpuUsageLoading, setGpuUsageLoading] = useState(false);
   const [gpuUsageError, setGpuUsageError] = useState("");
+  const [inferenceOverview, setInferenceOverview] = useState<any>(null);
+  const [creditReconciliation, setCreditReconciliation] = useState<any>(null);
   const measuredGpuJobs = asArray<any>(data?.jobs).map(job => gpuJobBilling(job)).filter((value): value is { costUsd: number; runId: string | null } => value !== null);
   const measuredGpuCostUsd = measuredGpuJobs.reduce((sum, value) => sum + value.costUsd, 0);
   const apiOk = (v:any) => v && v.ok !== false;
@@ -116,16 +142,20 @@ export function Admin() {
   async function load() {
     setRefreshing(true);
     try {
-      const [summary, gpuBridge, aee, aeeHealth, aeeMetrics, aeeWorkers] = await Promise.all([
+      const [summary, gpuBridge, aee, aeeHealth, aeeMetrics, aeeWorkers, inference, reconciliation] = await Promise.all([
         api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/admin/gpu-bridge/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/aee/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/aee/orchestration/health", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/aee/orchestration/metrics", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/aee/orchestration/workers?limit=100", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/admin/inference/overview?limit=100", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/admin/credits/inference-reconciliation", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
       ]);
       setData(summary);
       setBridge(gpuBridge);
+      setInferenceOverview(inference);
+      setCreditReconciliation(reconciliation);
       setAeeData(aee);
       setAeeBoundary({ health: aeeHealth, metrics: aeeMetrics, workers: aeeWorkers });
       const aeeMemoryResult = await api(`/api/aee/governance/memory?${aeeMemoryQuery()}`, { auth: true })
@@ -423,6 +453,7 @@ export function Admin() {
         <a href="#commercial">Comercial</a>
         <a href="#payments">Pagos</a>
         <a href="#gpu-costs">Costes GPU</a>
+        <a href="#inference">Inferencia</a>
         <a href="#aee">AEE</a>
         <a href="#gpu-bridge">GPU Bridge</a>
         <a href="#diagnostics">Diagnóstico</a>
@@ -485,8 +516,45 @@ export function Admin() {
           </> : null}
         </article>
 
+        <article id="inference" className="admin-card admin-card-wide">
+          <div className="admin-card-head"><div><span className="admin-kicker">04 · INFERENCE OBSERVABILITY</span><h2>Ciclo de inferencia</h2></div><span className="admin-status">{inferenceOverview?.ok ? connectionLabel(inferenceOverview.inferenceState) : "SIN DATOS"}</span></div>
+          <p className="muted">Estados persistidos, tiempos derivados de timestamps reales, worker por heartbeat y consumo por modelo. No se muestran prompts ni resultados completos.</p>
+          <div className="admin-actions"><button onClick={load} disabled={refreshing}>{refreshing ? "Actualizando…" : "Actualizar inferencia ↻"}</button></div>
+          {inferenceOverview?.ok ? <>
+            <div className="admin-metrics">
+              <article><span>ACTIVAS</span><strong>{inferenceOverview.summary?.active ?? 0}</strong><small>reservadas, en cola o ejecutando</small></article>
+              <article><span>COMPLETADAS</span><strong>{inferenceOverview.summary?.completed ?? 0}</strong><small>resultado confirmado</small></article>
+              <article><span>FALLIDAS</span><strong>{inferenceOverview.summary?.failed ?? 0}</strong><small>fallidas o canceladas</small></article>
+              <article><span>WORKERS CONECTADOS</span><strong>{inferenceOverview.workers?.summary?.connected ?? 0}/{inferenceOverview.workers?.summary?.total ?? 0}</strong><small>heartbeat &lt; {inferenceOverview.heartbeatTimeoutMinutes} min</small></article>
+            </div>
+            <div className="admin-item"><div><strong>Estado del worker</strong><small>La conexión se deriva del último heartbeat persistido; un estado nominal activo con heartbeat vencido no se presenta como conectado.</small></div><strong>{connectionLabel(inferenceOverview.inferenceState)}</strong></div>
+            <div className="admin-worker-list">{asArray(inferenceOverview.workers?.items).map((worker:any)=><div key={worker.id}><strong>{worker.label}</strong><span>{worker.provider} · {connectionLabel(worker.connection)}</span><small>último heartbeat: {formatAdminDate(worker.lastHeartbeatAt)} · {worker.readiness}</small></div>)}</div>
+            <details><summary>Consumo por modelo</summary>
+              <div className="admin-worker-list">{asArray(inferenceOverview.byModel).map((row:any)=><div key={row.model}><strong>{row.model}</strong><span>{row.jobs} trabajos · {row.failed} fallidos</span><small>{row.consumedCredits} créditos consumidos · {row.estimatedCredits} estimados</small></div>)}</div>
+            </details>
+            <details><summary>Errores recientes ({asArray(inferenceOverview.recentErrors).length})</summary>
+              <div className="admin-worker-list">{asArray(inferenceOverview.recentErrors).map((job:any)=><div key={job.id}><strong>{job.id}</strong><span>{job.status} · {job.modelName} · {job.provider}</span><small>{job.error} · {job.lastProviderStatus || "sin estado"} · {formatAdminDate(job.updatedAt)}</small></div>)}</div>
+            </details>
+            <details><summary>Trabajos recientes ({asArray(inferenceOverview.jobs).length})</summary>
+              <div className="admin-worker-list">{asArray(inferenceOverview.jobs).map((job:any)=><div key={job.id}><strong>{job.id}</strong><span>{job.status} · {job.modelName} · {job.provider} · {job.userEmail || job.userId}</span><small>espera {formatAdminDuration(job.queueMs ?? job.queueWaitMs)} · ejecución {formatAdminDuration(job.executionMs)} · {job.consumedCredits ?? 0}/{job.reservedCredits} créditos · intentos {job.workerAttempts ?? 0} · worker {connectionLabel(job.workerConnection)}</small></div>)}</div>
+            </details>
+            <details><summary>Conciliación de créditos · {creditReconciliation?.summary?.jobsWithIssues ?? "—"} incidencias</summary>
+              {creditReconciliation?.ok ? <>
+                <div className="admin-metrics">
+                  <article><span>TRABAJOS</span><strong>{creditReconciliation.summary?.totalJobs ?? "—"}</strong><small>ciclo de inferencia</small></article>
+                  <article><span>INCIDENCIAS</span><strong>{creditReconciliation.summary?.jobsWithIssues ?? "—"}</strong><small>requieren revisión</small></article>
+                  <article><span>RESERVAS</span><strong>{creditReconciliation.summary?.reservationIssues ?? "—"}</strong><small>reserva ausente o distinta</small></article>
+                  <article><span>LIQUIDACIONES</span><strong>{creditReconciliation.summary?.successfulSettlementIssues ?? "—"}</strong><small>consumo/liberación inconsistentes</small></article>
+                </div>
+                <div className="admin-worker-list">{asArray(creditReconciliation.issueSamples).map((issue:any)=><div key={issue.jobId}><strong>{issue.jobId}</strong><span>{issue.issue} · {issue.status}</span><small>reservado {issue.reservedCredits} · consumido {issue.consumedCredits ?? 0} · ledger reserva/consumo/liberación {issue.reserveCount}/{issue.consumeCount}/{issue.releaseCount}</small></div>)}</div>
+                <p className="muted">Diagnóstico de solo lectura. No reconstruye el orden histórico ni modifica saldos.</p>
+              </> : <p className="muted">No se pudo cargar la conciliación de créditos{creditReconciliation?.error ? `: ${creditReconciliation.error}` : "."}</p>}
+            </details>
+          </> : <p className="muted">No se pudo cargar la observabilidad de inferencia{inferenceOverview?.error ? `: ${inferenceOverview.error}` : "."}</p>}
+        </article>
+
         <article id="aee" className="admin-card admin-card-wide">
-          <div className="admin-card-head"><div><span className="admin-kicker">04 · AEE</span><h2>Autonomous Evolution Engine</h2></div><span className="admin-status">ATOMIC CORE</span></div>
+          <div className="admin-card-head"><div><span className="admin-kicker">05 · AEE</span><h2>Autonomous Evolution Engine</h2></div><span className="admin-status">ATOMIC CORE</span></div>
           <p className="muted"><strong>FASE 1 · BASE LOCAL / NO VALIDADA EN SERVICIO REAL.</strong> Policy gates activos. Sin entrenamiento real, publicación real, créditos GPU reales ni cambios productivos.</p>
           <div className="admin-status-row"><span>Core</span><strong>{aeeData?.core?.mode || "n/d"} · {aeeData?.core?.status || "n/d"}</strong><span>{aeeData?.statusLabel || "cargando"}</span></div>
           <div className="admin-form-grid">
@@ -547,7 +615,7 @@ export function Admin() {
         </article>
 
         <article id="gpu-bridge" className="admin-card admin-card-wide">
-          <div className="admin-card-head"><div><span className="admin-kicker">05 · INFRASTRUCTURE</span><h2>GPU Bridge</h2></div><span className="admin-status">CONTROL PLANE</span></div>
+          <div className="admin-card-head"><div><span className="admin-kicker">06 · INFRASTRUCTURE</span><h2>GPU Bridge</h2></div><span className="admin-status">CONTROL PLANE</span></div>
           <p className="muted"><strong>SIMULADO / PREPARADO LOCAL.</strong> Sin conexión real a GPU.ai autorizada/validada. Tokens expirables/revocables y autorización explícita por job.</p>
           <div className="admin-form-grid">
             <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>
@@ -573,7 +641,7 @@ export function Admin() {
       <section id="diagnostics" className="admin-diagnostics">
         <div className="admin-diagnostics-head">
           <div>
-            <span className="admin-kicker">06 · OBSERVABILITY</span>
+            <span className="admin-kicker">07 · OBSERVABILITY</span>
             <h2>Diagnóstico técnico</h2>
             <p>Vista operativa del estado de la plataforma. Los datos sensibles y respuestas completas quedan ocultos hasta abrir el detalle.</p>
           </div>

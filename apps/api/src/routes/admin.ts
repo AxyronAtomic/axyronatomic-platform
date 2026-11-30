@@ -18,6 +18,7 @@ import { webhooks } from "./webhooks.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 import { fetchGpuAiUsage } from "../lib/gpuai-billing.ts";
+import { buildInferenceOverview } from "../lib/inference-observability.ts";
 import { invalidateAdminRuntimeSettingsCache } from "../lib/admin-settings.ts";
 
 export const admin = new Hono<Authed>();
@@ -349,6 +350,16 @@ admin.get("/credits/inference-reconciliation", requirePermission("credits:adjust
   const summary = Object.fromEntries(Object.entries(summaryRow ?? {}).map(([key,value]) => [key, Number(value ?? 0)]));
   summary.orphanLifecycleEntries = Number(orphanRow?.orphanLifecycleEntries ?? 0);
   return c.json({ ok:true, readOnly:true, scope:"all_inference_jobs", summary, issueSamples, sampleLimit:100 });
+});
+
+admin.get("/inference/overview", requirePermission("admin:read"), async (c) => {
+  const limitRaw = Number(c.req.query("limit") ?? 100);
+  if (!Number.isFinite(limitRaw) || limitRaw < 1 || limitRaw > 500) {
+    return c.json({ ok: false, error: "invalid_limit", ...(c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {}) }, 400);
+  }
+  const status = c.req.query("status");
+  const overview = await buildInferenceOverview({ limit: limitRaw, status });
+  return c.json({ ...overview, ...(c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {}) });
 });
 
 admin.get("/crypto-receipts", requirePermission("billing:manage"), async (c) => {

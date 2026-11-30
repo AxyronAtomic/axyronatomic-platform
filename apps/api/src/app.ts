@@ -26,6 +26,9 @@ import { modelArtifactSummary } from "./lib/model.ts";
 import { getNanoGptModelCatalog } from "./lib/gpu.ts";
 import { filterEnabledModels, getDisabledModelIds } from "./lib/model-overrides.ts";
 import { getAdminRuntimeSettings } from "./lib/admin-settings.ts";
+import { state } from "./lib/state.ts";
+import { isPg, pg } from "./lib/db.ts";
+import { heartbeatTimeoutMs, workerConnectionState } from "./lib/inference-observability.ts";
 
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
@@ -127,19 +130,78 @@ app.route("/api/system", system);
 app.route("/api/aee", aeeContracts);
 app.route("/api/aee/governance", aeeGovernance);
 app.route("/api/aee/orchestration", aeeOrchestration);
-app.get("/api/inference/status", (c) => {
+app.get("/api/inference/status", async (c) => {
   const model = modelArtifactSummary();
   const providerEnabled = /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || "");
-  const workerSessionConfigured = Boolean(process.env.GPU_BRIDGE_WORKER_SESSION_ID?.trim());
+  const configuredSessionId = process.env.GPU_BRIDGE_WORKER_SESSION_ID?.trim() || "";
+  const workerSessionConfigured = Boolean(configuredSessionId);
   const runtimeConfigured = Boolean(
     process.env.INFERENCE_RUNTIME_URL?.trim() &&
     (process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim().length ?? 0) >= 32,
   );
-  const runtimeReady = model.validation === "valid" && providerEnabled && workerSessionConfigured && runtimeConfigured;
+  const timeoutMs = heartbeatTimeoutMs();
+
+  let workers: any[] = [];
+  let workerQueryError = false;
+  try {
+    const columns = `id,status,last_heartbeat_at AS "lastHeartbeatAt",token_revoked_at AS "tokenRevokedAt"`;
+    if (isPg()) {
+      const result = configuredSessionId
+        ? await pg().query(`SELECT ${columns} FROM worker_sessions WHERE id=$1`, [configuredSessionId])
+        : await pg().query(`SELECT ${columns} FROM worker_sessions WHERE provider='gpu.ai'`);
+      workers = result.rows;
+    } else {
+      workers = configuredSessionId
+        ? state.sqlite.prepare(`SELECT ${columns} FROM worker_sessions WHERE id=?`).all(configuredSessionId)
+        : state.sqlite.prepare(`SELECT ${columns} FROM worker_sessions WHERE provider='gpu.ai'`).all();
+    }
+  } catch {
+    // Readiness must not fabricate a worker state when the database is unavailable.
+    workerQueryError = true;
+  }
+
+  const now = Date.now();
+  const configuredWorker = configuredSessionId ? workers[0] : undefined;
+  const connections = workers.map((worker) => workerConnectionState(worker, now, timeoutMs));
+  const workerConnection = workerQueryError
+    ? "unknown"
+    : workerSessionConfigured
+      ? (configuredWorker ? workerConnectionState(configuredWorker, now, timeoutMs) : "unknown")
+      : workers.length === 0
+        ? "none"
+        : connections.includes("connected")
+          ? "connected"
+          : connections.includes("stale")
+            ? "stale"
+            : "disconnected";
+  const connectedSessions = connections.filter((value) => value === "connected").length;
+  const directRuntimeReady = model.validation === "valid" && providerEnabled && runtimeConfigured;
+  const workerQueueReady = providerEnabled && workerSessionConfigured && workerConnection === "connected";
+  const canExecute = directRuntimeReady || workerQueueReady;
+  const inferenceState = canExecute
+    ? "ready"
+    : workerSessionConfigured && workerConnection !== "connected"
+      ? "worker_disconnected"
+      : "not_configured";
+
   return c.json({
     ok: true,
-    integration: runtimeReady ? "native_gpu_worker_wired" : "pending",
+    integration: canExecute ? "native_gpu_worker_wired" : "pending",
     paidExecutionAuthorized: providerEnabled,
+    worker: {
+      configured: workerSessionConfigured,
+      connection: workerConnection,
+      connected: workerConnection === "connected",
+      connectedSessions,
+      sessionsObserved: workers.length,
+      lastHeartbeatAt: configuredWorker?.lastHeartbeatAt ?? null,
+      heartbeatTimeoutMinutes: timeoutMs / 60_000,
+    },
+    inference: {
+      state: inferenceState,
+      canExecute,
+      mode: workerQueueReady ? "gpu_worker_queue" : directRuntimeReady ? "direct_runtime" : "not_ready",
+    },
     model: {
       id: model.ref,
       revision: model.revision,
@@ -156,14 +218,16 @@ app.get("/api/inference/status", (c) => {
       maxTokens: model.maxTokens,
     },
     provider: {
-      configured: providerEnabled && workerSessionConfigured && runtimeConfigured,
+      configured: canExecute,
       realAdapter: workerSessionConfigured,
-      lifecycle: runtimeReady ? "native_gpu_worker_wired" : "not_ready",
+      lifecycle: canExecute ? "native_gpu_worker_wired" : "not_ready",
     },
     streaming: "not_validated",
-    message: runtimeReady
-      ? "Authorized native AXYRON model, GPU worker session, private runtime URL and bearer authentication are wired. Execution remains fail-closed on worker/runtime errors; no simulated responses."
-      : "Private inference remains fail-closed until the authorized native GPU worker and private runtime are configured. No public/demo inference and no simulated responses.",
+    message: canExecute
+      ? "Authorized native AXYRON model and a connected GPU worker/runtime are wired. Execution remains fail-closed on worker/runtime errors; no simulated responses."
+      : workerSessionConfigured && workerConnection !== "connected"
+        ? "A GPU worker session is configured but its heartbeat is not current. Inference stays fail-closed until the worker reconnects."
+        : "Private inference remains fail-closed until the authorized native GPU worker and private runtime are configured. No public/demo inference and no simulated responses.",
   });
 });
 app.get("/api/openapi.json", (c) => c.json(openApiLite));

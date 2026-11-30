@@ -1,13 +1,12 @@
 import { Hono } from "hono";
-import { eq, and, desc } from "drizzle-orm";
-import { gpuJobs } from "@axyron/db";
-import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { isPg, pg } from "../lib/db.ts";
 import { gpuOrchestrator } from "../lib/gpu.ts";
 import { syncInferenceJob, cancelInferenceJob } from "../lib/inference-jobs.ts";
 import { syncInferenceJobPg, cancelInferenceJobPg } from "../lib/inference-jobs-pg.ts";
 import { createNotificationOnce } from "../lib/notifications.ts";
+import { loadUserInferenceJob, loadUserInferenceJobs } from "../lib/inference-observability.ts";
+import { state } from "../lib/state.ts";
 
 export const inference = new Hono<Authed>();
 inference.use("*", requireAuth);
@@ -40,18 +39,10 @@ async function notifyTerminalJob(userId: string, jobId: string, result: { body: 
 
 inference.get("/jobs", async (c) => {
   const userId = c.get("user").id;
-  if (isPg()) {
-    const r = await pg().query(`SELECT id,status,provider,request_json,provider_job_id,estimated_cost_credits,reserved_credits,consumed_credits,error,created_at,updated_at FROM gpu_jobs WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 100`, [userId]);
-    return c.json({ ok: true, jobs: r.rows.map((job: any) => { let modelName = "auto-model"; try { modelName = JSON.parse(job.request_json || "{}").req?.providerModelId || "auto-model"; } catch {} const { request_json: _requestJson, ...publicJob } = job; return { ...publicJob, modelName }; }) });
-  }
-  const jobs = state.db.select({
-    id: gpuJobs.id, status: gpuJobs.status, provider: gpuJobs.provider, requestJson: gpuJobs.requestJson,
-    providerJobId: gpuJobs.providerJobId, estimatedCostCredits: gpuJobs.estimatedCostCredits,
-    reservedCredits: gpuJobs.reservedCredits, consumedCredits: gpuJobs.consumedCredits,
-    error: gpuJobs.error, createdAt: gpuJobs.createdAt, updatedAt: gpuJobs.updatedAt,
-  }).from(gpuJobs).where(eq(gpuJobs.userId, userId))
-    .orderBy(desc(gpuJobs.createdAt)).limit(100).all();
-  return c.json({ ok: true, jobs: jobs.map((job: (typeof jobs)[number]) => { const { requestJson: _requestJson, ...publicJob } = job; let modelName = "auto-model"; try { modelName = JSON.parse(job.requestJson || "{}").req?.providerModelId || "auto-model"; } catch {} return { ...publicJob, modelName }; }) });
+  const limitRaw = Number(c.req.query("limit") ?? 100);
+  const limit = Number.isFinite(limitRaw) ? limitRaw : 100;
+  const jobs = await loadUserInferenceJobs(userId, limit);
+  return c.json({ ok: true, jobs, ...(c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {}) });
 });
 
 function parseJobId(c: any) {
@@ -63,15 +54,14 @@ function parseJobId(c: any) {
 inference.get("/jobs/:id", async (c) => {
   const userId = c.get("user").id; const id = parseJobId(c);
   if (!id) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  if (isPg()) {
-    const r = await pg().query(`SELECT * FROM gpu_jobs WHERE id=$1 AND user_id=$2 LIMIT 1`, [id, userId]);
-    if (!r.rowCount) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
-    const j = r.rows[0];
-    return c.json({ ok: true, job: j, settlement: j.status === "succeeded" && j.settled_at ? "settled_confirmed_result" : j.status === "succeeded" ? "succeeded_unverified_settlement_flag" : "not_settled_or_pending" });
-  }
-  const job = state.db.select().from(gpuJobs).where(and(eq(gpuJobs.id, id), eq(gpuJobs.userId, userId))).get();
+  const job = await loadUserInferenceJob(userId, id);
   if (!job) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
-  return c.json({ ok: true, job, settlement: job.status === "succeeded" && job.settledAt ? "settled_confirmed_result" : "not_settled_or_pending" });
+  const settlement = job.status === "succeeded" && job.settledAt
+    ? "settled_confirmed_result"
+    : job.status === "succeeded"
+      ? "succeeded_unverified_settlement_flag"
+      : "not_settled_or_pending";
+  return c.json({ ok: true, job, settlement, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) });
 });
 
 inference.post("/jobs/:id/sync", async (c) => {

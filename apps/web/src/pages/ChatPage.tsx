@@ -3,9 +3,15 @@ import { api } from "../lib/api";
 
 type Job = {
   id: string; status: string; provider?: string;
+  modelName?: string; modelId?: string | null;
+  estimatedCostCredits?: number | string;
   reservedCredits?: number | string; reserved_credits?: number | string;
   consumedCredits?: number | string; consumed_credits?: number | string;
-  error?: string | null; createdAt?: string | Date; created_at?: string | Date;
+  error?: string | null; lastProviderStatus?: string | null;
+  workerAttempts?: number; workerSessionId?: string | null;
+  queueMs?: number | null; queueWaitMs?: number | null;
+  executionMs?: number | null; totalMs?: number | null;
+  createdAt?: string | Date; created_at?: string | Date;
   result_json?: unknown; resultJson?: unknown;
 };
 type Message = { id: string | number; role: "user" | "system" | "assistant"; text: string };
@@ -21,6 +27,13 @@ function formatDate(value?: string | Date) {
   if (!value) return "Fecha no disponible";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Fecha no disponible" : date.toLocaleString();
+}
+function formatDuration(value?: number | null) {
+  if (value == null || !Number.isFinite(value) || value < 0) return null;
+  if (value < 1000) return `${Math.round(value)} ms`;
+  const seconds = value / 1000;
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+  return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
 }
 
 export function ChatPage() {
@@ -39,7 +52,7 @@ export function ChatPage() {
   const [canceling, setCanceling] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [inferenceStatus, setInferenceStatus] = useState<"checking" | "ready" | "pending" | "unavailable">("checking");
+  const [inferenceStatus, setInferenceStatus] = useState<"checking" | "ready" | "pending" | "disconnected" | "unavailable">("checking");
   const messageLoadSequence = useRef(0);
   const trackedInferenceJobs = useRef(new Set<string>());
 
@@ -129,10 +142,13 @@ export function ChatPage() {
         setInferenceStatus("unavailable");
         return;
       }
+      const state = result.inference?.state;
       setInferenceStatus(
-        result.paidExecutionAuthorized === true && result.integration === "native_gpu_worker_wired"
+        state === "ready" || (result.paidExecutionAuthorized === true && result.integration === "native_gpu_worker_wired")
           ? "ready"
-          : "pending",
+          : state === "worker_disconnected"
+            ? "disconnected"
+            : "pending",
       );
     } catch {
       setInferenceStatus("unavailable");
@@ -291,7 +307,7 @@ export function ChatPage() {
         <h1>Inference workspace<span style={{color:"var(--accent)"}}>.</span></h1>
         <p>Selecciona el modelo que quieras utilizar, envía instrucciones y sigue los trabajos confirmados.</p>
       </div>
-      <div className="chat-status">{inferenceStatus === "ready" ? "MOTOR GPU DISPONIBLE" : inferenceStatus === "pending" ? "MOTOR GPU PENDIENTE" : inferenceStatus === "unavailable" ? "ESTADO DEL MOTOR NO DISPONIBLE" : "COMPROBANDO MOTOR GPU"} · SESIÓN AUTENTICADA</div>
+      <div className="chat-status">{inferenceStatus === "ready" ? "MOTOR GPU CONECTADO" : inferenceStatus === "disconnected" ? "WORKER GPU DESCONECTADO" : inferenceStatus === "pending" ? "MOTOR GPU NO CONFIGURADO" : inferenceStatus === "unavailable" ? "ESTADO DEL MOTOR NO DISPONIBLE" : "COMPROBANDO MOTOR GPU"} · SESIÓN AUTENTICADA</div>
     </header>
     <div className="chat-layout">
       <section className="chat-workspace" aria-label="Consola de inferencia">
@@ -326,18 +342,29 @@ export function ChatPage() {
             const status = String(job.status || "unknown").toLowerCase();
             const terminal = ["succeeded","failed","canceled","cancelled"].includes(status);
             const reserved = job.reservedCredits ?? job.reserved_credits;
+            const consumed = job.consumedCredits ?? job.consumed_credits;
             const created = job.createdAt ?? job.created_at;
+            const execution = formatDuration(job.executionMs);
+            const wait = formatDuration(job.queueMs ?? job.queueWaitMs);
+            const total = formatDuration(job.totalMs);
+            const attempts = Number(job.workerAttempts ?? 0);
             return <article className="chat-job" key={job.id}>
               <div className="chat-job-top"><code title={job.id}>{job.id}</code><span className="chat-job-status">{jobStatus(status)}</span></div>
+              <div className="chat-job-meta"><span>{job.modelName || "modelo automático"}</span><span>{job.provider || "proveedor n/d"}</span></div>
               <div className="chat-job-meta"><span>{formatDate(created)}</span><span>{reserved ?? "—"} créditos reservados</span></div>
+              {(wait || execution || total) && <div className="chat-job-meta">
+                <span>{wait ? `Espera: ${wait}` : terminal ? "Espera no registrada" : "En espera"}</span>
+                <span>{execution ? `Ejecución: ${execution}` : total ? `Total: ${total}` : "Sin ejecución confirmada"}</span>
+              </div>}
+              {attempts > 1 && <div className="chat-job-meta"><span>Reintentos del worker: {attempts - 1}</span><span>{job.lastProviderStatus || ""}</span></div>}
               {!terminal && <div className="chat-job-actions">
                 <button type="button" onClick={() => void syncJob(job.id)} disabled={!!syncing || !!canceling}>{syncing === job.id ? "Consultando…" : "Consultar resultado"}</button>
                 {job.provider === "gpu.ai"
                   ? <span className="chat-job-meta">Cancelación bloqueada para proteger la reserva mientras el worker procesa.</span>
                   : <button type="button" onClick={() => void cancelJob(job.id)} disabled={!!syncing || !!canceling}>{canceling === job.id ? "Cancelando…" : "Cancelar"}</button>}
               </div>}
-              {terminal && status === "succeeded" && <div className="chat-job-meta"><span>Resultado confirmado</span><span>{job.consumedCredits ?? job.consumed_credits ?? "—"} consumidos</span></div>}
-              {terminal && status === "failed" && job.error && <div className="chat-job-meta"><span>{job.error}</span></div>}
+              {terminal && status === "succeeded" && <div className="chat-job-meta"><span>Resultado confirmado{total ? ` · ${total}` : ""}</span><span>{consumed ?? "—"} consumidos</span></div>}
+              {terminal && status === "failed" && job.error && <div className="chat-job-meta"><span>{job.error}</span><span>{job.lastProviderStatus || "sin estado de proveedor"}</span></div>}
             </article>;
           })}</div>}
       </aside>

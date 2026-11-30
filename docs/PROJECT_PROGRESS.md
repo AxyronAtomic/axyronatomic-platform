@@ -775,3 +775,17 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Si la transición no ocurre, la API devuelve `409 inference_queue_state_conflict`, no crea el placeholder y conserva la reserva para reconciliación: no libera créditos porque el worker podría haber adquirido el trabajo en la carrera.
 - Esto corrige la confirmación falsa de encolado; no demuestra todavía una ejecución GPU ni una respuesta real del modelo.
 - **Pruebas ejecutadas:** no, por instrucción del proyecto. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+
+### Observabilidad de inferencia: estado real de worker, tiempos y conciliación — 2026-11-30
+
+- Nuevo `apps/api/src/lib/inference-observability.ts`: estado de conexión derivado del heartbeat persistido (`connected`/`stale`/`disconnected`/`revoked`/`prepared`/`unknown`), tiempos (`queueMs`, `queueWaitMs`, `executionMs`, `totalMs`), modelo/proveedor y sanitización de jobs para no exponer `request_json`/`result_json` ni el identificador interno de sesión de worker al usuario.
+- El timeout de heartbeat se configura con `AXYRON_INFERENCE_WORKER_HEARTBEAT_TIMEOUT_MINUTES` (por defecto 5, limitado a 1–120). Un worker `registered`/`pending` se informa como `prepared`, no como conectado: el registro no sustituye un heartbeat real.
+- `GET /api/inference/status` consulta la sesión de worker configurada y devuelve `worker.connection`, `worker.connected`, `inference.state`, `inference.canExecute` y `inference.mode`; si la base no responde, devuelve `unknown` en lugar de inventar un estado.
+- `GET /api/inference/jobs` acepta `limit` (1–200) y devuelve el contrato sanitizado con modelo y tiempos; `GET /api/inference/jobs/:id` aplica el mismo contrato.
+- Nuevo `GET /api/admin/inference/overview` (`admin:read`, `limit` 1–500, filtro opcional `status`): resumen por estado, workers con conexión derivada, consumo por modelo, errores recientes y jobs sanitizados.
+- Ciclo de inferencia auditado en el `audit_log` existente (`target_type='gpu_job'`) con `inference.queued`, `inference.completed`, `inference.released`, `inference.submitted` e `inference.reconciliation_required`. La fila del job sigue siendo la fuente de verdad; un fallo al escribir el evento no falla la petición.
+- Frontend de usuario: estado `WORKER GPU DESCONECTADO`, modelo/proveedor, espera/ejecución/tiempo total, reintentos, créditos consumidos y último estado del proveedor por job.
+- Admin: tarjeta «04 · INFERENCE OBSERVABILITY» con métricas, workers, consumo por modelo, errores y jobs; conciliación de créditos de solo lectura (resumen e incidencias) sin reconstruir el orden histórico ni modificar saldos.
+- **Pruebas ejecutadas:** no, por instrucción del proyecto. **Typecheck:** `npm run typecheck` PASS. **Build:** `npm run build` PASS. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+- **Pendiente:** ejecución GPU real, liquidación/conciiación contra un proveedor real y prueba E2E de los estados `stale`/`disconnected` en un entorno autorizado.
