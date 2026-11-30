@@ -421,6 +421,18 @@ auth.post("/login", async (c) => {
   const ip = trustedClientAddress(c) ?? "unavailable";
   const now = new Date();
   const since = new Date(now.getTime() - 15 * 60_000);
+
+  // Administrative IP blocks are enforced before credential verification.
+  // "unavailable" is never blockable because it is not a trustworthy client address.
+  if (ip !== "unavailable") {
+    const blocked = isPg()
+      ? (await pg().query("SELECT id FROM admin_ip_blocks WHERE ip=$1 LIMIT 1", [ip])).rowCount === 1
+      : !!state.sqlite.prepare("SELECT id FROM admin_ip_blocks WHERE ip=? LIMIT 1").get(ip);
+    if (blocked) {
+      return c.json({ ok: false, error: "access_temporarily_blocked" }, 403);
+    }
+  }
+
   const user: any = isPg()
     ? (await pg().query("SELECT * FROM users WHERE email=$1 LIMIT 1", [email])).rows[0]
     : state.db.select().from(users).where(eq(users.email, email)).get();
