@@ -6,6 +6,7 @@ import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { state } from "../lib/state.ts";
+import { createNotificationOnce } from "../lib/notifications.ts";
 import { readJsonBodySafe, jsonErrorResponse } from "../lib/safe-json.ts";
 
 export const support = new Hono<Authed>();
@@ -131,17 +132,20 @@ adminSupport.post("/tickets/:id/replies", requirePermission("admin:write"), asyn
   const parsed = z.object({ message: z.string().trim().min(2).max(5000) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const id = c.req.param("id"), actor = c.get("user").id, now = new Date(), messageId = randomUUID();
+  let ticketOwnerId = "";
   try {
     if (isPg()) await tx(async (cx) => {
-      const found = (await cx.query("SELECT id FROM support_tickets WHERE id=$1 FOR UPDATE", [id])).rows[0];
+      const found = (await cx.query("SELECT id,user_id FROM support_tickets WHERE id=$1 FOR UPDATE", [id])).rows[0];
       if (!found) throw new Error("ticket_not_found");
+      ticketOwnerId = String(found.user_id);
       await cx.query("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES($1,$2,$3,$4,FALSE,$5)", [messageId,id,actor,parsed.data.message,now]);
       await cx.query("UPDATE support_tickets SET status='pending',updated_at=$1 WHERE id=$2", [now,id]);
       await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'support.ticket_replied','support_ticket',$3,$4::jsonb,$5)", [randomUUID(),actor,id,JSON.stringify({messageId}),now]);
     });
     else state.sqlite.transaction(() => {
-      const found = state.sqlite.prepare("SELECT id FROM support_tickets WHERE id=?").get(id);
+      const found = state.sqlite.prepare("SELECT id,user_id AS userId FROM support_tickets WHERE id=?").get(id) as any;
       if (!found) throw new Error("ticket_not_found");
+      ticketOwnerId = String(found.userId);
       state.sqlite.prepare("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES(?,?,?,?,0,?)").run(messageId,id,actor,parsed.data.message,now.getTime());
       state.sqlite.prepare("UPDATE support_tickets SET status='pending',updated_at=? WHERE id=?").run(now.getTime(),id);
       state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'support.ticket_replied','support_ticket',?,?,?)").run(randomUUID(),actor,id,JSON.stringify({messageId}),now.getTime());
@@ -150,6 +154,14 @@ adminSupport.post("/tickets/:id/replies", requirePermission("admin:write"), asyn
     if (String((error as Error)?.message) === "ticket_not_found") return c.json({ ok: false, error: "ticket_not_found" }, 404);
     throw error;
   }
+  await createNotificationOnce({
+    id: "support:reply:" + messageId,
+    userId: ticketOwnerId,
+    kind: "support_reply",
+    title: "Nueva respuesta de soporte",
+    message: "El equipo de AXYRON ATOMIC ha respondido a tu solicitud: " + id,
+    href: "/app/support",
+  });
   return c.json({ ok: true, messageId });
 });
 
@@ -159,18 +171,32 @@ adminSupport.patch("/tickets/:id", requirePermission("admin:write"), async (c) =
   const parsed = z.object({ status: ticketStatus }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const id = c.req.param("id"), actor = c.get("user").id, now = new Date();
-  let changed = false;
+  let changed = false, ticketOwnerId = "";
   if (isPg()) {
-    const result = await pg().query("UPDATE support_tickets SET status=$1,updated_at=$2 WHERE id=$3 RETURNING id", [parsed.data.status,now,id]);
+    const result = await pg().query("UPDATE support_tickets SET status=$1,updated_at=$2 WHERE id=$3 RETURNING id,user_id", [parsed.data.status,now,id]);
     changed = result.rowCount === 1;
-    if (changed) await pg().query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'support.ticket_status_changed','support_ticket',$3,$4::jsonb,$5)", [randomUUID(),actor,id,JSON.stringify(parsed.data),now]);
+    if (changed) {
+      ticketOwnerId = String(result.rows[0].user_id);
+      await pg().query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'support.ticket_status_changed','support_ticket',$3,$4::jsonb,$5)", [randomUUID(),actor,id,JSON.stringify(parsed.data),now]);
+    }
   } else {
     state.sqlite.transaction(() => {
+      const owner = state.sqlite.prepare("SELECT user_id AS userId FROM support_tickets WHERE id=?").get(id) as any;
+      if (!owner) return;
+      ticketOwnerId = String(owner.userId);
       const result = state.sqlite.prepare("UPDATE support_tickets SET status=?,updated_at=? WHERE id=?").run(parsed.data.status,now.getTime(),id);
       changed = Number(result.changes) === 1;
       if (changed) state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'support.ticket_status_changed','support_ticket',?,?,?)").run(randomUUID(),actor,id,JSON.stringify(parsed.data),now.getTime());
     }).immediate();
   }
   if (!changed) return c.json({ ok: false, error: "ticket_not_found" }, 404);
+  await createNotificationOnce({
+    id: "support:status:" + id + ":" + parsed.data.status + ":" + now.getTime(),
+    userId: ticketOwnerId,
+    kind: "support_status",
+    title: parsed.data.status === "resolved" ? "Solicitud resuelta" : parsed.data.status === "pending" ? "Solicitud en espera" : "Solicitud reabierta",
+    message: "El estado de tu solicitud de soporte ha cambiado a: " + parsed.data.status + ".",
+    href: "/app/support",
+  });
   return c.json({ ok: true });
 });
