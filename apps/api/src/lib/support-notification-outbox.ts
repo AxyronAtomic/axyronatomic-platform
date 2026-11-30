@@ -13,6 +13,8 @@ interface SupportNotificationEvent {
   message: string;
   href: string;
   attempts: number;
+  audience: "admins" | "user";
+  recipient_user_id: string | null;
 }
 
 export interface SupportNotificationOutboxRunner {
@@ -52,7 +54,7 @@ export function createSupportNotificationOutboxRunner(pool: Pool): SupportNotifi
              lease_owner = $2, lease_expires_at = now() + ($3 * interval '1 millisecond'),
              last_error = NULL
          FROM candidate WHERE event.id = candidate.id
-         RETURNING event.id,event.kind,event.title,event.message,event.href,event.attempts`,
+         RETURNING event.id,event.kind,event.title,event.message,event.href,event.attempts,event.audience,event.recipient_user_id`,
         [MAX_ATTEMPTS, owner, LEASE_MS],
       );
       await client.query("COMMIT");
@@ -95,19 +97,24 @@ export function createSupportNotificationOutboxRunner(pool: Pool): SupportNotifi
   }
 
   async function deliver(event: SupportNotificationEvent) {
-    const admins = (await pool.query(
-      "SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC",
-    )).rows as Array<{ id: string }>;
-    const results = await Promise.allSettled(admins.map((admin) => createNotificationOnce({
-      id: event.id + ":" + String(admin.id),
-      userId: String(admin.id),
+    const recipients = event.audience === "user"
+      ? (event.recipient_user_id ? [{ id: event.recipient_user_id }] : [])
+      : (await pool.query(
+          "SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC",
+        )).rows as Array<{ id: string }>;
+    if (event.audience === "user" && !event.recipient_user_id) {
+      throw new Error("support_outbox_customer_recipient_missing");
+    }
+    const results = await Promise.allSettled(recipients.map((recipient) => createNotificationOnce({
+      id: event.id + ":" + String(recipient.id),
+      userId: String(recipient.id),
       kind: event.kind,
       title: event.title,
       message: event.message,
       href: event.href,
     })));
     const failures = results.filter((result) => result.status === "rejected");
-    if (failures.length) throw new Error(`support_notification_admin_delivery_failed:${failures.length}/${admins.length}`);
+    if (failures.length) throw new Error(`support_notification_delivery_failed:${failures.length}/${recipients.length}`);
   }
 
   async function tick() {
