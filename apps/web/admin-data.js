@@ -644,16 +644,16 @@ async function api(key, o = {}) {
           kind: item.invoiceKind || '—',
           invoiceStatus: item.invoiceStatus || '—',
           receiptStatus: item.receiptStatus || 'Sin comprobante',
-          amount: Number(item.invoiceAmountCents || 0) / 100,
+          amount: item.invoiceAmountCents == null ? null : Number(item.invoiceAmountCents) / 100,
           currency: item.currency || 'USD',
           network: item.network || '—',
           subscriptionStatus: item.subscriptionStatus || '—',
           subscriptionPeriodEnd: dateValue(item.subscriptionPeriodEnd),
           expectedCredits: item.expectedCredits == null ? null : Number(item.expectedCredits),
           creditsMetadataValid: item.creditsMetadataValid === true,
-          grantedCredits: Number(item.grantedCredits || 0),
+          grantedCredits: item.grantedCredits == null ? null : Number(item.grantedCredits),
           subscriptionGrantCount: Number(item.subscriptionGrantCount ?? item.grantCount ?? 0),
-          confirmations: Number(item.confirmations || 0),
+          confirmations: item.confirmations == null ? null : Number(item.confirmations),
           receiptId: item.receiptId || '',
           reconciliationStatus: normalizedStatus,
           issues: Array.isArray(item.issues) ? item.issues : (normalizedStatus === 'attention' ? [rawStatus] : []),
@@ -699,10 +699,10 @@ async function api(key, o = {}) {
         network: receipt.network || '—',
         asset: receipt.asset || '—',
         txHash: receipt.txHash || receipt.tx_hash || '',
-        amount: Number(pick(receipt, 'amountCents', 'amount_usd_cents') || 0) / 100,
+        amount: pick(receipt, 'amountCents', 'amount_usd_cents') == null ? null : Number(pick(receipt, 'amountCents', 'amount_usd_cents')) / 100,
         status: receipt.status || '—',
         invoiceStatus: receipt.invoiceStatus || '—',
-        confirmations: Number(receipt.confirmations || 0),
+        confirmations: receipt.confirmations == null ? null : Number(receipt.confirmations),
         blockNumber: pick(receipt, 'blockNumber', 'block_number'),
         created: dateValue(pick(receipt, 'createdAt', 'created_at')),
         verified: dateValue(pick(receipt, 'verifiedAt', 'verified_at'))
@@ -715,9 +715,10 @@ async function api(key, o = {}) {
       const planSummary = plans.map(plan => {
         const planId = plan.id;
         const count = subscriptions.filter(sub => pick(sub, 'plan_id', 'planId') === planId && String(sub.status).toLowerCase() === 'active').length;
-        const cents = Number(pick(plan, 'price_cents', 'priceCents') || 0);
+        const rawCents = pick(plan, 'price_cents', 'priceCents');
+        const cents = rawCents == null ? null : Number(rawCents);
         const interval = String(plan.interval || 'month').toLowerCase();
-        return { name: plan.name || planId, subs: count, mrr: (interval === 'year' ? cents / 12 : cents) / 100 };
+        return { name: plan.name || planId, subs: count, mrr: cents == null ? null : (interval === 'year' ? cents / 12 : cents) / 100 };
       });
       return { ...page, summary: planSummary, plans: plans.map(p => ({ id: p.id, name: p.name || p.id })) };
     }
