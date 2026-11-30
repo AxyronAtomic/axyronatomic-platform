@@ -133,14 +133,19 @@ function AdsKeeperLoading() {
 
   useEffect(() => {
     const queue = (window as typeof window & { _mgq?: unknown[] })._mgq ||= [];
-    const containers = document.querySelectorAll<HTMLElement>(".adskeeper-loading-widgets [data-type=\"_mgwidget\"]");
-    containers.forEach((container) => {
+    const slots = document.querySelectorAll<HTMLElement>(".adskeeper-loading-widgets .adskeeper-loading-slot");
+    const scripts: HTMLScriptElement[] = [];
+
+    slots.forEach((slot) => {
       const script = document.createElement("script");
+      script.type = "text/javascript";
       script.text = '(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");';
-      container.parentElement?.appendChild(script);
+      slot.appendChild(script);
+      scripts.push(script);
     });
+
     return () => {
-      containers.forEach((container) => container.nextElementSibling?.remove());
+      scripts.forEach((script) => script.remove());
     };
   }, []);
 
@@ -150,7 +155,9 @@ function AdsKeeperLoading() {
         <div className="client-loading-status"><span className="client-pulse" /> Verificando sesión segura…</div>
         <div className="adskeeper-loading-widgets" aria-label="Contenido patrocinado">
           {widgetIds.map((id) => (
-            <div key={id} data-type="_mgwidget" data-widget-id={String(id)} />
+            <div className="adskeeper-loading-slot" key={id}>
+              <div data-type="_mgwidget" data-widget-id={String(id)} />
+            </div>
           ))}
         </div>
       </div>
