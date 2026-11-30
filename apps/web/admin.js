@@ -24,20 +24,23 @@ const table = (cols, rows) => rows.length ? `<div class="tbl-wrap"><table><thead
 const meter = (l, u, t, unit) => `<div class="meter"><div><span>${l}</span><b>${u} / ${t} ${unit}</b></div><i><u style="width:${Math.min(100, u / t * 100)}%"></u></i></div>`;
 
 function line(p, k, l) {
-  if (!p.length) return empty();
-  const W = 600, H = 190, max = Math.max(...p.map(v => v[k]), 1), x = i => p.length > 1 ? 10 + i * (W - 20) / (p.length - 1) : W / 2, y = v => H - 22 - v / max * (H - 44);
-  const d = p.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v[k]).toFixed(1)}`).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${l}"><defs><linearGradient id="a${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".45"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient><linearGradient id="s${k}"><stop offset="0" stop-color="#22e0f5"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>${[0, 1, 2, 3].map(i => `<line x1="10" x2="${W - 10}" y1="${22 + i * 42}" y2="${22 + i * 42}" class="grid"/>`).join('')}<path d="${d}L${x(p.length - 1)} ${H - 22}L${x(0)} ${H - 22}Z" fill="url(#a${k})"/><path d="${d}" fill="none" stroke="url(#s${k})" stroke-width="2.500" stroke-linejoin="round"/><text x="10" y="14" class="axis">${n(max)}</text><text x="10" y="${H - 5}" class="axis">${fd(p[0].d)}</text><text x="${W - 10}" y="${H - 5}" text-anchor="end" class="axis">${fd(p[p.length - 1].d)}</text></svg>`;
+  const points = (p || []).filter(v => v && v[k] != null && Number.isFinite(Number(v[k]))).map(v => ({ ...v, [k]: Number(v[k]) }));
+  if (!points.length) return empty('No hay datos numéricos disponibles para este período.');
+  const W = 600, H = 190, max = Math.max(...points.map(v => v[k]), 1), x = i => points.length > 1 ? 10 + i * (W - 20) / (points.length - 1) : W / 2, y = v => H - 22 - v / max * (H - 44);
+  const d = points.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v[k]).toFixed(1)}`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${l}"><defs><linearGradient id="a${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".45"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient><linearGradient id="s${k}"><stop offset="0" stop-color="#22e0f5"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>${[0, 1, 2, 3].map(i => `<line x1="10" x2="${W - 10}" y1="${22 + i * 42}" y2="${22 + i * 42}" class="grid"/>`).join('')}<path d="${d}L${x(points.length - 1)} ${H - 22}L${x(0)} ${H - 22}Z" fill="url(#a${k})"/><path d="${d}" fill="none" stroke="url(#s${k})" stroke-width="2.500" stroke-linejoin="round"/><text x="10" y="14" class="axis">${n(max)}</text><text x="10" y="${H - 5}" class="axis">${fd(points[0].d)}</text><text x="${W - 10}" y="${H - 5}" text-anchor="end" class="axis">${fd(points[points.length - 1].d)}</text></svg>`;
 }
 function bars(p, k, l) {
-  if (!p.length) return empty();
-  const W = 600, H = 190, max = Math.max(...p.map(v => v[k]), 1), w = (W - 20) / p.length;
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${l}"><defs><linearGradient id="b${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>${[0, 1, 2, 3].map(i => `<line x1="10" x2="${W - 10}" y1="${22 + i * 42}" y2="${22 + i * 42}" class="grid"/>`).join('')}${p.map((v, i) => { const h = v[k] / max * (H - 44); return `<rect x="${10 + i * w + w * .15}" y="${H - 22 - h}" width="${w * .7}" height="${h}" rx="2" fill="url(#b${k})"/>`; }).join('')}<text x="10" y="14" class="axis">${n(max)}</text><text x="10" y="${H - 5}" class="axis">${fd(p[0].d)}</text><text x="${W - 10}" y="${H - 5}" text-anchor="end" class="axis">${fd(p[p.length - 1].d)}</text></svg>`;
+  const points = (p || []).filter(v => v && v[k] != null && Number.isFinite(Number(v[k]))).map(v => ({ ...v, [k]: Number(v[k]) }));
+  if (!points.length) return empty('No hay datos numéricos disponibles para este período.');
+  const W = 600, H = 190, max = Math.max(...points.map(v => v[k]), 1), w = (W - 20) / points.length;
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${l}"><defs><linearGradient id="b${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>${[0, 1, 2, 3].map(i => `<line x1="10" x2="${W - 10}" y1="${22 + i * 42}" y2="${22 + i * 42}" class="grid"/>`).join('')}${points.map((v, i) => { const h = v[k] / max * (H - 44); return `<rect x="${10 + i * w + w * .15}" y="${H - 22 - h}" width="${w * .7}" height="${h}" rx="2" fill="url(#b${k})"/>`; }).join('')}<text x="10" y="14" class="axis">${n(max)}</text><text x="10" y="${H - 5}" class="axis">${fd(p[0].d)}</text><text x="${W - 10}" y="${H - 5}" text-anchor="end" class="axis">${fd(p[p.length - 1].d)}</text></svg>`;
 }
 function donut(it) {
-  const tot = it.reduce((a, b) => a + b.credits, 0), col = ['#22e0f5', '#3b82f6', '#a855f7', '#d946ef', '#22e0a0'], R = 48, C = 2 * Math.PI * R; let off = 0;
-  if (!tot) return empty();
-  return `<div class="donut"><svg viewBox="0 0 120 120" role="img" aria-label="Distribución por modelo"><g transform="rotate(-90 60 60)" fill="none" stroke-width="16">${it.map((v, i) => { const l = v.credits / tot * C, s = `<circle cx="60" cy="60" r="${R}" stroke="${col[i % 5]}" stroke-dasharray="${l} ${C - l}" stroke-dashoffset="${-off}"/>`; off += l; return s; }).join('')}</g><text x="60" y="58" text-anchor="middle" class="dn">${n(tot)}</text><text x="60" y="72" text-anchor="middle" class="axis">créditos</text></svg><ul>${it.map((v, i) => `<li><i style="background:${col[i % 5]}"></i>${e(v.name)}<b>${Math.round(v.credits / tot * 100)}%</b></li>`).join('')}</ul></div>`;
+  const points = (it || []).filter(v => v && v.credits != null && Number.isFinite(Number(v.credits))).map(v => ({ ...v, credits: Number(v.credits) }));
+  const tot = points.reduce((a, b) => a + b.credits, 0), col = ['#22e0f5', '#3b82f6', '#a855f7', '#d946ef', '#22e0a0'], R = 48, C = 2 * Math.PI * R; let off = 0;
+  if (!tot) return empty('No hay consumo de modelos disponible.');
+  return `<div class="donut"><svg viewBox="0 0 120 120" role="img" aria-label="Distribución por modelo"><g transform="rotate(-90 60 60)" fill="none" stroke-width="16">${points.map((v, i) => { const l = v.credits / tot * C, s = `<circle cx="60" cy="60" r="${R}" stroke="${col[i % 5]}" stroke-dasharray="${l} ${C - l}" stroke-dashoffset="${-off}"/>`; off += l; return s; }).join('')}</g><text x="60" y="58" text-anchor="middle" class="dn">${n(tot)}</text><text x="60" y="72" text-anchor="middle" class="axis">créditos</text></svg><ul>${points.map((v, i) => `<li><i style="background:${col[i % 5]}"></i>${e(v.name)}<b>${Math.round(v.credits / tot * 100)}%</b></li>`).join('')}</ul></div>`;
 }
 const act = a => {
   const support = ['support_new_ticket', 'support_customer_reply'].includes(a.kind);
@@ -61,12 +64,12 @@ function renderNotificationPopover(data) {
     count.setAttribute('aria-live', 'polite');
     bell.append(count);
   }
-  const unread = Math.max(0, Number(data.unreadCount || 0));
-  count.textContent = unread > 99 ? '99+' : String(unread);
-  count.hidden = unread === 0;
+  const unread = data.unreadCount == null ? null : Math.max(0, Number(data.unreadCount));
+  count.textContent = unread == null ? '—' : unread > 99 ? '99+' : String(unread);
+  count.hidden = unread == null || unread === 0;
   const items = Array.isArray(data.items) ? data.items : [];
-  return `<div class="notif-head"><b>Notificaciones</b><span>${unread} sin leer</span></div>
-    ${unread ? '<div class="notif-toolbar"><button type="button" data-notification-read-all>Marcar todas como leídas</button></div>' : ''}
+  return `<div class="notif-head"><b>Notificaciones</b><span>${unread == null ? '—' : unread + ' sin leer'}</span></div>
+    ${unread != null && unread > 0 ? '<div class="notif-toolbar"><button type="button" data-notification-read-all>Marcar todas como leídas</button></div>' : ''}
     <ul class="acts">${items.length ? items.map(act).join('') : empty('No hay notificaciones recientes.')}</ul>`;
 }
 const av = nm => `<span class="avatar">${e((nm || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span>`;
