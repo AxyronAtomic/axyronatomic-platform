@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
@@ -52,6 +52,61 @@ async function getConv(userId: string, convId: string) {
   return state.db.select().from(conversations).where(and(eq(conversations.id, convId), eq(conversations.userId, userId))).get() || null;
 }
 
+function validIdempotencyKey(value: string | undefined): value is string {
+  return typeof value === "string" && value.length >= 8 && value.length <= 128
+    && /^[A-Za-z0-9._:-]+$/.test(value);
+}
+
+function chatRequestHash(input: { conversationId: string; content: string; modelId: string; maxTokens: number; temperature: number }) {
+  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+}
+
+async function findChatSubmission(userId: string, key: string) {
+  if (isPg()) {
+    const result = await pg().query(
+      `SELECT id, status, request_hash FROM gpu_jobs WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1`,
+      [userId, key],
+    );
+    return result.rows[0] || null;
+  }
+  return state.db.select({ id: gpuJobs.id, status: gpuJobs.status, requestHash: gpuJobs.requestHash })
+    .from(gpuJobs).where(and(eq(gpuJobs.userId, userId), eq(gpuJobs.idempotencyKey, key))).get() || null;
+}
+
+async function replayChatSubmission(userId: string, conversationId: string, key: string, requestHash: string) {
+  const job = await findChatSubmission(userId, key);
+  if (!job) return null;
+  const storedHash = (job as any).request_hash ?? (job as any).requestHash;
+  if (storedHash !== requestHash) {
+    return { status: 409, body: { ok: false, error: "idempotency_key_reused_with_different_request" } };
+  }
+  let assistantMessageId: string | null = null;
+  if (isPg()) {
+    const result = await pg().query(
+      `SELECT id FROM messages WHERE conversation_id=$1 AND gpu_job_id=$2 AND role='assistant' ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [conversationId, job.id],
+    );
+    assistantMessageId = result.rows[0]?.id ?? null;
+  } else {
+    const result = state.db.select({ id: messages.id }).from(messages)
+      .where(and(eq(messages.conversationId, conversationId), eq(messages.gpuJobId, job.id), eq(messages.role, "assistant")))
+      .get();
+    assistantMessageId = result?.id ?? null;
+  }
+  const completed = job.status === "succeeded" && Boolean(assistantMessageId);
+  return {
+    status: 202,
+    body: {
+      ok: true,
+      ...(assistantMessageId ? { messageId: assistantMessageId } : {}),
+      jobId: job.id,
+      conversationId,
+      inference: completed ? "completed" : ["failed", "canceled"].includes(job.status) ? "failed" : "submitted",
+      idempotentReplay: true,
+    },
+  };
+}
+
 chat.post("/conversations/:id/messages", async (c) => {
   const userId = c.get("user").id; const convId = c.req.param("id");
   if (!z.string().uuid().safeParse(convId).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
@@ -62,6 +117,22 @@ chat.post("/conversations/:id/messages", async (c) => {
   const parsed = z.object({ content: z.string().min(1).max(65536), modelId: z.string().min(1).max(180).optional(), maxTokens: z.number().int().min(1).max(8192).optional(), temperature: z.number().gt(0).max(2).optional() }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const selectedModelId = parsed.data.modelId || "auto-model";
+  const idempotencyKeyHeader = c.req.header("Idempotency-Key");
+  if (idempotencyKeyHeader !== undefined && !validIdempotencyKey(idempotencyKeyHeader)) {
+    return c.json({ ok: false, error: "invalid_idempotency_key" }, 400);
+  }
+  const idempotencyKey = idempotencyKeyHeader;
+  const requestHash = idempotencyKey ? chatRequestHash({
+    conversationId: convId,
+    content: parsed.data.content,
+    modelId: selectedModelId,
+    maxTokens: parsed.data.maxTokens ?? 256,
+    temperature: parsed.data.temperature ?? 0.2,
+  }) : null;
+  if (idempotencyKey && requestHash) {
+    const replay = await replayChatSubmission(userId, convId, idempotencyKey, requestHash);
+    if (replay) return c.json(replay.body, replay.status as any);
+  }
   let selectedNanoGptModel: any = null;
   if (selectedModelId !== "auto-model") {
     try {
@@ -135,10 +206,10 @@ chat.post("/conversations/:id/messages", async (c) => {
   const jobId = randomUUID();
   const requestJson = JSON.stringify({ conversationId: convId, messageId: msgId, req, traceId: prepared.traceId, layers: { route: prepared.routeTarget, ragGrounded: prepared.ragGrounded, cacheHit: prepared.cacheHit } });
   if (isPg()) {
-    await pg().query(`INSERT INTO gpu_jobs(id,user_id,status,provider,estimated_cost_credits,reserved_credits,request_json,created_at,updated_at) VALUES($1,$2,'reserved',$3,$4,$4,$5::jsonb,$6,$6)`,
-      [jobId, userId, quote.provider, estimated, requestJson, now]);
+    await pg().query(`INSERT INTO gpu_jobs(id,user_id,status,provider,estimated_cost_credits,reserved_credits,request_json,idempotency_key,request_hash,created_at,updated_at) VALUES($1,$2,'reserved',$3,$4,$4,$5::jsonb,$6,$7,$8,$8)`,
+      [jobId, userId, quote.provider, estimated, requestJson, idempotencyKey ?? null, requestHash, now]);
   } else {
-    state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson, createdAt: now, updatedAt: now }).run();
+    state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson, idempotencyKey: idempotencyKey ?? null, requestHash, createdAt: now, updatedAt: now }).run();
   }
   try { await L.reserveCredits(userId, estimated, jobId); } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
