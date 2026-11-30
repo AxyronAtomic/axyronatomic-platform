@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod/v3";
 import { AuthorizationError, AuthorizationService, CycleError, CycleService, EvidenceError, EvidenceService } from "@axyron/aee";
@@ -16,7 +17,7 @@ const engineSchema = z.enum(["atomic_core", "memory", "learning", "research", "o
 function createMemoryContentHash(payload: unknown): string {
   const encoded = JSON.stringify(payload);
   if (encoded === undefined) throw new Error("memory_payload_invalid");
-  return Buffer.from(encoded, "utf8").toString("base64url");
+  return createHash("sha256").update(encoded, "utf8").digest("hex");
 }
 
 function governanceError(c: any, error: unknown) {
@@ -152,7 +153,7 @@ aeeGovernance.post("/memory", async (c) => {
 
     const factory = getAeeUnitOfWorkFactory();
     const memory = await factory.withTransaction((uow) => uow.memory.createNextVersion({
-      id: crypto.randomUUID(),
+      id: randomUUID(),
       namespace: body.namespace,
       kind: body.kind,
       key: body.key,
