@@ -22,13 +22,14 @@ billing.get("/public-catalog", async (c) => {
   if (isPg()) {
     const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at
       FROM plans
-      WHERE lower(name) IN ('starter', 'professional', 'advanced', 'business', 'business plus')
+      WHERE active=true
+        AND lower(name) IN ('starter', 'professional', 'advanced', 'business', 'business plus')
       ORDER BY created_at ASC, id ASC`);
     return c.json({
       ok: true,
       plans: r.rows.map((plan: any) => ({
         ...plan,
-        purchasable: Number(plan.included_credits ?? 0) > 0,
+        purchasable: Boolean(plan.active) && Number(plan.included_credits ?? 0) > 0 && String(plan.interval ?? "").toLowerCase() !== "year",
       })),
     });
   }
