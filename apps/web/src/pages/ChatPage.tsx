@@ -156,6 +156,11 @@ export function ChatPage() {
       if (!result.ok) {
         setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: `Solicitud rechazada: ${result.error || "request_failed"}${result.balance !== undefined ? ` · saldo disponible: ${result.balance}` : ""}` }]);
         setText(prompt);
+      } else if (result.inference === "completed") {
+        setText("");
+        setNotice("Resultado confirmado por el servicio.");
+        await loadConversationMessages(conversationId);
+        await loadJobs();
       } else if ((result.inference === "submitted" || result.inference === "queued") && result.jobId) {
         const queued = result.inference === "queued";
         setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: queued
