@@ -115,7 +115,7 @@ export function Admin() {
         idempotencyKey: crypto.randomUUID(),
       }),
     });
-    if (!authorization?.ok || !authorization?.requestId) {
+    if (!authorization?.ok || !authorization?.authorization?.requestId) {
       setAeeResult(authorization);
       return;
     }
@@ -126,7 +126,7 @@ export function Admin() {
         engine: aeeEngine,
         action: aeeAction,
         payload: {},
-        authorizationRequestId: authorization.requestId,
+        authorizationRequestId: authorization.authorization.requestId,
         authorizationNonce: crypto.randomUUID(),
       }),
     });
