@@ -74,7 +74,22 @@ function securityHeadersPlugin() {
       const stack = (server.middlewares as Connect.Server & {
         stack: Array<{ route: string; handle: Connect.HandleFunction }>;
       }).stack;
-      const headers: Connect.HandleFunction = (_req, res, next) => {
+      const headers: Connect.HandleFunction = (req, res, next) => {
+        const requestPath = new URL(req.url || "/", "http://localhost").pathname;
+        const requestHost = String(req.headers.host || "").split(":")[0].toLowerCase();
+        const adminAssets = new Set(["/admin", "/admin.html", "/admin.js", "/admin.css", "/admin-data.js"]);
+        if (adminAssets.has(requestPath) && requestHost !== "admin.axyronatomic.com") {
+          res.statusCode = 404;
+          res.setHeader("Cache-Control", "no-store");
+          res.setHeader("Vary", "Host");
+          res.end("Not Found");
+          return;
+        }
+        if (adminAssets.has(requestPath)) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+          res.setHeader("Cache-Control", "private, no-store");
+          res.setHeader("Vary", "Host");
+        }
         res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("X-Frame-Options", "DENY");
