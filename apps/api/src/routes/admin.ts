@@ -978,7 +978,7 @@ admin.get("/summary", async (c) => {
     const byModel = (await pg().query("SELECT COALESCE(request_json->'req'->>'providerModelId', 'auto-model') AS name, COUNT(*)::int AS calls, COALESCE(SUM(consumed_credits),0)::bigint AS credits FROM gpu_jobs WHERE status='succeeded' AND settled_at >= NOW() - ($1::int * INTERVAL '1 day') GROUP BY 1 ORDER BY credits DESC LIMIT 8", [days])).rows;
     return c.json({
       ok: true, stats, series, byModel,
-      users: (await pg().query(`SELECT id,email,role,status,email_verified_at,created_at FROM users ORDER BY created_at DESC LIMIT 100`)).rows,
+      users: (await pg().query(`SELECT u.id,u.email,u.role,u.status,u.email_verified_at,u.created_at, (SELECT COALESCE(SUM(CASE WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount WHEN l.type='reserve' THEN -l.amount ELSE 0 END),0)::bigint FROM credit_ledger l WHERE l.user_id=u.id) AS credits, (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS "lastLoginAt" FROM users u ORDER BY u.created_at DESC LIMIT 100`)).rows,
       plans: await list("plans"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: (await pg().query("SELECT a.*, actor.email AS \"actorEmail\" FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id ORDER BY a.created_at DESC LIMIT 100")).rows,
     });
   }
@@ -1007,7 +1007,7 @@ admin.get("/summary", async (c) => {
   const byModel = state.sqlite.prepare("SELECT COALESCE(json_extract(request_json, '$.req.providerModelId'), 'auto-model') AS name, COUNT(*) AS calls, COALESCE(SUM(consumed_credits),0) AS credits FROM gpu_jobs WHERE status='succeeded' AND settled_at >= ?1 GROUP BY 1 ORDER BY credits DESC LIMIT 8").all(cutoff);
   return c.json({
     ok: true, stats, series, byModel,
-    users: state.db.select().from(users).orderBy(desc(users.createdAt)).limit(100).all().map((u: any) => ({ id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt, createdAt: u.createdAt })),
+    users: state.sqlite.prepare("SELECT u.id,u.email,u.role,u.status,u.email_verified_at AS emailVerifiedAt,u.created_at AS createdAt, (SELECT COALESCE(SUM(CASE WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount WHEN l.type='reserve' THEN -l.amount ELSE 0 END),0) FROM credit_ledger l WHERE l.user_id=u.id) AS credits, (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS lastLoginAt FROM users u ORDER BY u.created_at DESC LIMIT 100").all(),
     plans: state.db.select().from(plans).orderBy(desc(plans.createdAt)).all(),
     subscriptions: state.db.select().from(subscriptions).orderBy(desc(subscriptions.createdAt)).limit(100).all(),
     invoices: state.db.select().from(invoices).orderBy(desc(invoices.createdAt)).limit(100).all(),
