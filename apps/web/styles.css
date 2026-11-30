@@ -456,7 +456,7 @@ html[data-theme="light"] .model-carousel-viewport .model-table thead th{
   width:calc((100% - 2rem) / 3);
   min-width:0;
   height:auto;
-  min-height:322px;
+  min-height:400px;
   max-height:none;
   overflow:visible;
   border:1px solid rgba(120,150,255,.12);
@@ -472,9 +472,18 @@ html[data-theme="light"] .model-carousel-viewport .model-table thead th{
   max-height:none !important;
   overflow:visible !important;
 }
-.adskeeper-home-slot iframe,
+.adskeeper-home-slot iframe{
+  display:block !important;
+  width:100% !important;
+  min-width:100% !important;
+  height:400px !important;
+  min-height:400px !important;
+  max-height:none !important;
+  border:0 !important;
+}
 .adskeeper-home-slot > div{
   max-width:100% !important;
+  width:100% !important;
 }
 .adskeeper-carousel-dots{
   display:flex;
@@ -501,7 +510,7 @@ html[data-theme="light"] .model-carousel-viewport .model-table thead th{
     flex-basis:100%;
     width:100%;
     height:auto;
-    min-height:278px;
+    min-height:350px;
     max-height:none;
   }
   .adskeeper-carousel-track{gap:.8rem}
