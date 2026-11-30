@@ -146,7 +146,12 @@ async function main() {
     runtimePreflightOk = true;
     console.log(JSON.stringify({ event: "inference_runtime_preflight_ok", privateGatewayReachable: true, gpuApiKeyConfigured: true, gpuFunctionDeployed: true, hfTokenSecretBound: true, functionId: preflight.runtime.functionId ?? null, recentGpuRuns: preflight.runtime.recentRuns ?? [], runDiagnosticsError: preflight.runtime.runDiagnosticsError ?? null, runResponseType: preflight.runtime.runResponseType ?? null, runResponseKeys: preflight.runtime.runResponseKeys ?? [], runResponseSample: preflight.runtime.runResponseSample ?? null, clientType: preflight.runtime.clientType ?? null, clientMethods: preflight.runtime.clientMethods ?? [], runHandleType: preflight.runtime.runHandleType ?? null, runHandleMethods: preflight.runtime.runHandleMethods ?? [] }));
   } catch (error) {
-    console.error(JSON.stringify({ level: "warn", event: "inference_runtime_preflight_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(JSON.stringify({ level: "warn", event: "inference_runtime_preflight_failed", error: message.slice(0, 300) }));
+    if (isPermanentWorkerAuthError(error)) {
+      stopping = true;
+      console.error(JSON.stringify({ level: "error", event: "inference_agent_waiting_for_valid_worker_credential" }));
+    }
   }
   // Keep the worker lease alive while a long GPU generation is running. Polling
   // remains serial so this process never claims a second job concurrently.
