@@ -17,6 +17,7 @@ import { webhooks } from "./webhooks.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 import { fetchGpuAiUsage } from "../lib/gpuai-billing.ts";
+import { invalidateAdminRuntimeSettingsCache } from "../lib/admin-settings.ts";
 
 export const admin = new Hono<Authed>();
 admin.use("*", requireAuth, requireAdmin, auditAdminAccess);
@@ -1205,6 +1206,7 @@ admin.patch("/settings", requirePermission("admin:write"), async (c) => {
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const userId = c.get("user").id;
   const now = new Date();
+  invalidateAdminRuntimeSettingsCache();
 
   if (isPg()) {
     const result = await pg().query(
