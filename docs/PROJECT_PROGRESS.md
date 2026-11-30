@@ -668,3 +668,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - El campo `purchasable` ahora exige plan activo, créditos incluidos positivos y excluye intervalos anuales mientras la asignación periódica de créditos anuales siga bloqueada.
 - Esto evita que el frontend reciba planes inactivos de PostgreSQL como si fueran parte del catálogo público y evita marcar planes anuales bloqueados como contratables.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+
+### Pricing: mensual comprable vs anual informativo — 2026-11-30
+
+- `apps/web/src/pages/Pricing.tsx` ya no bloquea toda una tarjeta de plan porque la variante anual esté publicada pero marcada como no comprable.
+- La disponibilidad accionable del card se determina por la variante mensual; el precio anual continúa mostrándose como información del catálogo.
+- También se añadió una clave estable basada en `id` o nombre para evitar cards con `key` indefinida cuando el agrupamiento del catálogo no aporta un identificador directo.
+- Esto mantiene coherencia con el backend actual: mensual puede contratarse cuando está configurado; anual puede mostrarse sin prometer checkout anual.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
