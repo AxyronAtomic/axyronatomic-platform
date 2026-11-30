@@ -115,8 +115,9 @@ export function Billing() {
       });
       if (!result?.ok) throw new Error(result?.error || "No se pudo crear la factura cripto.");
       setCryptoIntent(result);
-      setCryptoIntentKey(null);
-      setCryptoIntentFingerprint(null);
+      // Keep the idempotency key while this invoice remains in the UI. Clearing
+      // it immediately would allow a second click to create a duplicate crypto
+      // invoice for the same plan/network/asset before the first one is settled.
       setMessage("Factura creada. Envía exactamente el importe indicado y la red seleccionada.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo crear la factura cripto.");
