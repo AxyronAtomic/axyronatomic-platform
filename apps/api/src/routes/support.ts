@@ -302,6 +302,33 @@ adminSupport.get("/tickets/:id", requirePermission("admin:read"), async (c) => {
   return c.json({ ok: true, ticket: ticketDto(ticket), messages: messages.map(messageDto) });
 });
 
+adminSupport.get("/tickets/:id/audit", requirePermission("admin:read"), async (c) => {
+  const id = c.req.param("id");
+  if (isPg()) {
+    const rows = (await pg().query(
+      `SELECT a.id,a.action,a.target_type AS "targetType",a.target_id AS "targetId",
+              a.meta_json AS "metaJson",a.created_at AS "createdAt",
+              a.actor_user_id AS "actorUserId",actor.email AS "actorEmail"
+       FROM audit_log a
+       LEFT JOIN users actor ON actor.id=a.actor_user_id
+       WHERE a.target_type='support_ticket' AND a.target_id=$1
+       ORDER BY a.created_at ASC,a.id ASC`,
+      [id],
+    )).rows;
+    return c.json({ ok: true, items: rows });
+  }
+  const rows = state.sqlite.prepare(
+    `SELECT a.id,a.action,a.target_type AS targetType,a.target_id AS targetId,
+            a.meta_json AS metaJson,a.created_at AS createdAt,
+            a.actor_user_id AS actorUserId,actor.email AS actorEmail
+     FROM audit_log a
+     LEFT JOIN users actor ON actor.id=a.actor_user_id
+     WHERE a.target_type='support_ticket' AND a.target_id=?
+     ORDER BY a.created_at ASC,a.id ASC`,
+  ).all(id);
+  return c.json({ ok: true, items: rows });
+});
+
 adminSupport.post("/tickets/:id/replies", requirePermission("admin:write"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
