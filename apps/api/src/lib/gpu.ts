@@ -288,8 +288,10 @@ export function makeOrchestrator() {
     authorizedModelSha256: modelValidation ? undefined : model.sha256,
     authorizedModelRevision: modelValidation ? undefined : model.revision,
     allowPaidExecution: injected ? true : envBool(process.env.ALLOW_PAID_GPU_EXECUTION, false),
-    maxPromptChars: envInt(process.env.MAX_PROMPT_CHARS, 16384),
-    maxTokens: model.maxTokens,
+    // The native AXYRON checkpoint remains capped at 256 by route policy.
+    // Explicit NanoGPT catalog selections use their own per-model output cap.
+    maxPromptChars: envInt(process.env.NANOGPT_MAX_PROMPT_CHARS, 65536),
+    maxTokens: Math.max(model.maxTokens, 8192),
   });
 }
 
