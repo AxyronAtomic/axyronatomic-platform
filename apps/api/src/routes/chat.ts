@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
-import { getNanoGptModelCatalog, makeOrchestrator, maxTokensHard } from "../lib/gpu.ts";
+import { getNanoGptModelCatalog, makeOrchestrator } from "../lib/gpu.ts";
 import { getAuthorizedModelConfig } from "../lib/model.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { prepareChatThroughAtomicLayers } from "../lib/atomic-layers.ts";
@@ -84,6 +84,9 @@ chat.post("/conversations/:id/messages", async (c) => {
   const effectiveMaxTokens = selectedNanoGptModel
     ? Math.min(requestedMaxTokens, nanoGptOutputCeiling)
     : Math.min(requestedMaxTokens, 256);
+  if (!selectedNanoGptModel && parsed.data.content.length > 16384) {
+    return c.json({ ok: false, error: "native_model_prompt_limit_exceeded", inference: "not_started" }, 400);
+  }
   const user = c.get("user");
   const prepared = prepareChatThroughAtomicLayers({ actor: { id: user.id, role: String(user.role), status: String(user.status) }, userMessage: parsed.data.content, conversationId: convId });
   if (!prepared.ok || !prepared.prompt) {
