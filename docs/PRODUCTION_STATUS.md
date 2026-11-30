@@ -30,21 +30,22 @@ Railway devolvió los nombres de variables, pero ocultó sus valores; no se ley�
 - `7b92a315`: si el preflight inicial detecta credencial caducada/revocada, no inicia heartbeat ni polling.
 - `1f4abf4a`: el proceso conserva el gateway privado y su healthcheck activo mientras espera la actualización de credenciales, en lugar de reiniciar el contenedor en bucle.
 - `9975aab5`: el panel GPU Bridge muestra el vencimiento de la credencial, el ID del worker y los pasos exactos para actualizar Railway.
+- `a20201df`: la API incluye `tokenExpiresAt` y `tokenRotatedAt` en el resumen administrativo de PostgreSQL, sin exponer hashes ni secretos.
+- `887a0f69`: la tabla de GPU Bridge muestra si la credencial está vigente, vence en 24 horas, está caducada o no tiene vencimiento registrado.
 
-Los despliegues de inference-agent, admin y web figuran como `SUCCESS`; los cinco servicios aparecen `online` en Railway. Después de la mitigación, los logs muestran solo un `401` de preflight por inicio del agente y no vuelven a mostrar el ciclo repetitivo de heartbeat/poll. El gateway responde `GET /health` con `200` y Railway confirma el healthcheck. Esto **no renueva la credencial ni restaura la inferencia**.
+Los despliegues de API (`a20201df`) y admin (`887a0f69`) figuran como `SUCCESS`. Después de la mitigación, los logs muestran solo un `401` de preflight por inicio del agente y no vuelven a mostrar el ciclo repetitivo de heartbeat/poll. El gateway responde `GET /health` con `200` y Railway confirma el healthcheck. Esto **no demuestra que la inferencia esté restaurada**.
 
-### Recuperación operativa requerida
+### Recuperación operativa: estado parcial
 
-1. Iniciar sesión como administrador en `https://admin.axyronatomic.com`.
-2. Abrir **GPU Bridge** y localizar el worker cuyo ID coincide con `GPU_BRIDGE_WORKER_SESSION_ID` configurado en Railway.
-3. Pulsar **Rotar token**. Esta acción invalida el token anterior y las autorizaciones de trabajos activas.
-4. Copiar inmediatamente el valor de `workerTokenOnce` mostrado una sola vez en el panel. El panel también muestra el vencimiento y el ID del worker. No compartir el token por chat, no guardarlo en Git y almacenarlo solo en un gestor seguro.
-5. En Railway, abrir el servicio `@axyron/inference-agent` → **Variables** y reemplazar únicamente `GPU_BRIDGE_WORKER_TOKEN` por el token nuevo. Mantener el mismo `GPU_BRIDGE_WORKER_SESSION_ID` y `GPU_BRIDGE_BASE_URL`.
-6. Aplicar los cambios y esperar a que el servicio vuelva a desplegarse.
-7. Verificar en logs que el worker inicia sin errores de autenticación y que heartbeat y polling reciben respuestas satisfactorias. Reautorizar los trabajos que lo necesiten, porque la rotación revoca las autorizaciones activas.
-8. Aceptar la recuperación solo después de completar una inferencia real de extremo a extremo.
+- El registro HTTP de producción muestra que `POST /api/admin/gpu-bridge/workers/:id/rotate-token` respondió `200` el 2026-11-30 a las `16:16:06 UTC`. Esto confirma que la API ejecutó una rotación, pero no permite recuperar el token ni demuestra que se copiara correctamente.
+- Railway sigue mostrando los nombres de variables con valores ocultos. No hay evidencia de que `GPU_BRIDGE_WORKER_TOKEN` se haya actualizado.
+- El historial de despliegues del inference-agent no muestra un nuevo despliegue posterior a esa rotación. Tampoco hay heartbeat/poll autenticados posteriores en los logs disponibles.
 
-La rotación del endpoint usa una vigencia predeterminada de 24 horas. Sigue pendiente diseñar y validar una política de renovación operativa antes de depender de este worker continuamente.
+Siguiente paso: en Railway, servicio `@axyron/inference-agent` → **Variables**, reemplazar únicamente `GPU_BRIDGE_WORKER_TOKEN` con el token recién emitido y aplicar/reiniciar el servicio. Mantener `GPU_BRIDGE_WORKER_SESSION_ID` y `GPU_BRIDGE_BASE_URL` sin cambios. No pegar el token en el chat ni en Git.
+
+Después, verificar un nuevo despliegue, preflight sin 401, heartbeat y polling satisfactorios, y una inferencia real end-to-end. Reautorizar los trabajos que lo necesiten, porque la rotación revoca las autorizaciones activas.
+
+La rotación usa una vigencia predeterminada de 24 horas. Sigue pendiente diseñar y validar una política segura de renovación operativa antes de depender de este worker continuamente.
 
 ## Seguridad y límites de verificación
 
