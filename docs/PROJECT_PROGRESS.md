@@ -634,3 +634,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Corregido `apps/api/src/lib/notifications.ts` para que el fallback runtime SQLite cree también `user_notifications_unread_idx`.
 - Con esto quedan alineados migración SQLite, migración PostgreSQL y ambos fallbacks runtime respecto al índice de no leídas.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Admin: eliminar defaults numéricos que ocultaban datos ausentes — 2026-11-30
+
+- Se auditó `apps/web/admin-data.js` y se corrigieron campos donde la ausencia de datos del backend se transformaba en valores numéricos aparentes.
+- Series del resumen, créditos por modelo, grants de suscripción y parámetros de licencias ahora conservan `null` cuando la API no entrega el dato; la UI puede distinguir dato no disponible de cero real.
+- No se alteraron contratos del backend ni se añadieron valores simulados.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** Railway pendiente de completar el despliegue de `main`.
