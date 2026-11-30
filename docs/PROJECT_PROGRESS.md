@@ -1,3 +1,10 @@
+### Billing: validar el plan de la suscripción al liquidar renovaciones — 2026-11-30
+
+- La factura de renovación conserva el `planId` que se utilizó al crear la intención de pago. Antes de extender el período y conceder créditos, el webhook ahora bloquea/lee la suscripción y comprueba que siga perteneciendo al mismo plan.
+- Si el plan cambió mientras la factura estaba pendiente, la liquidación se rechaza con `subscription_plan_changed`; no se extiende el período ni se concede el crédito de un plan distinto. PostgreSQL y SQLite aplican la misma regla (SQLite devuelve conflicto sin confirmar la transacción).
+- El período sigue avanzando únicamente tras la confirmación firmada del proveedor. No se alteró el cálculo de extensión ni la idempotencia de la concesión.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
 ### Billing: reintento seguro tras factura de suscripción cancelada — 2026-11-30
 
 - Corregido `createSubscriptionInvoice`: una factura de suscripción marcada como `canceled` ya no se reutiliza como si siguiera siendo un intento válido.
