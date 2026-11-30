@@ -33,6 +33,30 @@ function messageDto(row: any) {
   };
 }
 
+/** Retry transient notification-store failures without duplicating persisted events. */
+async function persistAdminNotificationWithRetry(input: {
+  id: string;
+  userId: string;
+  kind: string;
+  title: string;
+  message: string;
+  href: string;
+}) {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await createNotificationOnce(input);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 250 * (2 ** attempt)));
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("notification_persistence_failed");
+}
+
 /** Notify every active administrator through the same idempotent in-app/email pipeline. */
 async function notifyActiveAdmins(event: {
   eventId: string;
@@ -46,7 +70,7 @@ async function notifyActiveAdmins(event: {
       : state.sqlite.prepare("SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC").all() as Array<{ id: string }>;
     // Settle each administrator independently: one database failure must not
     // hide the outcome of the remaining deliveries.
-    const results = await Promise.allSettled(admins.map((admin: any) => createNotificationOnce({
+    const results = await Promise.allSettled(admins.map((admin: any) => persistAdminNotificationWithRetry({
       id: event.eventId + ":" + String(admin.id),
       userId: String(admin.id),
       kind: event.kind,
