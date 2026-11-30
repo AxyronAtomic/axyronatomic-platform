@@ -762,6 +762,20 @@ CREATE TABLE IF NOT EXISTS admin_incidents (
 CREATE INDEX IF NOT EXISTS admin_incidents_status_updated_idx ON admin_incidents(status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS admin_incidents_created_idx ON admin_incidents(created_at DESC);
 `) },
+  { id: "0035_user_notifications", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS user_notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  href TEXT,
+  read_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS user_notifications_user_created_idx
+  ON user_notifications(user_id,created_at DESC);
+`) },
   { id: "0034_admin_ip_blocks", up: sqlite => sqlite.exec(`
 CREATE TABLE IF NOT EXISTS admin_ip_blocks (
   id TEXT PRIMARY KEY,
