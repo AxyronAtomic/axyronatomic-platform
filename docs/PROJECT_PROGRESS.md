@@ -569,3 +569,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La metadata del cambio conserva `previousStatus`, `status: pending` y `source: admin_reply`; el cuerpo del mensaje no se copia al audit_log.
 - Esto deja la trazabilidad por ticket capaz de distinguir la respuesta administrativa de la transición de estado que esa respuesta provoca.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+### Soporte: auditoría de reapertura causada por respuesta del cliente — 2026-11-30
+
+- La respuesta de un cliente cambia el ticket a `open`; ese cambio implícito no tenía un evento separado de `support.ticket_status_changed`.
+- PostgreSQL y SQLite ahora registran la transición `previousStatus → open` dentro de la misma transacción que persiste la respuesta.
+- El evento solo se genera cuando el estado anterior no era `open`, evitando ruido cuando el ticket ya estaba abierto.
+- La metadata identifica `source: customer_reply`; el cuerpo de la respuesta no se copia al `audit_log`.
+- Con esto, respuestas administrativas y respuestas de cliente dejan trazable también el cambio de estado que provocan, no solo el mensaje creado.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
