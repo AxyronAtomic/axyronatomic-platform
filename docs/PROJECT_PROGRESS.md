@@ -1,3 +1,10 @@
+### Billing: actualización manual del estado real de pagos — 2026-11-30
+
+- Añadido en la sección de facturas un control explícito para volver a consultar el estado de facturas, suscripciones y saldo desde los endpoints autenticados existentes.
+- El control evita solicitudes simultáneas y muestra el estado de actualización; no interpreta el retorno del navegador como confirmación ni modifica el estado financiero localmente.
+- La sincronización sigue dependiendo de los registros persistidos por el backend y del webhook QvaPay verificado. No se inventa un endpoint de consulta al proveedor ni se activa polling continuo que pueda ocultar retrasos del webhook.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
 ### Billing: verificación real tras retorno de QvaPay — 2026-11-30
 
 - `apps/web/src/pages/Billing.tsx` ahora detecta `?payment=success`/`?payment=cancel` como señales de retorno, pero no las interpreta como confirmación de pago.
