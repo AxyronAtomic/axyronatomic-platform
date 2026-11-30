@@ -650,3 +650,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - No se modificó el contrato del backend ni se introdujeron datos simulados.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados.
 - **Despliegue:** Railway pendiente de verificar para este commit.
+
+
+### Notificaciones: contrato PostgreSQL/SQLite normalizado — 2026-11-30
+
+- `GET /api/auth/notifications` ya devuelve el mismo contrato de campos en PostgreSQL y SQLite: `readAt` y `createdAt` en camelCase.
+- PostgreSQL dejó de devolver simultáneamente `read_at/readAt` y `created_at/createdAt`; el frontend no necesita depender de dos formas del mismo dato.
+- El contador `unreadCount` sigue calculándose directamente sobre todas las notificaciones no leídas del usuario.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
