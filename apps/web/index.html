@@ -14,6 +14,24 @@
 <link rel="stylesheet" href="styles.css">
 <script>(function(){if(location.hostname==="admin.axyronatomic.com"&&(location.pathname==="/"||location.pathname==="/index.html")){location.replace("/admin"+location.search+location.hash)}})()</script>
   <script src="https://jsc.adskeeper.com/site/1122904.js" async></script>
+
+<style id="home-info-additions">
+.home-info-additions{padding:78px 5%;border-top:1px solid rgba(120,160,255,.12)}
+.home-info-heading{max-width:760px;margin:0 auto 34px;text-align:center}
+.home-info-heading h2{margin:8px 0 12px}
+.home-info-heading p{margin:0;opacity:.72;line-height:1.8}
+.home-info-grid{max-width:1180px;margin:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.home-info-card{padding:24px;min-height:220px;display:flex;flex-direction:column}
+.home-info-card h3{margin:18px 0 10px}
+.home-info-card p{opacity:.72;line-height:1.75;margin:0}
+.home-info-card a{margin-top:auto;padding-top:18px;color:#65e6ff;text-decoration:none;font-weight:700}
+.home-info-flow{max-width:1180px;margin:18px auto 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.home-info-flow>div{padding:24px;border:1px solid rgba(120,160,255,.16);background:rgba(8,14,38,.42);border-radius:14px}
+.home-info-flow h3{margin:14px 0 8px}
+.home-info-flow p{margin:0;opacity:.72;line-height:1.75}
+@media(max-width:900px){.home-info-grid,.home-info-flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.home-info-additions{padding:58px 20px}.home-info-grid,.home-info-flow{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 
@@ -211,6 +229,29 @@
       </div>
     </div>
     <div class="adskeeper-carousel-dots" aria-hidden="true"></div>
+  </section>
+
+  <section class="home-info-additions" id="informacion">
+    <div class="home-info-heading">
+      <small class="eyebrow">TODO SOBRE AXYRON ATOMIC</small>
+      <h2>Conoce todo lo que puedes hacer</h2>
+      <p>Información ampliada sobre IA, modelos, créditos, facturación, desarrollo y soporte, sin sustituir las secciones actuales.</p>
+    </div>
+
+    <div class="home-info-grid">
+      <article class="card home-info-card"><small class="eyebrow">01 / IA E INFERENCIA</small><h3>Trabaja con modelos de IA</h3><p>Accede al chat, selecciona modelos disponibles y ejecuta solicitudes de inferencia desde tu espacio de usuario.</p><a href="login.html">Entrar a la plataforma →</a></article>
+      <article class="card home-info-card"><small class="eyebrow">02 / CRÉDITOS</small><h3>Controla tu consumo</h3><p>Consulta tu saldo, revisa el consumo y gestiona tus créditos desde tu cuenta.</p><a href="login.html">Ver mi cuenta →</a></article>
+      <article class="card home-info-card"><small class="eyebrow">03 / FACTURACIÓN</small><h3>Planes y pagos</h3><p>Consulta los planes publicados, suscripciones, facturas y opciones de compra disponibles.</p><a href="pricing.html">Ver precios →</a></article>
+      <article class="card home-info-card"><small class="eyebrow">04 / DEVELOPERS</small><h3>Construye con AXYRON</h3><p>Consulta la documentación y las interfaces disponibles para integrar la plataforma en tus propios proyectos.</p><a href="documentacion.html">Ver documentación →</a></article>
+      <article class="card home-info-card"><small class="eyebrow">05 / SOPORTE</small><h3>Ayuda cuando la necesites</h3><p>Desde tu cuenta puedes abrir solicitudes, consultar su estado y continuar la conversación con soporte.</p><a href="login.html">Acceder a soporte →</a></article>
+      <article class="card home-info-card"><small class="eyebrow">06 / CUENTA</small><h3>Gestiona tu espacio</h3><p>Después de registrarte podrás gestionar tu cuenta, sesiones y funciones privadas habilitadas para tu usuario.</p><a href="registro.html">Crear cuenta →</a></article>
+    </div>
+
+    <div class="home-info-flow">
+      <div><small class="eyebrow">FLUJO REAL</small><h3>De la cuenta al resultado</h3><p>Registro → selección de modelo → solicitud de inferencia → procesamiento → resultado → consumo de créditos.</p></div>
+      <div><small class="eyebrow">TRANSPARENCIA</small><h3>Información antes de usar</h3><p>El catálogo público y la información comercial se consultan desde la Home; el saldo, operaciones y datos privados están dentro de tu cuenta.</p></div>
+      <div><small class="eyebrow">SOPORTE</small><h3>Acompañamiento</h3><p>Si necesitas ayuda, puedes utilizar el área de soporte autenticada para abrir y seguir tus solicitudes.</p></div>
+    </div>
   </section>
 
   <section class="faq" id="soporte">
