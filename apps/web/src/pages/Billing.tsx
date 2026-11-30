@@ -107,11 +107,15 @@ export function Billing() {
         await load();
         return result;
       } else {
+        const billingErrors: Record<string, string> = {
+          pending_subscription_invoice_exists: "Ya existe una factura de suscripción pendiente. Resuélvela o espera su cancelación antes de crear otra para evitar cobros duplicados.",
+          subscription_renewal_invoice_pending: "No se puede cancelar todavía: hay una factura de renovación pendiente. Primero debe resolverse esa factura para evitar un pago sin aplicar.",
+        };
         setMessage(result.status === 0
           ? "No se pudo conectar con el servicio de facturación. Comprueba tu conexión e inténtalo de nuevo."
           : result.status === 401
             ? "Tu sesión ha caducado. Vuelve a iniciar sesión."
-            : "No se pudo completar la operación. Revisa los datos e inténtalo de nuevo.");
+            : billingErrors[String(result.error || "")] || "No se pudo completar la operación. Revisa los datos e inténtalo de nuevo.");
       }
     } catch {
       setMessage("Se produjo un error de conexión. No podemos confirmar el resultado de la operación; revisa el estado antes de volver a intentarlo.");
