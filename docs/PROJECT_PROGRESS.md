@@ -408,3 +408,9 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - OpenAPI actualizado con los dos contratos.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
 
+### Gráficos administrativos conectados a agregados reales — 2026-11-30
+
+- `GET /api/admin/summary` ahora devuelve una serie diaria de nuevos usuarios, inferencias e ingresos pagados para los períodos permitidos (7, 30 y 90 días), calculada directamente en PostgreSQL o SQLite.
+- El mismo resumen devuelve el consumo de créditos agrupado por `providerModelId` real de los trabajos completados; el panel transforma esos resultados para alimentar los gráficos existentes.
+- Se conserva el HTML/CSS y la composición visual del panel. Solo se amplía el contrato de datos entre backend y frontend.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
