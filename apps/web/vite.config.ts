@@ -77,6 +77,17 @@ function securityHeadersPlugin() {
       const headers: Connect.HandleFunction = (req, res, next) => {
         const requestPath = new URL(req.url || "/", "http://localhost").pathname;
         const requestHost = String(req.headers.host || "").split(":")[0].toLowerCase();
+        let decodedPath = requestPath;
+        try { decodedPath = decodeURIComponent(requestPath); } catch { /* malformed paths remain blocked by the raw-path check below */ }
+        const sensitiveProbe = /(?:^|\\/)(?:\\.env(?:\\.[^/]+)?|\\.git(?:\\/|$)|credentials\\.json|secrets?\\.json|id_rsa|id_ed25519|\\.aws(?:\\/|$))(?:\\/|$)/i.test(decodedPath)
+          || /(?:^|\\/)\\.env(?:\\.[^/]+)?(?:\\/|$)/i.test(requestPath);
+        if (sensitiveProbe) {
+          res.statusCode = 404;
+          res.setHeader("Cache-Control", "no-store");
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          res.end("Not Found");
+          return;
+        }
         const adminAssets = new Set(["/admin", "/admin.html", "/admin.js", "/admin.css", "/admin-data.js"]);
         if (adminAssets.has(requestPath) && requestHost !== "admin.axyronatomic.com") {
           res.statusCode = 404;
