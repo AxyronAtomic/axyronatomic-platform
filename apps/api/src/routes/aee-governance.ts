@@ -132,6 +132,11 @@ aeeGovernance.post("/memory", async (c) => {
       source: body.source ?? null,
       expectedPreviousVersion: body.expectedPreviousVersion ?? null,
     };
+    const encoded = JSON.stringify(body.payload);
+    if (encoded === undefined || Buffer.byteLength(encoded, "utf8") > 262144) {
+      return c.json({ ok: false, error: "memory_payload_too_large" }, 413);
+    }
+
     const { authorization } = await services();
     const consumed = await authorization.consumeForAction({
       requestId: body.authorizationRequestId,
@@ -143,11 +148,6 @@ aeeGovernance.post("/memory", async (c) => {
       payload: mutationPayload,
     });
     if (!consumed.consumed) throw new AuthorizationError("request_not_pending");
-
-    const encoded = JSON.stringify(body.payload);
-    if (encoded === undefined || Buffer.byteLength(encoded, "utf8") > 262144) {
-      return c.json({ ok: false, error: "memory_payload_too_large" }, 413);
-    }
 
     const factory = getAeeUnitOfWorkFactory();
     const memory = await factory.withTransaction((uow) => uow.memory.createNextVersion({
