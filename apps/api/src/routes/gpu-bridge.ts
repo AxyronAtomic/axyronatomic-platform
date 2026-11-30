@@ -41,6 +41,7 @@ gpuBridge.get("/summary", async (c) => {
         SELECT id, provider, label, status, readiness,
           hardware_json AS "hardwareJson", capabilities_json AS "capabilitiesJson",
           last_heartbeat_at AS "lastHeartbeatAt", last_metrics_json AS "lastMetricsJson",
+          token_expires_at AS "tokenExpiresAt", token_rotated_at AS "tokenRotatedAt",
           created_at AS "createdAt", updated_at AS "updatedAt"
         FROM worker_sessions ORDER BY created_at DESC
       `),
