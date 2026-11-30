@@ -69,6 +69,7 @@ async function request(path, options = {}) {
   }
   return data;
 }
+let legacyCreditPurchaseIntentKey = null;
 const unsupported = feature => { throw new ApiError(501, feature + ' todavía no tiene un endpoint disponible en el backend.', 'backend_endpoint_missing'); };
 const firstSubscription = async () => {
   const r = await request(CFG.endpoints.subscription);
@@ -407,13 +408,15 @@ async function api(key, o = {}) {
     const credits = Number(o.body?.credits);
     if (!Number.isSafeInteger(credits) || credits < 1 || credits > 100000) throw new ApiError(400, 'Indica una cantidad de créditos válida.', 'invalid_input');
     const id = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2);
-    const idempotencyKey = 'legacy-credit-purchase-' + id;
+    const idempotencyKey = legacyCreditPurchaseIntentKey || ('legacy-credit-purchase-' + id);
+    legacyCreditPurchaseIntentKey = idempotencyKey;
     const r = await request('/billing/credits/purchase-intent', {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
       body: { credits, description: 'AXYRON ATOMIC - compra de créditos' }
     });
     if (!r.paymentUrl) throw new ApiError(503, 'La orden quedó registrada, pero QvaPay no devolvió un enlace de pago. Estado: ' + (r.providerStatus || 'desconocido') + '.', r.providerStatus || 'payment_url_missing');
+    legacyCreditPurchaseIntentKey = null;
     return { ...r, url: r.paymentUrl };
   }
   unsupported('La función ' + key);
