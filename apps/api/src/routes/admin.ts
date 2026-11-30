@@ -125,6 +125,39 @@ admin.get("/credits/ledger", requirePermission("credits:adjust"), async (c) => {
   return c.json({ ok: true, entries: rows });
 });
 
+admin.get("/crypto-receipts", requirePermission("billing:manage"), async (c) => {
+  const limitRaw = c.req.query("limit") ?? "50";
+  const limit = Number(limitRaw);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return c.json({ ok: false, error: "invalid_limit" }, 400);
+  }
+  if (isPg()) {
+    const result = await pg().query(
+      `SELECT r.id,r.invoice_id AS "invoiceId",r.user_id AS "userId",u.email,
+        i.status AS "invoiceStatus",i.kind AS "invoiceKind",r.network,r.asset,r.tx_hash AS "txHash",
+        r.amount_usd_cents AS "amountCents",r.status,r.confirmations,r.block_number AS "blockNumber",
+        r.verified_at AS "verifiedAt",r.created_at AS "createdAt",r.updated_at AS "updatedAt"
+       FROM crypto_payment_receipts r
+       JOIN users u ON u.id=r.user_id
+       JOIN invoices i ON i.id=r.invoice_id
+       ORDER BY r.created_at DESC,r.id DESC LIMIT $1`,
+      [limit],
+    );
+    return c.json({ ok: true, receipts: result.rows });
+  }
+  const rows = state.sqlite.prepare(
+    `SELECT r.id,r.invoice_id AS invoiceId,r.user_id AS userId,u.email,
+      i.status AS invoiceStatus,i.kind AS invoiceKind,r.network,r.asset,r.tx_hash AS txHash,
+      r.amount_usd_cents AS amountCents,r.status,r.confirmations,r.block_number AS blockNumber,
+      r.verified_at AS verifiedAt,r.created_at AS createdAt,r.updated_at AS updatedAt
+     FROM crypto_payment_receipts r
+     JOIN users u ON u.id=r.user_id
+     JOIN invoices i ON i.id=r.invoice_id
+     ORDER BY r.created_at DESC,r.id DESC LIMIT ?`,
+  ).all(limit);
+  return c.json({ ok: true, receipts: rows });
+});
+
 admin.get("/summary", async (c) => {
   const rawDays = c.req.query("days") ?? "30";
   if (!["7", "30", "90"].includes(rawDays)) return c.json({ ok: false, error: "invalid_days_range" }, 400);
