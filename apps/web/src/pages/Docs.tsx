@@ -14,20 +14,27 @@ const sections = [
 const endpointGroups = [
   { title: "Públicos", rows: [
     ["GET", "/api/health", "Estado básico del servicio."],
-    ["GET", "/api/public/models", "Catálogo público y precios de modelos."],
-    ["GET", "/api/billing/public-catalog", "Catálogo público de planes."],
+    ["GET", "/api/public/models", "Metadatos públicos y precios de modelos."],
+    ["GET", "/api/billing/public-catalog", "Catálogo público de planes comerciales."],
+    ["GET", "/api/inference/status", "Estado de preparación de la inferencia; no ejecuta modelos."],
     ["GET", "/api/openapi.json", "Especificación OpenAPI ligera publicada por la API."],
+    ["POST", "/api/auth/register", "Crear una cuenta."],
+    ["POST", "/api/auth/login", "Iniciar sesión."],
   ]},
   { title: "Autenticación requerida", rows: [
     ["GET", "/api/auth/me", "Identidad de la cuenta autenticada."],
-    ["GET", "/api/chat/models", "Catálogo privado de modelos para chat."],
-    ["GET", "/api/chat/conversations", "Conversaciones de la cuenta."],
-    ["POST", "/api/chat/conversations", "Crear una conversación."],
+    ["GET", "/api/chat/models", "Catálogo de modelos para chat; puede responder 503 si el proveedor no está disponible."],
+    ["GET", "/api/chat/conversations", "Listar conversaciones propias."],
+    ["POST", "/api/chat/conversations", "Crear una conversación; título opcional."],
+    ["GET", "/api/chat/conversations/{id}/messages", "Consultar mensajes de una conversación propia."],
+    ["POST", "/api/chat/conversations/{id}/messages", "Enviar mensaje con content y opciones de modelo."],
     ["GET", "/api/billing/credits", "Consultar saldo de créditos."],
-    ["GET", "/api/billing/credits/ledger", "Consultar movimientos de créditos."],
-    ["GET", "/api/billing/invoices", "Consultar facturas."],
-    ["GET", "/api/support/tickets", "Consultar tickets propios."],
-    ["POST", "/api/support/tickets", "Crear un ticket de soporte."],
+    ["GET", "/api/billing/credits/ledger", "Consultar los últimos movimientos de créditos."],
+    ["GET", "/api/billing/invoices", "Consultar facturas propias."],
+    ["GET", "/api/support/tickets", "Listar tickets propios."],
+    ["POST", "/api/support/tickets", "Crear ticket con subject, message y priority opcional."],
+    ["GET", "/api/support/tickets/{id}", "Consultar ticket y mensajes públicos propios."],
+    ["POST", "/api/support/tickets/{id}/replies", "Responder a un ticket propio."],
   ]},
 ];
 
@@ -74,7 +81,7 @@ export function Docs() {
           <article className="docs-section docs-api-section" id="api">
             <span className="docs-section-number">08 / REFERENCIA</span>
             <h2>Referencia de API</h2>
-            <p>Base de API: <code>https://api.axyronatomic.com</code>. Las rutas privadas requieren <code>Authorization: Bearer &lt;token&gt;</code>. Los métodos y contratos completos publicados deben consultarse en OpenAPI.</p>
+            <p>Base de API de producción: <code>https://api.axyronatomic.com</code>. Las rutas privadas requieren <code>Authorization: Bearer &lt;token&gt;</code>. Los métodos y contratos completos publicados deben consultarse en OpenAPI. El estado de inferencia es una consulta informativa: no inicia un trabajo ni garantiza que el runtime esté listo.</p>
             {endpointGroups.map((group) => (
               <div className="docs-endpoint-group" key={group.title}>
                 <h3>{group.title}</h3>
@@ -87,7 +94,7 @@ export function Docs() {
                 ))}
               </div>
             ))}
-            <div className="docs-note"><b>Contrato y disponibilidad</b><span>La especificación ligera puede no describir todos los esquemas de petición y respuesta. La existencia de un endpoint no garantiza que correo, pagos, proveedor de inferencia o runtime externo estén configurados en producción.</span></div>
+            <div className="docs-note"><b>Contrato y disponibilidad</b><span>Para crear un ticket, envía JSON con subject (5–160 caracteres), message (10–5000 caracteres) y priority opcional (low, normal, high o urgent). Para enviar un mensaje al chat, el cuerpo requiere content y admite modelId, maxTokens y temperature opcionales. La especificación ligera puede no describir todos los esquemas de petición y respuesta. La existencia de un endpoint no garantiza que correo, pagos, proveedor de inferencia o runtime externo estén configurados en producción.</span></div>
             <a className="docs-openapi-link" href="https://api.axyronatomic.com/api/openapi.json" target="_blank" rel="noreferrer">Abrir OpenAPI JSON ↗</a>
           </article>
         </div>
