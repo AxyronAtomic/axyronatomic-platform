@@ -11,6 +11,7 @@ export function Billing() {
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [ledgerUnavailable, setLedgerUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refreshingBilling, setRefreshingBilling] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [last, setLast] = useState("");
@@ -63,6 +64,17 @@ export function Billing() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  const refreshBillingState = useCallback(async () => {
+    if (refreshingBilling) return;
+    setRefreshingBilling(true);
+    try {
+      await load();
+      setMessage("Estado de facturas, suscripciones y créditos actualizado desde el servidor.");
+    } finally {
+      setRefreshingBilling(false);
+    }
+  }, [load, refreshingBilling]);
 
   useEffect(() => {
     const payment = new URLSearchParams(window.location.search).get("payment");
@@ -350,6 +362,9 @@ export function Billing() {
 
         <article className="billing-card billing-wide">
           <span className="admin-kicker">OPERACIONES Y FACTURAS</span>
+          <button type="button" disabled={refreshingBilling} onClick={() => void refreshBillingState()}>
+            {refreshingBilling ? "Actualizando estado…" : "Actualizar estado de pagos"}
+          </button>
           {message && <p className="billing-message" role="status">{message} {last && <a href={last} target="_blank" rel="noopener noreferrer">Abrir pago seguro →</a>}</p>}
           {Array.isArray(data?.invoices) && data.invoices.length ? <div className="billing-ledger" aria-label="Facturas recientes">
             {data.invoices.map((invoice: any, index: number) => {
