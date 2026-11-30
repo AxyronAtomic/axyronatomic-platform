@@ -9,6 +9,7 @@ export function Billing() {
   const [credits, setCredits] = useState(100);
   const [balance, setBalance] = useState<number | null>(null);
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
+  const [ledgerUnavailable, setLedgerUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -51,9 +52,10 @@ export function Billing() {
     setSubs(Array.isArray(subscriptions?.subscriptions) ? subscriptions.subscriptions : []);
     setBalance(creditsResult?.ok && Number.isFinite(Number(creditsResult.balance)) ? Number(creditsResult.balance) : null);
     setLedgerEntries(Array.isArray(ledgerResult?.entries) ? ledgerResult.entries : []);
+    setLedgerUnavailable(!ledgerResult?.ok);
     setCryptoMethods(Array.isArray(cryptoMethodsResult?.methods) ? cryptoMethodsResult.methods : []);
     setCryptoMethodsUnavailable(!cryptoMethodsResult?.ok);
-    const failed = !invoices?.ok || !price?.ok || !availablePlans?.ok || !subscriptions?.ok || !creditsResult?.ok;
+    const failed = !invoices?.ok || !price?.ok || !availablePlans?.ok || !subscriptions?.ok || !creditsResult?.ok || !ledgerResult?.ok;
     setLoadError(failed);
     setLoading(false);
   }, []);
@@ -281,7 +283,7 @@ export function Billing() {
 
         <article className="billing-card billing-wide">
           <span className="admin-kicker">MOVIMIENTOS DE CRÉDITOS</span>
-          {ledgerEntries.length ? <div className="billing-ledger">
+          {ledgerUnavailable ? <p className="muted">No se pudo consultar el historial de movimientos. Actualiza la información para volver a intentarlo.</p> : ledgerEntries.length ? <div className="billing-ledger">
             {ledgerEntries.map((entry, index) => {
               const amount = Number(entry.amount);
               const balanceAfter = Number(entry.balance_after ?? entry.balanceAfter);
