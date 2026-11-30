@@ -1,3 +1,11 @@
+### Registro administrativo de incidentes conectado de extremo a extremo — 2026-11-30
+
+- Creada la migración PostgreSQL `0033_admin_incidents.sql` y la migración SQLite equivalente para persistir incidentes administrativos reales.
+- Añadidos endpoints protegidos `GET /api/admin/incidents`, `POST /api/admin/incidents` y `PATCH /api/admin/incidents/:id`.
+- El panel Estado del sistema consume el registro real y permite crear incidentes y marcar incidentes como resueltos sin modificar el diseño del panel.
+- La interfaz distingue entre “sin incidentes” y “registro no disponible”; no sustituye un fallo del backend por una lista vacía ficticia.
+- **Pruebas:** no ejecutadas, según la instrucción del proyecto. **CI/Actions:** no utilizados.
+
 ### Integridad de datos del estado del sistema — 2026-11-30
 
 - Eliminado el campo `incidents: []` generado artificialmente por `admin-data.js`; no representaba un registro real de incidentes del backend.
