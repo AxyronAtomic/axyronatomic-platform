@@ -87,6 +87,65 @@ aeeGovernance.get("/memory", async (c) => {
   }
 });
 
+aeeGovernance.get("/memory/:namespace/:kind/:key/integrity", async (c) => {
+  try {
+    const namespace = c.req.param("namespace");
+    const kind = c.req.param("kind");
+    const key = c.req.param("key");
+    const factory = getAeeUnitOfWorkFactory();
+    const result = await factory.withTransaction(async (uow) => {
+      const current = await uow.memory.getCurrent({ namespace, kind, key });
+      if (!current) return { found: false as const };
+      const maxVersions = 1000;
+      if (current.version > maxVersions) {
+        return {
+          found: true as const,
+          status: "incomplete" as const,
+          verified: false,
+          checkedVersions: 0,
+          totalVersions: current.version,
+          reason: "memory_history_exceeds_verification_limit",
+          currentVersion: current.version,
+        };
+      }
+      const issues: Array<{ version: number; code: string }> = [];
+      let previous: Awaited<ReturnType<typeof uow.memory.getVersion>> = null;
+      let checkedVersions = 0;
+      for (let version = 1; version <= current.version; version++) {
+        const record = await uow.memory.getVersion({ namespace, kind, key, version });
+        if (!record) {
+          issues.push({ version, code: "version_missing" });
+          previous = null;
+          continue;
+        }
+        checkedVersions++;
+        if (version === 1 && record.parentId !== null) {
+          issues.push({ version, code: "unexpected_parent" });
+        } else if (version > 1 && (!previous || record.parentId !== previous.id)) {
+          issues.push({ version, code: "parent_link_mismatch" });
+        }
+        if (record.contentHash !== createMemoryContentHash(record.payload)) {
+          issues.push({ version, code: "content_hash_mismatch" });
+        }
+        previous = record;
+      }
+      return {
+        found: true as const,
+        status: issues.length === 0 ? "verified" as const : "integrity_error" as const,
+        verified: issues.length === 0 && checkedVersions === current.version,
+        checkedVersions,
+        totalVersions: current.version,
+        currentVersion: current.version,
+        issues,
+      };
+    });
+    if (!result.found) return c.json({ ok: false, error: "memory_not_found" }, 404);
+    return c.json({ ok: true, integrity: result });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
 aeeGovernance.get("/memory/:namespace/:kind/:key", async (c) => {
   try {
     const namespace = c.req.param("namespace");
