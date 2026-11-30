@@ -467,3 +467,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Solo muestra milisegundos cuando ambas marcas existen y el intervalo es válido; trabajos sin marcas o con datos incoherentes siguen mostrando `—`.
 - Tokens permanecen sin dato cuando el registro no aporta un contador real; no se estima a partir del texto de entrada o salida.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Auditoría de soporte: historial paginado desde PostgreSQL/SQLite — 2026-11-30
+
+- Añadido `GET /api/admin/support/audit`, protegido por autenticación administrativa y permiso `admin:read`.
+- El endpoint filtra acciones `support.*` y objetivos `support_ticket` / `support_notification_outbox`, obtiene el total y pagina en base de datos; admite búsqueda acotada por acción, objetivo e identidad del actor.
+- La interfaz usa este endpoint cuando se selecciona el filtro «Soporte», por lo que ya no depende del límite de 100 eventos del resumen general. La vista «Todas» conserva el resumen administrativo existente.
+- La consulta devuelve metadatos de auditoría y correo del actor, no cuerpos de mensajes ni detalles de notificaciones.
+- OpenAPI actualizado. **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
