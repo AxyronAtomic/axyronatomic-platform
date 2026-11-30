@@ -206,17 +206,27 @@ function NotificationCenter() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const refreshInFlight = React.useRef(false);
+
   async function refresh(quiet = false) {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
     if (!quiet) setLoading(true);
-    const result = await api("/api/auth/notifications", { auth: true });
-    if (result.ok && Array.isArray(result.notifications)) {
-      setItems(result.notifications);
-      setUnread(Number(result.unreadCount || 0));
-      setError("");
-    } else if (result.status !== 401) {
-      setError("No se pudieron cargar las notificaciones.");
+    try {
+      const result = await api("/api/auth/notifications", { auth: true });
+      if (result?.ok && Array.isArray(result.notifications)) {
+        setItems(result.notifications);
+        setUnread(Number(result.unreadCount || 0));
+        setError("");
+      } else if (result?.status !== 401) {
+        setError("No se pudieron cargar las notificaciones.");
+      }
+    } catch {
+      setError("No se pudieron cargar las notificaciones. Comprueba tu conexión e inténtalo de nuevo.");
+    } finally {
+      refreshInFlight.current = false;
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   useEffect(() => {
@@ -234,20 +244,28 @@ function NotificationCenter() {
 
   async function markRead(item: UserNotification) {
     if (item.read_at || item.readAt) return;
-    const result = await api("/api/auth/notifications/" + encodeURIComponent(item.id) + "/read", { method: "POST", auth: true });
-    if (result.ok) {
+    try {
+      const result = await api("/api/auth/notifications/" + encodeURIComponent(item.id) + "/read", { method: "POST", auth: true });
+      if (!result?.ok) throw new Error("mark_read_failed");
       setItems(current => current.map(entry => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
       setUnread(value => Math.max(0, value - 1));
+      setError("");
+    } catch {
+      setError("No se pudo actualizar esta notificación. Inténtalo de nuevo.");
     }
   }
 
   async function markAllRead() {
-    const result = await api("/api/auth/notifications/read-all", { method: "POST", auth: true });
-    if (result.ok) {
+    try {
+      const result = await api("/api/auth/notifications/read-all", { method: "POST", auth: true });
+      if (!result?.ok) throw new Error("mark_all_read_failed");
       const now = new Date().toISOString();
       setItems(current => current.map(item => ({ ...item, readAt: item.read_at || item.readAt || now })));
       setUnread(0);
-    } else setError("No se pudieron marcar como leídas.");
+      setError("");
+    } catch {
+      setError("No se pudieron marcar como leídas. Inténtalo de nuevo.");
+    }
   }
 
   const dateLabel = (item: UserNotification) => {
