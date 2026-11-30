@@ -59,19 +59,31 @@ chat.post("/conversations/:id/messages", async (c) => {
   if (!conv) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  const parsed = z.object({ content: z.string().min(1).max(16384), modelId: z.string().min(1).max(180).optional(), maxTokens: z.number().int().min(1).max(256).optional(), temperature: z.number().gt(0).max(2).optional() }).safeParse(bodyRes.data);
+  const parsed = z.object({ content: z.string().min(1).max(65536), modelId: z.string().min(1).max(180).optional(), maxTokens: z.number().int().min(1).max(8192).optional(), temperature: z.number().gt(0).max(2).optional() }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const selectedModelId = parsed.data.modelId || "auto-model";
+  let selectedNanoGptModel: any = null;
   if (selectedModelId !== "auto-model") {
     try {
       const catalog = await getNanoGptModelCatalog();
-      if (!catalog.some((model: any) => model.id === selectedModelId)) {
+      selectedNanoGptModel = catalog.find((model: any) => model.id === selectedModelId) ?? null;
+      if (!selectedNanoGptModel) {
         return c.json({ ok: false, error: "model_not_available", inference: "not_started" }, 400);
       }
     } catch {
       return c.json({ ok: false, error: "model_catalog_unavailable", inference: "not_started" }, 503);
     }
   }
+  const requestedMaxTokens = parsed.data.maxTokens ?? 256;
+  const nanoGptOutputCeiling = Math.min(
+    8192,
+    Number.isSafeInteger(Number(selectedNanoGptModel?.maxOutputTokens)) && Number(selectedNanoGptModel?.maxOutputTokens) > 0
+      ? Number(selectedNanoGptModel.maxOutputTokens)
+      : 8192,
+  );
+  const effectiveMaxTokens = selectedNanoGptModel
+    ? Math.min(requestedMaxTokens, nanoGptOutputCeiling)
+    : Math.min(requestedMaxTokens, 256);
   const user = c.get("user");
   const prepared = prepareChatThroughAtomicLayers({ actor: { id: user.id, role: String(user.role), status: String(user.status) }, userMessage: parsed.data.content, conversationId: convId });
   if (!prepared.ok || !prepared.prompt) {
@@ -90,7 +102,7 @@ chat.post("/conversations/:id/messages", async (c) => {
     modelSha256: authorizedModel.sha256 || "",
     ...(selectedModelId !== "auto-model" ? { providerModelId: selectedModelId } : {}),
     prompt: prepared.prompt,
-    maxTokens: parsed.data.maxTokens ?? Math.min(256, maxTokensHard()),
+    maxTokens: effectiveMaxTokens,
     temperature: parsed.data.temperature ?? 0.2,
   };
   const v = orchestrator.validate(req);
