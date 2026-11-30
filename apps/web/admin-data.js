@@ -555,7 +555,7 @@ async function api(key, o = {}) {
           receiptAmount: Number(item.receiptAmountCents || 0) / 100,
           receiptId: item.receiptId || '',
           reconciliationStatus: normalizedStatus,
-          issues: normalizedStatus === 'attention' ? [rawStatus] : [],
+          issues: Array.isArray(item.issues) ? item.issues : (normalizedStatus === 'attention' ? [rawStatus] : []),
           txHash: item.txHash || '',
           paidAt: dateValue(item.paidAt),
           created: dateValue(item.invoiceCreatedAt)
