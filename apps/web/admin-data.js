@@ -725,7 +725,7 @@ async function api(key, o = {}) {
       providers: [],
       items: (r.models || []).map(m => ({
         id: m.id, name: m.name || m.id, provider: m.provider || '—',
-        status: 'Operativo', enabled: true,
+        status: 'En catálogo', enabled: null,
         cost: m.customerPricing?.inputPerMillion != null ? ('$' + Number(m.customerPricing.inputPerMillion).toFixed(4) + ' / 1M tokens') : '—',
         calls: '—'
       }))
