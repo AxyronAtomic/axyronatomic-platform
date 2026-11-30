@@ -374,6 +374,7 @@ export const aeeWorkerTasks = sqliteTable("aee_worker_tasks", {
   taskJson: text("task_json").notNull(),
   attempts: integer("attempts").notNull().default(0),
   maxAttempts: integer("max_attempts").notNull(),
+  availableAtMs: integer("available_at_ms").notNull().default(0),
   workerId: text("worker_id").references(() => aeeWorkers.id),
   assignedAtMs: integer("assigned_at_ms"),
   leaseExpiresAtMs: integer("lease_expires_at_ms"),
