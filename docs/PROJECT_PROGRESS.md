@@ -381,3 +381,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Añadida regresión PostgreSQL para ese estado terminal exacto.
 - No se cambió la semántica de los fallos pre-handler distintos de `receipt busy`: el contrato actual trata esos claims como intentos de entrega; `receipt busy` es la excepción porque no llegó a ejecutar el handler y usa `defer()`.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### Outbox persistente de notificaciones de soporte — 2026-11-30
+
+- Añadida la migración PostgreSQL `0033_support_notification_outbox` con estados `pending/processing/delivered/dead_letter`, leases, contador de intentos, backoff y campos de diagnóstico.
+- La creación de tickets y las respuestas de clientes insertan el evento de notificación dentro de la misma transacción que guarda el cambio de soporte. En PostgreSQL ya no dependen de un envío inmediato posterior al commit.
+- Añadido un worker independiente del subsistema AEE: reclama filas con `FOR UPDATE SKIP LOCKED`, evita ticks solapados, recupera leases expiradas, reintenta hasta ocho veces y mueve los fallos terminales a dead-letter.
+- Las notificaciones a administradores reutilizan `createNotificationOnce` e identificadores idempotentes por evento/administrador. SQLite conserva el envío inmediato existente.
+- El servidor inicia el worker solo en runtime PostgreSQL y espera su parada antes de cerrar el pool.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
