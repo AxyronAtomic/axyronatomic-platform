@@ -602,3 +602,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Cuando la API no entrega el valor, el dato queda como ausente y la capa visual puede mostrar `—`, manteniendo la distinción entre cero real y dato no disponible.
 - No se modificó el backend ni se introdujeron valores simulados.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** pendiente de verificación de Railway.
+
+
+### Notificaciones de usuario: migración PostgreSQL y índice de no leídas — 2026-11-30
+
+- Añadida la migración PostgreSQL `0035_user_notifications.sql` para crear de forma explícita la tabla `user_notifications` antes de depender de la creación defensiva en runtime.
+- La migración crea los índices de ordenación por usuario y de notificaciones no leídas; esto alinea el esquema persistente con las consultas reales de `/api/auth/notifications` y `/api/auth/notifications/read-all`.
+- SQLite conserva la migración `0035_user_notifications` y ahora incluye también el índice `user_notifications_unread_idx` para la misma ruta de lectura.
+- La creación defensiva de `createNotificationOnce` se mantiene como compatibilidad/recovery y no se elimina.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
