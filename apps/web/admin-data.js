@@ -125,7 +125,7 @@ function normalizeSubscriptions(rows, users, plans) {
     user: userById.get(pick(s, 'user_id', 'userId')) || pick(s, 'user_id', 'userId') || '—',
     plan: plan?.name || pick(s, 'plan_id', 'planId') || '—',
     status: statusLabel(s.status),
-    price: plan ? Number(pick(plan, 'price_cents', 'priceCents') || 0) / 100 : null,
+    price: plan && pick(plan, 'price_cents', 'priceCents') != null ? Number(pick(plan, 'price_cents', 'priceCents')) / 100 : null,
     renewal: dateValue(pick(s, 'current_period_end', 'currentPeriodEnd'))
   });
   });
@@ -136,7 +136,7 @@ function normalizeInvoices(rows, users) {
     id: i.id,
     date: dateValue(pick(i, 'created_at', 'createdAt')),
     user: userById.get(pick(i, 'user_id', 'userId')) || pick(i, 'user_id', 'userId') || '—',
-    amount: Number(pick(i, 'amount_cents', 'amountCents') || 0) / 100,
+    amount: pick(i, 'amount_cents', 'amountCents') == null ? null : Number(pick(i, 'amount_cents', 'amountCents')) / 100,
     currency: pick(i, 'currency') || 'USD',
     method: pick(i, 'provider') || '—',
     status: statusLabel(i.status),
@@ -579,10 +579,11 @@ async function api(key, o = {}) {
     return result;
   }
   if (key === 'overview') {
-    const [s, h, inf] = await Promise.all([
+    const [s, h, inf, support] = await Promise.all([
       summary(Number(o.query?.days) || 30),
       request(CFG.endpoints.systemStatus).catch(() => ({ ok: false })),
-      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } }))
+      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } })),
+      request('/admin/support/tickets?limit=1').catch(() => ({ total: null }))
     ]);
     const stats = s.stats || {};
     return {
@@ -591,7 +592,7 @@ async function api(key, o = {}) {
         mrr: stats.mrrCents == null ? null : Number(stats.mrrCents) / 100,
         revenue: stats.revenueCents == null ? null : Number(stats.revenueCents) / 100,
         credits: stats.credits == null ? null : Number(stats.credits),
-        inferences: Number(stats.inferences ?? NaN), tickets: null
+        inferences: Number(stats.inferences ?? NaN), tickets: support.total == null ? null : Number(support.total)
       },
       services: [
         { name: 'API de AXYRON', status: h.ok ? 'ok' : 'down' },
@@ -792,8 +793,8 @@ async function api(key, o = {}) {
         id: m.id,
         name: m.name || m.id,
         provider: m.provider || '—',
-        status: 'En catálogo',
-        enabled: null,
+        status: m.enabled === true ? 'Activo' : m.enabled === false ? 'Desactivado' : 'En catálogo',
+        enabled: m.enabled == null ? null : Boolean(m.enabled),
         cost: m.customerPricing?.inputPerMillion != null
           ? Number(m.customerPricing.inputPerMillion).toFixed(4) + ' / 1M tokens'
           : '—',
