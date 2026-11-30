@@ -248,9 +248,9 @@ async function api(key, o = {}) {
     const reason = String(o.body?.reason || '').trim();
     if (!Number.isSafeInteger(amount) || amount === 0 || Math.abs(amount) > 1000000) throw new ApiError(400, 'Indica una cantidad entera entre 1 y 1.000.000.', 'invalid_adjustment');
     if (reason.length < 3) throw new ApiError(400, 'El motivo debe tener al menos 3 caracteres.', 'invalid_reason');
-    const s = await summary();
-    const target = (s.users || []).find(u => u.id === emailOrId || u.email === emailOrId);
-    if (!target) throw new ApiError(404, 'No se encontró el usuario entre los últimos 100 registros del backend.', 'user_not_found');
+    const lookup = await request('/admin/users/lookup?q=' + encodeURIComponent(emailOrId));
+    const target = lookup?.user;
+    if (!target?.id) throw new ApiError(404, 'No se encontró una cuenta con ese ID o correo exacto.', 'user_not_found');
     const idempotencyKey = 'admin-' + crypto.randomUUID();
     const result = await request('/admin/credits/adjust', {
       method: 'POST',
