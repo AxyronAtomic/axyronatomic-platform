@@ -309,7 +309,8 @@ async function createSubscriptionInvoice(
         const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
         if (lockedUser.rowCount !== 1) throw new Error("subscription_user_not_found");
         const pendingInvoice = await cx.query(
-          "SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' LIMIT 1",
+          `SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending'
+           AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1`,
           [userId],
         );
         if (pendingInvoice.rowCount) throw new Error("pending_subscription_invoice_exists");
@@ -556,7 +557,8 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
             || String(current.plan_id) !== String(plan.id)) throw new Error("renewable_subscription_not_found");
         }
         const pendingInvoice = await cx.query(
-          "SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' LIMIT 1",
+          `SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending'
+           AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1`,
           [userId],
         );
         if (pendingInvoice.rowCount) throw new Error("pending_subscription_invoice_exists");
@@ -925,7 +927,8 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
       if (!subscription || !["active", "past_due"].includes(String(subscription.status))) return "not_cancellable";
       const pendingRenewal = await cx.query(
         `SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending'
-         AND meta_json->>'subscriptionAction'='renewal' AND meta_json->>'subscriptionId'=$2 LIMIT 1`,
+         AND meta_json->>'subscriptionAction'='renewal' AND meta_json->>'subscriptionId'=$2
+         AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1`,
         [userId, subscriptionId],
       );
       if (pendingRenewal.rowCount) return "pending_invoice";
