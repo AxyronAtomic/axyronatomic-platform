@@ -619,3 +619,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Esto evita que una base antigua creada mediante el fallback de runtime quede con un esquema funcional pero distinto al de la migración `0035_user_notifications`.
 - No se cambió la semántica de idempotencia ni el envío de email: el registro in-app sigue siendo la fuente persistida y Resend conserva su misma clave de idempotencia.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### API Admin: eliminar registro duplicado de rutas — 2026-11-30
+
+- Se detectaron dos juegos de rutas administrativas idénticas en `apps/api/src/routes/admin.ts` para conciliación QvaPay, recuperación de inferencias, planes, asignación de suscripciones, lookup/ajuste de créditos, estado de usuarios, roles e intentos de login.
+- Se eliminó únicamente el segundo bloque duplicado; las rutas funcionales originales permanecen sin cambios.
+- Esto evita mantener código administrativo muerto/duplicado y reduce el riesgo de divergencia futura entre dos implementaciones de la misma ruta.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** Railway iniciado automáticamente desde `main`; pendiente de resultado final.
