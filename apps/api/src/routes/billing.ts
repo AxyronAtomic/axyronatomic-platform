@@ -424,12 +424,16 @@ async function createSubscriptionInvoice(
 
 
 billing.get("/subscriptions/crypto-methods", async (c) => {
+  // Crypto settlement currently persists receipts and activates subscriptions in PostgreSQL.
+  // Never advertise a configured wallet method when this deployment cannot settle it.
+  if (!isPg()) return c.json({ ok: true, methods: [], unavailableReason: "crypto_settlement_requires_postgres" });
   const methods = trustWalletConfigFromEnv(process.env as Record<string, string | undefined>)
     .map((method) => ({ network: method.network, asset: method.asset, standard: method.standard }));
   return c.json({ ok: true, methods });
 });
 
 billing.post("/subscriptions/crypto-intent", async (c) => {
+  if (!isPg()) return c.json({ ok: false, error: "crypto_settlement_requires_postgres" }, 503);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large"
     ? jsonErrorResponse(c, bodyRes.error)
