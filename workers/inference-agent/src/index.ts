@@ -29,6 +29,10 @@ let inferenceInProgress = false;
 
 function mustEnv(name: string): string { const value = process.env[name]?.trim(); if (!value) throw new Error(`missing_${name.toLowerCase()}`); return value; }
 function boundedInt(value: string | undefined, fallback: number, min: number, max: number): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed)) return fallback; return Math.min(max, Math.max(min, parsed)); }
+function isPermanentWorkerAuthError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /worker_token_expired|worker_unauthorized|worker_revoked/.test(message);
+}
 async function runtime(path: string, init: RequestInit = {}, timeoutMs = 30000): Promise<any> {
   const response = await fetch(`${runtimeUrl.replace(/\/$/, "")}${path}`, {
     ...init,
@@ -123,6 +127,10 @@ async function heartbeatLoop() {
       if (result?.ok === false) throw new Error(String(result.error ?? "heartbeat_rejected"));
     } catch (error) {
       console.error(JSON.stringify({ level: "warn", event: "inference_agent_heartbeat_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+      if (isPermanentWorkerAuthError(error)) {
+        console.error(JSON.stringify({ level: "error", event: "inference_agent_stopping_invalid_worker_credential" }));
+        stopping = true;
+      }
     }
     await new Promise(resolve => setTimeout(resolve, heartbeatIntervalMs));
   }
@@ -188,6 +196,10 @@ async function main() {
       if (polled.ok && polled.authorizedJob) await processJob(polled.authorizedJob as AuthorizedJob);
     } catch (error) {
       console.error(JSON.stringify({ level: "warn", event: "inference_agent_cycle_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+      if (isPermanentWorkerAuthError(error)) {
+        console.error(JSON.stringify({ level: "error", event: "inference_agent_stopping_invalid_worker_credential" }));
+        stopping = true;
+      }
     }
     await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
   }
