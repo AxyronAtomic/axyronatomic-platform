@@ -88,6 +88,7 @@
           });
         }
         modelTableBody.replaceChildren(fragment);
+        startModelCarousel();
         modelCount.textContent = data.count.toLocaleString('es-ES');
         modelCountLabel.textContent = data.count === 1 ? 'modelo activo' : 'modelos activos';
         if (modelCatalogUpdated) {
