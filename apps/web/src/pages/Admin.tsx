@@ -114,6 +114,7 @@ export function Admin() {
     const tags = ["admin"];
     const source = "admin-ui";
     const mutationPayload = { namespace, kind, key, payload, tags, source, expectedPreviousVersion: null };
+    const authorizationNonce = crypto.randomUUID();
     const authorization = await api("/api/aee/governance/authorize", {
       method: "POST",
       auth: true,
@@ -122,7 +123,7 @@ export function Admin() {
         action: "memory_write",
         resource: { type: "aee_memory", id: `${namespace}:${kind}:${key}` },
         payload: mutationPayload,
-        nonce: crypto.randomUUID(),
+        nonce: authorizationNonce,
         idempotencyKey: crypto.randomUUID(),
       }),
     }).catch((e: unknown) => ({ ok: false, error: String(e) }));
@@ -137,7 +138,7 @@ export function Admin() {
       body: JSON.stringify({
         ...mutationPayload,
         authorizationRequestId: requestId,
-        authorizationNonce: crypto.randomUUID(),
+        authorizationNonce,
       }),
     }).catch((e: unknown) => ({ ok: false, error: String(e) }));
     if (result?.ok) {
@@ -149,6 +150,7 @@ export function Admin() {
   }
   async function phasePost(_url:string, _body:any){ setPhaseMsg("Las mutaciones AEE requieren autorización gobernada; esta vista solo ejecuta acciones con contrato explícito."); }
   async function runAeeAction() {
+    const authorizationNonce = crypto.randomUUID();
     const authorization = await api("/api/aee/governance/authorize", {
       method: "POST",
       auth: true,
@@ -157,7 +159,7 @@ export function Admin() {
         action: aeeAction,
         resource: { type: aeeEngine === "atomic_core" ? "aee_core" : `aee_${aeeEngine}`, id: "core" },
         payload: {},
-        nonce: crypto.randomUUID(),
+        nonce: authorizationNonce,
         idempotencyKey: crypto.randomUUID(),
       }),
     });
@@ -173,7 +175,7 @@ export function Admin() {
         action: aeeAction,
         payload: {},
         authorizationRequestId: authorization.authorization.requestId,
-        authorizationNonce: crypto.randomUUID(),
+        authorizationNonce,
       }),
     });
     setAeeResult(execution);
