@@ -18,7 +18,6 @@ a{color:inherit;text-decoration:none}ul,ol{list-style:none}button,input,select,t
 .dash{--side:256px;--card:rgba(14,26,72,.55);--card2:rgba(5,10,38,.6)}
 html[data-theme="light"] .dash{--card:rgba(255,255,255,.85);--card2:rgba(235,241,255,.8)}
 .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.demo{position:sticky;top:0;z-index:70;padding:.35rem 1rem;text-align:center;font-size:.72rem;font-weight:700;letter-spacing:.04em;background:#f5b301;color:#201500}
 .app{display:grid;grid-template-columns:var(--side) 1fr;min-height:100vh}
 .side{position:sticky;top:0;height:100vh;overflow-y:auto;padding:1.1rem .9rem;border-right:1px solid var(--line);background:var(--card2);backdrop-filter:blur(14px)}
 .side .brand{padding:.2rem .5rem 1rem}
@@ -30,7 +29,6 @@ html[data-theme="light"] .dash{--card:rgba(255,255,255,.85);--card2:rgba(235,241
 .shell{min-width:0}
 .top{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:.8rem;padding:.7rem clamp(1rem,3vw,2rem);background:rgba(3,6,23,.6);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 html[data-theme="light"] .top{background:rgba(243,246,255,.8)}
-.demo:not([hidden])~.app .top{top:26px}
 .icon-btn{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);display:grid;place-items:center;cursor:pointer}
 #burger{display:none}
 .search{flex:1;max-width:420px;display:flex;align-items:center;gap:.5rem;padding:0 .8rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted)}
