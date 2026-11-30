@@ -171,51 +171,96 @@ export function OAuthCallbackPage() {
 }
 
 
+function validCoreRedirectUri(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:"
+      && !url.username && !url.password && !url.search && !url.hash
+      && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
+      && url.pathname === "/callback"
+      && !!url.port && Number(url.port) >= 1 && Number(url.port) <= 65535;
+  } catch {
+    return false;
+  }
+}
+
 export function CoreAuthorizePage() {
-  const [message, setMessage] = useState("Preparando autorización segura…");
+  const [message, setMessage] = useState("");
+  const [request, setRequest] = useState<{ redirectUri: string; state: string; codeChallenge: string } | null>(null);
+  const [authorized, setAuthorized] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+
   useEffect(() => {
-    let cancelled = false;
     const params = new URLSearchParams(window.location.search);
     const redirectUri = params.get("redirect_uri") || "";
     const state = params.get("state") || "";
     const codeChallenge = params.get("code_challenge") || "";
-    if (!redirectUri || !state || !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge)) {
-      setMessage("Solicitud de autorización inválida.");
+    if (!validCoreRedirectUri(redirectUri) || !state || state.length > 256 || !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge)) {
+      setMessage("La solicitud de conexión no es válida. Vuelve a iniciarla desde AXYRON-CYBER-CORE.");
       return;
     }
-    const token = localStorage.getItem("axyron_token");
+    setRequest({ redirectUri, state, codeChallenge });
+    const token = localStorage.getItem("axyron_token") || localStorage.getItem("axyron.token");
+    setAuthenticated(!!token);
     if (!token) {
       localStorage.setItem("axyron_core_auth_return", window.location.href);
-      setMessage("Necesitas iniciar sesión en AXYRON ATOMIC para autorizar AXYRON-CORE.");
-      return;
+      setMessage("Inicia sesión para revisar y aprobar la conexión de AXYRON-CYBER-CORE.");
     }
-    api("/api/core/oauth/authorize", {
-      method: "POST",
-      auth: true,
-      body: JSON.stringify({ redirectUri, codeChallenge }),
-    }).then((result) => {
-      if (cancelled) return;
+  }, []);
+
+  async function approveConnection() {
+    if (!request || !authenticated || submitting || authorized) return;
+    setSubmitting(true);
+    setMessage("Procesando tu aprobación…");
+    try {
+      const result = await api("/api/core/oauth/authorize", {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ redirectUri: request.redirectUri, codeChallenge: request.codeChallenge }),
+      });
       if (!result.ok || typeof result.code !== "string") {
         if (result.error === "unauthorized") {
-          localStorage.removeItem("axyron_token"); localStorage.removeItem("axyron.token");
+          localStorage.removeItem("axyron_token");
+          localStorage.removeItem("axyron.token");
           localStorage.setItem("axyron_core_auth_return", window.location.href);
-          setMessage("La sesión expiró. Inicia sesión de nuevo para continuar.");
+          setAuthenticated(false);
+          setMessage("Tu sesión expiró. Inicia sesión de nuevo para aprobar la conexión.");
         } else {
-          setMessage("No se pudo autorizar AXYRON-CORE.");
+          setMessage("No se pudo completar la autorización. No se ha conectado el dispositivo.");
         }
         return;
       }
-      const target = new URL(redirectUri);
+      const target = new URL(request.redirectUri);
       target.searchParams.set("code", result.code);
-      target.searchParams.set("state", state);
+      target.searchParams.set("state", request.state);
+      setAuthorized(true);
       window.location.replace(target.toString());
-    }).catch(() => { if (!cancelled) setMessage("No se pudo completar la autorización."); });
-    return () => { cancelled = true; };
-  }, []);
+    } catch {
+      setMessage("No se pudo completar la autorización. Inténtalo de nuevo.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return <section className="auth-screen"><div className="auth-card">
-    <span className="admin-kicker">AXYRON CORE / AUTHORIZATION</span>
-    <h2>Autorizar AXYRON-CORE</h2>
-    <p className="auth-message" role="status">{message}</p>
-    {!localStorage.getItem("axyron_token") && <Link to="/auth/login">Iniciar sesión</Link>}
+    <span className="admin-kicker">AXYRON CORE / CONEXIÓN SEGURA</span>
+    <h2>Conectar AXYRON-CYBER-CORE</h2>
+    {request && authenticated && !authorized ? <>
+      <p className="auth-message">AXYRON-CYBER-CORE solicita vincular este equipo con tu cuenta de AXYRON ATOMIC.</p>
+      <ul>
+        <li>Verificar tu suscripción y licencia de AXYRON-CYBER-CORE.</li>
+        <li>Registrar y administrar la instalación de este dispositivo.</li>
+      </ul>
+      <p className="auth-message">La conexión solo continuará si pulsas «Autorizar conexión».</p>
+      <button type="button" className="button button-primary" onClick={() => void approveConnection()} disabled={submitting}>
+        {submitting ? "Autorizando…" : "Autorizar conexión"}
+      </button>
+      <p><Link to="/">No autorizar · Volver al sitio</Link></p>
+    </> : <>
+      <p className="auth-message" role="status">{message || (authorized ? "Autorización completada." : "Validando solicitud…")}</p>
+      {!authenticated && request && <Link to="/auth/login">Iniciar sesión para continuar</Link>}
+      {!request && <Link to="/">Volver al inicio</Link>}
+    </>}
   </div></section>;
 }
