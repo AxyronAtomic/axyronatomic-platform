@@ -1238,7 +1238,7 @@ admin.patch("/settings", requirePermission("admin:write"), async (c) => {
   const result = state.sqlite.transaction(() => {
     state.sqlite.prepare(
       `INSERT INTO admin_settings(id,maintenance_enabled,maintenance_message,updated_by,updated_at)
-       VALUES('global',?,?,?,?,?)
+       VALUES('global',?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET
          maintenance_enabled=excluded.maintenance_enabled,
          maintenance_message=excluded.maintenance_message,
