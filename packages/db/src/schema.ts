@@ -105,6 +105,8 @@ export const gpuJobs = sqliteTable("gpu_jobs", {
   workerSessionId: text("worker_session_id").references(() => workerSessions.id),
   workerAttempts: integer("worker_attempts").notNull().default(0),
   workerClaimToken: text("worker_claim_token"),
+  idempotencyKey: text("idempotency_key"),
+  requestHash: text("request_hash"),
   estimatedCostCredits: integer("estimated_cost_credits").notNull(),
   reservedCredits: integer("reserved_credits").notNull(),
   consumedCredits: integer("consumed_credits"),
@@ -118,7 +120,11 @@ export const gpuJobs = sqliteTable("gpu_jobs", {
   canceledAt: integer("canceled_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-});
+}, (t) => ({
+  chatIdempotency: uniqueIndex("gpu_jobs_user_idempotency_unique")
+    .on(t.userId, t.idempotencyKey)
+    .where(sql`${t.idempotencyKey} is not null`),
+}));
 
 export const conversations = sqliteTable("conversations", {
   id: text("id").primaryKey(),
