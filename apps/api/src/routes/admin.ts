@@ -2224,6 +2224,7 @@ admin.get("/security/login-attempts", requirePermission("admin:read"), async (c)
         AND l.source = 'subscription'
         AND l.ref_type = 'subscription'
         AND l.ref_id = i.meta_json->>'subscriptionId'
+        AND l.idempotency_key = 'trust_wallet:' || r.network || ':' || r.tx_hash
     ) g ON TRUE
     WHERE i.provider = 'trust_wallet'
     ORDER BY i.created_at DESC, i.id DESC
