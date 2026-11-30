@@ -41,6 +41,7 @@ export function ChatPage() {
   const [error, setError] = useState("");
   const [inferenceStatus, setInferenceStatus] = useState<"checking" | "ready" | "pending" | "unavailable">("checking");
   const messageLoadSequence = useRef(0);
+  const trackedInferenceJobs = useRef(new Set<string>());
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -97,6 +98,29 @@ export function ChatPage() {
   useEffect(() => { void loadModels(); void loadJobs(); void loadConversations(); }, [loadModels, loadJobs, loadConversations]);
 
   useEffect(() => { if (conv) void loadConversationMessages(conv); }, [conv, loadConversationMessages]);
+
+  // Poll only while this account has active work. When a submitted worker job
+  // reaches a terminal state, reload persisted conversation messages so the
+  // confirmed assistant output replaces the temporary queued notice.
+  useEffect(() => {
+    const active = jobs.some(job => ["reserved", "queued", "running"].includes(String(job.status || "").toLowerCase()));
+    if (!active && trackedInferenceJobs.current.size === 0) return;
+    const timer = window.setInterval(() => { void loadJobs(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [jobs, loadJobs]);
+
+  useEffect(() => {
+    const terminal = jobs.filter(job =>
+      trackedInferenceJobs.current.has(job.id) &&
+      ["succeeded", "failed", "canceled", "cancelled"].includes(String(job.status || "").toLowerCase())
+    );
+    if (!terminal.length) return;
+    terminal.forEach(job => trackedInferenceJobs.current.delete(job.id));
+    if (conv) void loadConversationMessages(conv);
+    setNotice(terminal.some(job => String(job.status).toLowerCase() === "succeeded")
+      ? "Inferencia completada. El resultado confirmado ya está en la conversación."
+      : "Un trabajo de inferencia terminó sin generar una respuesta utilizable. Revisa su estado.");
+  }, [jobs, conv, loadConversationMessages]);
 
   const refreshInferenceStatus = useCallback(async () => {
     try {
@@ -162,6 +186,7 @@ export function ChatPage() {
         await loadConversationMessages(conversationId);
         await loadJobs();
       } else if ((result.inference === "submitted" || result.inference === "queued") && result.jobId) {
+        trackedInferenceJobs.current.add(String(result.jobId));
         const queued = result.inference === "queued";
         setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: queued
           ? `Solicitud recibida. Trabajo ${result.jobId} quedó en cola del worker GPU autorizado; el resultado todavía no está confirmado.`
@@ -191,11 +216,16 @@ export function ChatPage() {
       const state = job?.status || result.sync || "pendiente";
       const output = job?.result_json ?? job?.resultJson;
       const outputText = typeof output === "string" ? output : output ? JSON.stringify(output) : "";
-      setMessages(current => [...current, { id: Date.now(), role: "system", text:
-        state === "succeeded" && outputText ? `Resultado confirmado: ${outputText}`
-        : state === "failed" ? `El proveedor informó un fallo. ${job?.error || ""}`
-        : `El trabajo sigue en estado: ${jobStatus(state)}. No se mostrará una respuesta hasta que exista un resultado confirmado.` }]);
-      setNotice(state === "succeeded" ? "Resultado confirmado por el servicio." : "Estado del trabajo actualizado.");
+      if (state === "succeeded") {
+        if (conv) await loadConversationMessages(conv);
+        setNotice("Resultado confirmado. La conversación se ha actualizado.");
+      } else {
+        setMessages(current => [...current, { id: Date.now(), role: "system", text:
+          state === "failed" ? `El proveedor informó un fallo. ${job?.error || ""}`
+          : `El trabajo sigue en estado: ${jobStatus(state)}. No se mostrará una respuesta hasta que exista un resultado confirmado.` }]);
+        setNotice("Estado del trabajo actualizado.");
+      }
+      trackedInferenceJobs.current.delete(id);
       await loadJobs();
     } catch (err) { setError(err instanceof Error ? err.message : "Error al consultar el trabajo"); }
     finally { setSyncing(""); }
@@ -304,7 +334,9 @@ export function ChatPage() {
               <div className="chat-job-meta"><span>{formatDate(created)}</span><span>{reserved ?? "—"} créditos reservados</span></div>
               {!terminal && <div className="chat-job-actions">
                 <button type="button" onClick={() => void syncJob(job.id)} disabled={!!syncing || !!canceling}>{syncing === job.id ? "Consultando…" : "Consultar resultado"}</button>
-                <button type="button" onClick={() => void cancelJob(job.id)} disabled={!!syncing || !!canceling}>{canceling === job.id ? "Cancelando…" : "Cancelar"}</button>
+                {job.provider === "gpu.ai"
+                  ? <span className="chat-job-meta">Cancelación bloqueada para proteger la reserva mientras el worker procesa.</span>
+                  : <button type="button" onClick={() => void cancelJob(job.id)} disabled={!!syncing || !!canceling}>{canceling === job.id ? "Cancelando…" : "Cancelar"}</button>}
               </div>}
               {terminal && status === "succeeded" && <div className="chat-job-meta"><span>Resultado confirmado</span><span>{job.consumedCredits ?? job.consumed_credits ?? "—"} consumidos</span></div>}
               {terminal && status === "failed" && job.error && <div className="chat-job-meta"><span>{job.error}</span></div>}
