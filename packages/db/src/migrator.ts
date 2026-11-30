@@ -725,6 +725,17 @@ CREATE TABLE IF NOT EXISTS support_messages (
 );
 CREATE INDEX IF NOT EXISTS support_messages_ticket_created_idx ON support_messages(ticket_id, created_at ASC);
 `) },
+  { id: "0030_signed_admin_credit_adjustments", up: sqlite => sqlite.exec(`
+DROP TRIGGER IF EXISTS trg_credit_ledger_insert_guard;
+CREATE TRIGGER trg_credit_ledger_insert_guard
+BEFORE INSERT ON credit_ledger
+WHEN (NEW.amount < 0 AND NEW.type <> 'adjust_admin')
+  OR NEW.amount != CAST(NEW.amount AS INTEGER)
+  OR NEW.type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin')
+  OR NEW.source NOT IN ('subscription','purchase','admin','system')
+  OR (NEW.balance_after IS NOT NULL AND (NEW.balance_after < 0 OR NEW.balance_after != CAST(NEW.balance_after AS INTEGER)))
+BEGIN SELECT RAISE(ABORT, 'credit_ledger_integrity_violation'); END;
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
