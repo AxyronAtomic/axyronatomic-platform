@@ -306,7 +306,10 @@ webhooks.post("/qvapay", async (c) => {
           if (!sub || !["active", "past_due"].includes(sub.status)) throw new Error("subscription_not_renewable");
           // Keep SQLite settlement aligned with PostgreSQL: never settle a
           // renewal invoice against a subscription whose plan has changed.
-          if (String(sub.planId) !== String(currentMeta.planId)) throw new Error("subscription_plan_changed");
+          if (String(sub.planId) !== String(currentMeta.planId)) {
+            settlementError = "subscription_plan_changed";
+            return;
+          }
           currentSubscriptionId = sub.id;
         } else {
           const plan = state.db.select().from(plans).where(eq(plans.id, String(currentMeta.planId))).get();
