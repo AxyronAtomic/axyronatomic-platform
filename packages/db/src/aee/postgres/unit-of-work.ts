@@ -452,18 +452,20 @@ function createRepositories(db: Queryable): AeeUnitOfWork {
           JSON.stringify([input.namespace, input.kind, input.key]),
         ]);
         const latest = await db.query(
-          "SELECT version FROM aee_memory_items WHERE namespace=$1 AND kind=$2 AND key=$3 ORDER BY version DESC LIMIT 1",
+          "SELECT id, version FROM aee_memory_items WHERE namespace=$1 AND kind=$2 AND key=$3 ORDER BY version DESC LIMIT 1",
           [input.namespace, input.kind, input.key],
         );
-        const previousVersion = latest.rows[0] ? asNumber((latest.rows[0] as PgRow).version, "create_memory_version") : null;
+        const previousRow = latest.rows[0] as PgRow | undefined;
+        const previousVersion = previousRow ? asNumber(previousRow.version, "create_memory_version") : null;
         if (input.expectedPreviousVersion !== undefined && input.expectedPreviousVersion !== previousVersion) {
           fail("conflict", "create_memory_version", "aee_memory_items");
         }
         const version = (previousVersion ?? 0) + 1;
+        const parentId = previousRow?.id == null ? null : String(previousRow.id);
         await db.query(
           `INSERT INTO aee_memory_items (id, namespace, kind, key, version, parent_id, content_hash, payload_json, tags_json, source, created_by, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12)`,
-          [input.id, input.namespace, input.kind, input.key, version, input.parentId, input.contentHash,
+          [input.id, input.namespace, input.kind, input.key, version, parentId, input.contentHash,
             json(input.payload, "create_memory_version"), json(input.tags, "create_memory_version"),
             input.source, input.createdBy, input.createdAt],
         );
