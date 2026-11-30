@@ -1,4 +1,9 @@
 (() => {
+  const fetchWithTimeout = (url, options = {}, timeoutMs = 12000) => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => window.clearTimeout(timeoutId));
+  };
   const header = document.getElementById('header');
   const burger = document.getElementById('burger');
   const nav = document.getElementById('nav');
@@ -53,7 +58,7 @@
     };
     const refreshPricingCatalog = async () => {
       try {
-        const response = await fetch(pricingUrl, { cache: 'no-store', credentials: 'omit' });
+        const response = await fetchWithTimeout(pricingUrl, { cache: 'no-store', credentials: 'omit' });
         if (!response.ok) throw new Error('pricing_catalog_unavailable');
         const data = await response.json();
         if (!data || data.ok !== true || !Array.isArray(data.plans)) {
@@ -139,7 +144,7 @@
       if (modelRetry) modelRetry.disabled = true;
       if (modelCountLabel) modelCountLabel.textContent = 'Actualizando catálogo…';
       try {
-        const response = await fetch(catalogUrl, { cache: 'no-store', credentials: 'omit' });
+        const response = await fetchWithTimeout(catalogUrl, { cache: 'no-store', credentials: 'omit' });
         if (!response.ok) throw new Error('catalog_unavailable');
         const data = await response.json();
         if (!data || data.ok !== true || !Array.isArray(data.models) ||
