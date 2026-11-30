@@ -201,7 +201,7 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay y supervisión de liquidac
   ${rows.length ? table(['Factura', 'Usuario', 'Factura / comprobante', 'Red / transacción', 'Suscripción', 'Créditos esperados / otorgados', 'Ledger', 'Diagnóstico'], rows.map(r => [
     e(r.invoiceId),
     e(r.user),
-    B(r.invoiceStatus) + '<br>' + B(r.receiptStatus) + '<br><small>' + money(r.amount, r.currency) + ' / ' + (r.receiptId ? money(r.receiptAmount, 'USD') : '—') + '</small>',
+    B(r.invoiceStatus) + '<br>' + B(r.receiptStatus) + '<br><small>Factura: ' + money(r.amount, r.currency) + '</small>',
     e(r.network) + '<br><code title="' + e(r.txHash) + '">' + e(r.txHash ? r.txHash.slice(0, 16) + '…' : '—') + '</code><br><small>' + n(r.confirmations) + ' confirmaciones</small>',
     e(r.subscriptionStatus) + '<br><small>Fin: ' + e(r.subscriptionPeriodEnd || '—') + '</small>',
     n(r.expectedCredits) + ' / ' + n(r.grantedCredits),
