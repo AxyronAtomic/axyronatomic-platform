@@ -93,13 +93,17 @@ async function completeOAuthLogin(provider: OAuthProvider, providerUserId: strin
     await tx(async (cx) => {
       let linked = (await cx.query("SELECT u.id,u.email,u.role,u.status FROM oauth_accounts oa JOIN users u ON u.id=oa.user_id WHERE oa.provider=$1 AND oa.provider_user_id=$2 LIMIT 1", [provider, providerUserId])).rows[0];
       if (!linked) {
-        linked = (await cx.query("SELECT id,email,role,status FROM users WHERE email=$1 LIMIT 1", [email])).rows[0];
+        linked = (await cx.query("SELECT id,email,role,status,email_verified_at FROM users WHERE email=$1 LIMIT 1", [email])).rows[0];
         if (!linked && mode !== "register") throw new Error("oauth_account_not_found");
         if (!linked) {
           await cx.query("INSERT INTO users(id,email,display_name,password_hash,role,status,email_verified_at,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,$4,'user','active',$5,$5,$5,$5)", [userId, email, displayName, passwordHash, now]);
           linked = { id: userId, email, role: "user", status: "active" };
         } else {
           if (linked.status !== "active") throw new Error("oauth_account_unavailable");
+          // Never auto-link an OAuth identity to an existing account whose email
+          // was never verified: an attacker could pre-register the victim's email
+          // and keep password access after the real owner signs in with OAuth.
+          if (!linked.email_verified_at) throw new Error("oauth_account_unverified");
           await cx.query("UPDATE users SET email_verified_at=COALESCE(email_verified_at,$1),updated_at=$1 WHERE id=$2", [now, linked.id]);
           if (displayName) await cx.query("UPDATE users SET display_name=COALESCE(display_name,$1) WHERE id=$2", [displayName, linked.id]);
         }
@@ -116,7 +120,7 @@ async function completeOAuthLogin(provider: OAuthProvider, providerUserId: strin
     state.sqlite.transaction(() => {
       let linked = state.sqlite.prepare("SELECT u.id,u.email,u.role,u.status FROM oauth_accounts oa JOIN users u ON u.id=oa.user_id WHERE oa.provider=? AND oa.provider_user_id=? LIMIT 1").get(provider, providerUserId) as any;
       if (!linked) {
-        linked = state.sqlite.prepare("SELECT id,email,role,status FROM users WHERE email=? LIMIT 1").get(email) as any;
+        linked = state.sqlite.prepare("SELECT id,email,role,status,email_verified_at FROM users WHERE email=? LIMIT 1").get(email) as any;
         if (!linked && mode !== "register") throw new Error("oauth_account_not_found");
         if (!linked) {
           state.sqlite.prepare("INSERT INTO users(id,email,display_name,password_hash,role,status,email_verified_at,terms_accepted_at,created_at,updated_at) VALUES(?,?,?,?, 'user','active',?,?,?,?)")
@@ -124,6 +128,7 @@ async function completeOAuthLogin(provider: OAuthProvider, providerUserId: strin
           linked = { id: userId, email, role: "user", status: "active" };
         } else {
           if (linked.status !== "active") throw new Error("oauth_account_unavailable");
+          if (!linked.email_verified_at) throw new Error("oauth_account_unverified");
           state.sqlite.prepare("UPDATE users SET email_verified_at=COALESCE(email_verified_at,?),updated_at=? WHERE id=?").run(now.getTime(), now.getTime(), linked.id);
           if (displayName) state.sqlite.prepare("UPDATE users SET display_name=COALESCE(display_name,?) WHERE id=?").run(displayName, linked.id);
         }
@@ -169,8 +174,8 @@ auth.get("/oauth/:provider/callback", async (c) => {
   if (!payload || !signature || !secureEqual(signature, oauthSignature(payload, credentials.clientSecret))) return oauthFailure(c, provider, "invalid_oauth_state");
   let flow: { state: string; verifier: string; mode: "login" | "register"; issuedAt: number };
   try { flow = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")); } catch { return oauthFailure(c, provider, "invalid_oauth_state"); }
-  if (!flow.state || !flow.verifier || !["login", "register"].includes(flow.mode) || !Number.isFinite(flow.issuedAt) || Date.now() - flow.issuedAt > 600000 || Date.now() < flow.issuedAt) return oauthFailure(c, provider, "expired_oauth_state");
-  if (c.req.query("state") !== flow.state) return oauthFailure(c, provider, "invalid_oauth_state");
+  if (typeof flow.state !== "string" || typeof flow.verifier !== "string" || !flow.state || !flow.verifier || !["login", "register"].includes(flow.mode) || !Number.isFinite(flow.issuedAt) || Date.now() - flow.issuedAt > 600000 || Date.now() < flow.issuedAt) return oauthFailure(c, provider, "expired_oauth_state");
+  if (!secureEqual(String(c.req.query("state") || ""), flow.state)) return oauthFailure(c, provider, "invalid_oauth_state");
   if (c.req.query("error") || !c.req.query("code")) return oauthFailure(c, provider, "oauth_cancelled");
   try {
     const tokenResponse = await fetch(provider === "google" ? "https://oauth2.googleapis.com/token" : "https://github.com/login/oauth/access_token", {
@@ -201,7 +206,7 @@ auth.get("/oauth/:provider/callback", async (c) => {
     c.header("Set-Cookie", clearOAuthCookie(provider));
     return c.redirect(OAUTH_WEB_URL + "/oauth/callback/#token=" + encodeURIComponent(oauthSession.token), 302);
   } catch (error) {
-    const code = error instanceof Error && ["oauth_account_not_found", "oauth_account_unavailable", "oauth_identity_conflict"].includes(error.message) ? error.message : "oauth_authentication_failed";
+    const code = error instanceof Error && ["oauth_account_not_found", "oauth_account_unavailable", "oauth_account_unverified", "oauth_identity_conflict"].includes(error.message) ? error.message : "oauth_authentication_failed";
     return oauthFailure(c, provider, code);
   }
 });

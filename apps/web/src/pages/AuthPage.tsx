@@ -159,6 +159,7 @@ export function OAuthCallbackPage() {
     const messages: Record<string, string> = {
       oauth_account_not_found: "No existe una cuenta con ese correo. Regístrate primero.",
       oauth_account_unavailable: "La cuenta está suspendida o no disponible.",
+      oauth_account_unverified: "Ya existe una cuenta con ese correo sin verificar. Verifica tu correo o inicia sesión con tu contraseña antes de vincular el proveedor.",
       oauth_identity_conflict: "Esta identidad ya está vinculada a otra cuenta.",
       provider_email_not_verified: "El proveedor no confirmó un correo verificado.",
       oauth_cancelled: "Se canceló el inicio de sesión.",

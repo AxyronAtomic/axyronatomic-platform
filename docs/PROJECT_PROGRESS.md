@@ -801,3 +801,13 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Sin cambios en idempotencia, fencing por claim, liberación de reservas en fallo/cancelación ni auditoría: esas garantías ya existían y se mantienen.
 - **Pruebas ejecutadas:** no, por instrucción del proyecto. **Typecheck:** PASS. **Build:** PASS. **Verificación SQLite:** consulta de coste agregado validada con base en memoria. **PG:** sintaxis revisada, no ejecutada. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
 - **Pendiente:** ejecutar la conciliación contra PostgreSQL autorizado y una inferencia real con `providerBilling.measured=true`; decidir si el precio al cliente debe ajustarse al coste medido (hoy no se ajusta).
+
+
+### OAuth/auth: pre-hijacking y endurecimiento del callback — 2026-11-30
+
+- Se cerró el vector de pre-apropiación de cuenta: si un inicio OAuth coincide por correo con una cuenta existente cuyo correo nunca fue verificado, ya no se vincula automáticamente. El callback devuelve `oauth_account_unverified` y no crea sesión ni marca el correo como verificado. El usuario debe verificar el correo o iniciar sesión con su contraseña antes de vincular el proveedor.
+- La comparación del `state` OAuth ahora es timing-safe y valida que `state`/`verifier` del payload firmado sean cadenas antes de usarlas.
+- Se añadió rate limit dedicado a `/api/auth/oauth/*` (20/min fuera de tests) sobre el limitador distribuido existente.
+- Sin cambios en PKCE, cookie firmada HttpOnly/Secure/SameSite=Lax, verificación de correo del proveedor, vinculación única por `(provider, provider_user_id)`, creación de sesión, auditoría ni notificación de seguridad.
+- **Pruebas ejecutadas:** no, por instrucción del proyecto. **Typecheck:** PASS. **Build:** PASS. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+- **Pendiente:** probar el flujo Google/GitHub real en un entorno autorizado y verificar que un usuario con correo sin verificar recibe el nuevo error sin crear sesión.
