@@ -41,6 +41,7 @@
   if (pricingSection) {
     const pricingUrl = 'https://api.axyronatomic.com/api/billing/public-catalog';
     const cards = [...pricingSection.querySelectorAll('.home-pricing-card')];
+    const pricingRetry = pricingSection.querySelector('[data-pricing-retry]');
     const money = (cents, currency) => {
       const value = Number(cents);
       if (!Number.isFinite(value)) return 'No disponible';
@@ -94,6 +95,7 @@
             linkNode.textContent = purchasable ? 'Empezar →' : 'Ver disponibilidad →';
             linkNode.href = purchasable ? 'registro.html' : 'pricing.html';
           }
+        if (pricingRetry) pricingRetry.hidden = true;
         });
       } catch (error) {
         cards.forEach(card => {
@@ -101,11 +103,13 @@
           const priceNode = card.querySelector('strong');
           const annualNode = card.querySelector('p');
           if (!nameNode || !priceNode || !annualNode || nameNode.textContent.trim().toLowerCase() === 'enterprise') return;
-          priceNode.textContent = 'No disponible';
-          annualNode.textContent = 'Catálogo temporalmente no disponible';
+          priceNode.textContent = 'Precio no disponible';
+          annualNode.textContent = 'No se pudo consultar el catálogo. Reintenta o revisa pricing.';
         });
+        if (pricingRetry) pricingRetry.hidden = false;
       }
     };
+    if (pricingRetry) pricingRetry.addEventListener('click', refreshPricingCatalog);
     refreshPricingCatalog();
   }
 
@@ -161,7 +165,7 @@
           });
         }
         modelTableBody.replaceChildren(fragment);
-        startModelCarousel();
+        if (typeof startModelCarousel === 'function') startModelCarousel();
         modelCount.textContent = data.count.toLocaleString('es-ES');
         modelCountLabel.textContent = data.count === 1 ? 'modelo activo' : 'modelos activos';
         if (modelCatalogUpdated) {
@@ -173,15 +177,17 @@
       } catch {
         if (!modelTableBody.children.length || modelTableBody.querySelector('.model-table-state')) {
           const row = document.createElement('tr');
-          addCell(row, 'No se pudo cargar el catálogo. Inténtalo de nuevo más tarde.', 'model-table-state');
+          addCell(row, 'No se pudo cargar el catálogo. Comprueba la conexión e inténtalo de nuevo.', 'model-table-state');
           row.firstElementChild.colSpan = 6;
           modelTableBody.replaceChildren(row);
         }
+        if (modelRetry) modelRetry.hidden = false;
         modelCount.textContent = '—';
         modelCountLabel.textContent = 'Catálogo no disponible';
         if (modelCatalogUpdated) modelCatalogUpdated.textContent = 'No se pudo actualizar el catálogo.';
       }
     };
+    if (modelRetry) modelRetry.addEventListener('click', refreshModelCatalog);
     refreshModelCatalog();
     window.setInterval(refreshModelCatalog, 60000);
   }
