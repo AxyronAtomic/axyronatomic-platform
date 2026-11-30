@@ -26,16 +26,19 @@ Railway devolvió los nombres de variables, pero ocultó sus valores; no se ley�
 
 ### Mitigación desplegada
 
-El commit `4868607e576cb3b6067870c1a24a72655c72cbd2` modifica `workers/inference-agent/src/index.ts` para detener el ciclo del agente ante errores de autenticación permanentes (`worker_token_expired`, `worker_unauthorized`, `worker_revoked`) en lugar de reintentar indefinidamente. Railway registró el despliegue como `SUCCESS`.
+- `4868607e`: el worker detiene los ciclos ante errores permanentes de autenticación.
+- `7b92a315`: si el preflight inicial detecta credencial caducada/revocada, no inicia heartbeat ni polling.
+- `1f4abf4a`: el proceso conserva el gateway privado y su healthcheck activo mientras espera la actualización de credenciales, en lugar de reiniciar el contenedor en bucle.
+- `9975aab5`: el panel GPU Bridge muestra el vencimiento de la credencial, el ID del worker y los pasos exactos para actualizar Railway.
 
-Esta mitigación reduce los reintentos inútiles; **no renueva la credencial ni restaura la inferencia**.
+Los despliegues de inference-agent, admin y web figuran como `SUCCESS`; los cinco servicios aparecen `online` en Railway. Después de la mitigación, los logs muestran solo un `401` de preflight por inicio del agente y no vuelven a mostrar el ciclo repetitivo de heartbeat/poll. El gateway responde `GET /health` con `200` y Railway confirma el healthcheck. Esto **no renueva la credencial ni restaura la inferencia**.
 
 ### Recuperación operativa requerida
 
 1. Iniciar sesión como administrador en `https://admin.axyronatomic.com`.
 2. Abrir **GPU Bridge** y localizar el worker cuyo ID coincide con `GPU_BRIDGE_WORKER_SESSION_ID` configurado en Railway.
 3. Pulsar **Rotar token**. Esta acción invalida el token anterior y las autorizaciones de trabajos activas.
-4. Copiar inmediatamente el valor de `workerTokenOnce` mostrado una sola vez en el panel. No compartirlo por chat, no guardarlo en Git y almacenarlo solo en un gestor seguro.
+4. Copiar inmediatamente el valor de `workerTokenOnce` mostrado una sola vez en el panel. El panel también muestra el vencimiento y el ID del worker. No compartir el token por chat, no guardarlo en Git y almacenarlo solo en un gestor seguro.
 5. En Railway, abrir el servicio `@axyron/inference-agent` → **Variables** y reemplazar únicamente `GPU_BRIDGE_WORKER_TOKEN` por el token nuevo. Mantener el mismo `GPU_BRIDGE_WORKER_SESSION_ID` y `GPU_BRIDGE_BASE_URL`.
 6. Aplicar los cambios y esperar a que el servicio vuelva a desplegarse.
 7. Verificar en logs que el worker inicia sin errores de autenticación y que heartbeat y polling reciben respuestas satisfactorias. Reautorizar los trabajos que lo necesiten, porque la rotación revoca las autorizaciones activas.
