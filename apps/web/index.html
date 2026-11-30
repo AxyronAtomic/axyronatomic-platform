@@ -105,6 +105,7 @@ html[data-theme="light"] .cyber-console{background:linear-gradient(145deg,#101f4
 @media(max-width:860px){.cyber-core-visual{padding:.25rem 0;min-height:0}.cyber-console{width:min(100%,470px);transform:none}}
 @media(max-width:420px){.cyber-console{padding:.85rem;border-radius:16px}.cyber-console-metrics{gap:.35rem}.cyber-console-metrics>div{padding:.55rem .45rem}.cyber-console-metrics span{font-size:.5rem}.cyber-console-bottom{grid-template-columns:1fr 78px}.cyber-console-foot{font-size:.4rem}}
 </style>
+  <script src="https://jsc.adskeeper.com/site/1122904.js" async></script>
 </head>
 <body>
 
@@ -186,6 +187,27 @@ html[data-theme="light"] .cyber-console{background:linear-gradient(145deg,#101f4
       <img class="rock r1" src="/rock1.png" alt="" width="70" height="70">
       <img class="rock r2" src="/rock2.png" alt="" width="50" height="50">
     </div>
+  </section>
+
+  <section class="adskeeper-home" id="contenido-recomendado" aria-label="Contenido recomendado">
+    <div class="adskeeper-home-heading">
+      <div>
+        <small class="eyebrow">CONTENIDO RECOMENDADO</small>
+        <h2>Descubre contenido para inspirarte</h2>
+        <p>Contenido patrocinado y recomendaciones seleccionadas para complementar tu experiencia en AXYRON ATOMIC.</p>
+      </div>
+      <span class="adskeeper-sponsored">Patrocinado</span>
+    </div>
+    <div class="adskeeper-carousel" data-ads-carousel>
+      <div class="adskeeper-carousel-track">
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139906"></div></div>
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139909"></div></div>
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139910"></div></div>
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139911"></div></div>
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139912"></div></div>
+      </div>
+    </div>
+    <div class="adskeeper-carousel-dots" aria-hidden="true"></div>
   </section>
 
   <section class="cyber-core" id="cyber-core" aria-labelledby="cyber-core-title">
@@ -400,6 +422,50 @@ html[data-theme="light"] .cyber-console{background:linear-gradient(145deg,#101f4
   <small>© <span id="year">2026</span> AXYRON ATOMIC. Todos los derechos reservados.</small>
 </footer>
 
+<script id="adskeeper-home-init">
+(function(){
+  function initAdsKeeper(){
+    var q=window._mgq=window._mgq||[];
+    q.push(["_mgc.load"]);
+  }
+  function initAdsCarousel(){
+    document.querySelectorAll("[data-ads-carousel]").forEach(function(carousel){
+      if(carousel.dataset.ready==="1") return;
+      var track=carousel.querySelector(".adskeeper-carousel-track");
+      var slots=track ? Array.from(track.children) : [];
+      if(!track || slots.length < 4) return;
+      carousel.dataset.ready="1";
+      var index=0;
+      var timer;
+      function visibleCount(){ return window.matchMedia("(max-width:700px)").matches ? 1 : 3; }
+      function move(){
+        var count=visibleCount();
+        var max=Math.max(0,slots.length-count);
+        if(index>max) index=0;
+        var gap=parseFloat(getComputedStyle(track).gap)||16;
+        var width=slots[0].getBoundingClientRect().width;
+        track.style.transform="translate3d(-"+((width+gap)*index)+"px,0,0)";
+      }
+      function advance(){
+        var max=Math.max(0,slots.length-visibleCount());
+        index=index>=max ? 0 : index+1;
+        move();
+      }
+      move();
+      timer=window.setInterval(advance,6000);
+      window.addEventListener("resize",move,{passive:true});
+      carousel.addEventListener("mouseenter",function(){window.clearInterval(timer);});
+      carousel.addEventListener("mouseleave",function(){timer=window.setInterval(advance,6000);});
+    });
+  }
+  function start(){
+    initAdsKeeper();
+    window.setTimeout(initAdsCarousel,1200);
+  }
+  if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",start,{once:true});}
+  else{start();}
+})();
+</script>
 <script type="module" src="/script.js"></script>
 </body>
 </html>
