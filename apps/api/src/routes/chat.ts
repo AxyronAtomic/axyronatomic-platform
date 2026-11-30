@@ -110,6 +110,57 @@ async function findChatSubmission(userId: string, key: string) {
     .from(gpuJobs).where(and(eq(gpuJobs.userId, userId), eq(gpuJobs.idempotencyKey, key))).get() || null;
 }
 
+async function findSubmissionRecovery(userId: string, key: string) {
+  if (isPg()) {
+    const result = await pg().query(
+      `SELECT id,status,request_json FROM gpu_jobs WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1`,
+      [userId, key],
+    );
+    const job = result.rows[0];
+    if (!job) return null;
+    const request = typeof job.request_json === "string"
+      ? JSON.parse(job.request_json)
+      : job.request_json;
+    const conversationId = typeof request?.conversationId === "string" ? request.conversationId : null;
+    let assistantMessageId: string | null = null;
+    if (conversationId) {
+      const message = await pg().query(
+        `SELECT id FROM messages WHERE conversation_id=$1 AND gpu_job_id=$2 AND role='assistant' ORDER BY created_at DESC,id DESC LIMIT 1`,
+        [conversationId, job.id],
+      );
+      assistantMessageId = message.rows[0]?.id ?? null;
+    }
+    return { jobId: job.id, status: job.status, conversationId, messageId: assistantMessageId };
+  }
+  const job = state.db.select({
+    id: gpuJobs.id, status: gpuJobs.status, requestJson: gpuJobs.requestJson,
+  }).from(gpuJobs)
+    .where(and(eq(gpuJobs.userId, userId), eq(gpuJobs.idempotencyKey, key))).get();
+  if (!job) return null;
+  let request: any = null;
+  try {
+    request = typeof job.requestJson === "string" ? JSON.parse(job.requestJson) : job.requestJson;
+  } catch {
+    return { jobId: job.id, status: job.status, conversationId: null, messageId: null };
+  }
+  const conversationId = typeof request?.conversationId === "string" ? request.conversationId : null;
+  const message = conversationId ? state.db.select({ id: messages.id }).from(messages)
+    .where(and(eq(messages.conversationId, conversationId), eq(messages.gpuJobId, job.id), eq(messages.role, "assistant"))).get() : null;
+  return { jobId: job.id, status: job.status, conversationId, messageId: message?.id ?? null };
+}
+
+chat.get("/submissions/:key", async (c) => {
+  const key = c.req.param("key");
+  if (!validIdempotencyKey(key)) return c.json({ ok: false, error: "invalid_idempotency_key" }, 400);
+  const submission = await findSubmissionRecovery(c.get("user").id, key);
+  if (!submission) return c.json({ ok: false, error: "submission_not_found" }, 404);
+  return c.json({
+    ok: true,
+    ...submission,
+    terminal: ["succeeded", "failed", "canceled"].includes(submission.status),
+  }, 200);
+});
+
 async function replayChatSubmission(userId: string, conversationId: string, key: string, requestHash: string) {
   const job = await findChatSubmission(userId, key);
   if (!job) return null;
