@@ -14,8 +14,6 @@ export function Account() {
   const [saving, setSaving] = useState(false);
   const [license, setLicense] = useState<any>(null);
   const [coreBusy, setCoreBusy] = useState("");
-  const [coreDeviceName, setCoreDeviceName] = useState("AXYRON CORE");
-  const [coreVersion, setCoreVersion] = useState("1.0.0");
 
   const loadAccount = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true); else setLoading(true);
@@ -95,37 +93,6 @@ export function Account() {
     } finally { setCoreBusy(""); }
   }
 
-  function coreDeviceId() {
-    const key = "axyron.core.device_id";
-    let id = localStorage.getItem(key);
-    if (!id) {
-      id = crypto.randomUUID();
-      localStorage.setItem(key, id);
-    }
-    return id;
-  }
-
-  async function registerCoreInstallation() {
-    setCoreBusy("register"); setError(""); setMessage("");
-    try {
-      const result = await api("/api/core/installations", {
-        method: "POST", auth: true,
-        body: JSON.stringify({
-          deviceId: coreDeviceId(),
-          deviceName: coreDeviceName.trim(),
-          platform: /Win/i.test(navigator.userAgent) ? "windows" : /Mac/i.test(navigator.userAgent) ? "macos" : "linux",
-          coreVersion: coreVersion.trim(),
-        }),
-      });
-      if (!result?.ok) throw new Error(result?.error || "No se pudo registrar la instalación.");
-      const licenseResult = await api("/api/core/license", { auth: true });
-      setLicense(licenseResult?.ok ? licenseResult : null);
-      setMessage("Instalación de AXYRON CORE registrada.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo registrar la instalación.");
-    } finally { setCoreBusy(""); }
-  }
-
   async function revokeCoreInstallation(id: string) {
     if (!window.confirm("¿Revocar esta instalación de AXYRON CORE?")) return;
     setCoreBusy("revoke:" + id); setError(""); setMessage("");
@@ -137,21 +104,6 @@ export function Account() {
       setMessage("Instalación revocada.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo revocar la instalación.");
-    } finally { setCoreBusy(""); }
-  }
-
-  async function issueCoreLease(id: string) {
-    setCoreBusy("lease:" + id); setError(""); setMessage("");
-    try {
-      const result = await api("/api/core/installations/" + encodeURIComponent(id) + "/lease", { method: "POST", auth: true });
-      if (!result?.ok) throw new Error(result?.error || "No se pudo emitir la licencia.");
-      setMessage("Licencia emitida. El token solo se muestra ahora y debe tratarse como secreto.");
-      if (result.token) {
-        const w = window.open("", "_blank", "noopener,noreferrer");
-        if (w) { w.document.title = "AXYRON CORE · Licencia"; w.document.body.style.fontFamily = "monospace"; w.document.body.textContent = result.token; }
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo emitir la licencia.");
     } finally { setCoreBusy(""); }
   }
 
@@ -233,19 +185,21 @@ export function Account() {
         }) : <div className="account-activity-empty">No hay sesiones registradas.</div>}
       </article>
       <article id="core" className="account-card account-wide">
-        <div className="account-card-head"><div><span className="admin-kicker">AXYRON CORE</span><h2>Licencia e instalaciones</h2></div><span className="account-count">{license?.installations?.length || 0} instalaciones</span></div>
-        <p className="muted">Gestiona las instalaciones vinculadas a tu suscripción. El backend aplica el límite de dispositivos y emite leases firmados cuando corresponde.</p>
-        <form className="form" onSubmit={event => { event.preventDefault(); void registerCoreInstallation(); }}>
-          <div className="account-form-actions">
-            <label style={{flex:1}}>Nombre del dispositivo<input value={coreDeviceName} onChange={e => setCoreDeviceName(e.target.value)} maxLength={120} required /></label>
-            <label style={{flex:1}}>Versión CORE<input value={coreVersion} onChange={e => setCoreVersion(e.target.value)} maxLength={64} required pattern="(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:[-+][0-9A-Za-z.-]+)?" /></label>
-            <button className="admin-primary" type="submit" disabled={coreBusy === "register"}>{coreBusy === "register" ? "Registrando…" : "Registrar / actualizar instalación"}</button>
-          </div>
-        </form>
-        {license ? <div className="activity-list">
-          <div className="account-session-row"><div className="account-session-meta"><strong>Estado: {license.status || "—"} · Plan: {license.planId || "—"}</strong><span>Vence: {license.expiresAt ? new Date(license.expiresAt).toLocaleString() : "—"} · Máximo dispositivos: {license.maxDevices ?? "—"} · Grace offline: {license.offlineGraceHours ?? "—"} h</span></div></div>
-          {(license.installations || []).map((item: any) => <div className="account-session-row" key={item.id}><div className="account-session-meta"><strong>{item.device_name || item.deviceName || "Dispositivo"} · {item.platform || "—"}</strong><span>ID: {item.id} · CORE {item.core_version || item.coreVersion || "—"} · Estado: {item.status || "—"}</span></div><div className="account-form-actions">{item.status === "active" && <><button type="button" className="account-refresh" disabled={coreBusy === "lease:" + item.id} onClick={() => void issueCoreLease(item.id)}>{coreBusy === "lease:" + item.id ? "Emitiendo…" : "Emitir lease"}</button><button type="button" className="account-session-revoke" disabled={coreBusy === "revoke:" + item.id} onClick={() => void revokeCoreInstallation(item.id)}>{coreBusy === "revoke:" + item.id ? "Revocando…" : "Revocar"}</button></>}</div></div>)}
-        </div> : <div className="account-activity-empty">No hay una licencia CORE activa o no se pudo consultar el estado.</div>}
+        <div className="account-card-head"><div><span className="admin-kicker">AXYRON-CYBER-CORE</span><h2>Licencia e instalaciones locales</h2></div><span className="account-count">{license?.installations?.length || 0} dispositivos</span></div>
+        <p className="muted">AXYRON-CYBER-CORE se instala y ejecuta en tu propio equipo. Esta cuenta administra la suscripción y los dispositivos autorizados; el motor de ciberseguridad no se ejecuta dentro de la plataforma web.</p>
+        <div className="activity-list">
+          {license ? <>
+            <div className="account-session-row"><div className="account-session-meta"><strong>Estado de la licencia: {license.status === "active" ? "Activa" : "No incluida / inactiva"}</strong><span>Plan: {license.planId || "Sin plan CORE habilitado"} · Vencimiento: {license.expiresAt ? new Date(license.expiresAt).toLocaleString() : "—"} · Límite de dispositivos: {license.maxDevices ?? "—"}</span></div></div>
+            {license.status !== "active" && <div className="account-activity-empty">Tu suscripción actual no tiene habilitado el derecho de uso de Cyber Core. La licencia de Cyber Core es independiente de los créditos de inferencia de NanoGPT.</div>}
+            {license.status === "active" && <div className="account-activity-empty">Para vincular un equipo, inicia la activación desde AXYRON-CYBER-CORE en ese dispositivo. El proceso abre el navegador, solicita tu autorización de AXYRON ATOMIC y registra el equipo mediante una conexión segura. No registres el navegador como si fuera el dispositivo local.</div>}
+            {(license.installations || []).map((item: any) => <div className="account-session-row" key={item.id}><div className="account-session-meta"><strong>{item.device_name || item.deviceName || "Dispositivo"} · {item.platform || "—"}</strong><span>CORE {item.core_version || item.coreVersion || "—"} · Estado: {item.status || "—"} · Último contacto: {item.last_seen_at || item.lastSeenAt ? new Date(item.last_seen_at || item.lastSeenAt).toLocaleString() : "—"}</span></div><div className="account-form-actions">{item.status === "active" && <button type="button" className="account-session-revoke" disabled={coreBusy === "revoke:" + item.id} onClick={() => void revokeCoreInstallation(item.id)}>{coreBusy === "revoke:" + item.id ? "Revocando…" : "Revocar dispositivo"}</button>}</div></div>)}
+          </> : <div className="account-activity-empty">No se pudo consultar el estado de la licencia. Actualiza tu cuenta para intentarlo de nuevo.</div>}
+        </div>
+        <div className="account-form-actions" style={{marginTop:16}}>
+          <a className="account-link" href="https://github.com/AxyronAtomic/Axyron-Cyber-Core" target="_blank" rel="noreferrer">Repositorio de Cyber Core →</a>
+          <a className="account-link" href="https://github.com/AxyronAtomic/Axyron-Cyber-Core/blob/main/docs/INSTALL.md" target="_blank" rel="noreferrer">Guía de instalación técnica →</a>
+        </div>
+        <p className="muted" style={{marginTop:12}}>La guía actual es una base de instalación para desarrollo. El instalador final firmado y la distribución confiable de la clave pública de licencias deben completarse antes de ofrecer activación comercial general.</p>
       </article>
       <article id="activity" className="account-card account-wide">
         <div className="account-card-head"><div><span className="admin-kicker">ACTIVIDAD</span><h2>Actividad reciente</h2></div><span className="account-count">{activity.length} eventos</span></div>
