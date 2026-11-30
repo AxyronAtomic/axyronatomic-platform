@@ -265,6 +265,89 @@ admin.get("/credits/reconciliation", requirePermission("credits:adjust"), async 
   });
 });
 
+admin.get("/credits/inference-reconciliation", requirePermission("credits:adjust"), async (c) => {
+  // Reconcile inference-job state against its reservation/settlement ledger entries.
+  // All queries are read-only and sample output is bounded to 100 rows.
+  const checksSql = `WITH ledger_by_job AS (
+    SELECT ref_id, user_id,
+      COUNT(CASE WHEN type='reserve' THEN 1 END) AS reserve_count,
+      MAX(CASE WHEN type='reserve' THEN amount END) AS reserved_amount,
+      COUNT(CASE WHEN type='consume' THEN 1 END) AS consume_count,
+      MAX(CASE WHEN type='consume' THEN amount END) AS consumed_amount,
+      COUNT(CASE WHEN type='release' THEN 1 END) AS release_count,
+      MAX(CASE WHEN type='release' THEN amount END) AS released_amount,
+      SUM(CASE WHEN type IN ('reserve','consume','release') AND source <> 'system' THEN 1 ELSE 0 END) AS invalid_source_count
+    FROM credit_ledger
+    WHERE ref_type='gpu_job' AND type IN ('reserve','consume','release')
+    GROUP BY ref_id,user_id
+  ), job_checks AS (
+    SELECT j.id AS job_id,j.user_id,j.status,j.reserved_credits,j.consumed_credits,
+      COALESCE(l.reserve_count,0) AS reserve_count,l.reserved_amount,
+      COALESCE(l.consume_count,0) AS consume_count,l.consumed_amount,
+      COALESCE(l.release_count,0) AS release_count,l.released_amount,
+      COALESCE(l.invalid_source_count,0) AS invalid_source_count,
+      CASE
+        WHEN COALESCE(l.reserve_count,0) <> 1 OR l.reserved_amount <> j.reserved_credits THEN 'reservation_missing_or_mismatch'
+        WHEN COALESCE(l.invalid_source_count,0) > 0 THEN 'lifecycle_entry_wrong_source'
+        WHEN j.status='succeeded' AND (
+          COALESCE(j.consumed_credits,0) < 0 OR COALESCE(j.consumed_credits,0) > j.reserved_credits OR
+          COALESCE(l.consume_count,0) <> CASE WHEN COALESCE(j.consumed_credits,0)>0 THEN 1 ELSE 0 END OR
+          COALESCE(l.consumed_amount,0) <> COALESCE(j.consumed_credits,0) OR
+          COALESCE(l.release_count,0) <> CASE WHEN j.reserved_credits-COALESCE(j.consumed_credits,0)>0 THEN 1 ELSE 0 END OR
+          COALESCE(l.released_amount,0) <> j.reserved_credits-COALESCE(j.consumed_credits,0)
+        ) THEN 'successful_job_settlement_mismatch'
+        WHEN j.status IN ('failed','canceled') AND (
+          COALESCE(l.consume_count,0) <> 0 OR COALESCE(l.release_count,0) <> 1 OR
+          COALESCE(l.released_amount,0) <> j.reserved_credits
+        ) THEN 'failed_or_canceled_release_mismatch'
+        WHEN j.status IN ('reserved','queued','running') AND (
+          COALESCE(l.consume_count,0) <> 0 OR COALESCE(l.release_count,0) <> 0
+        ) THEN 'active_job_has_settlement'
+        WHEN j.status NOT IN ('reserved','queued','running','succeeded','failed','canceled') THEN 'unknown_job_status'
+        ELSE NULL
+      END AS issue
+    FROM gpu_jobs j
+    LEFT JOIN ledger_by_job l ON l.ref_id=j.id AND l.user_id=j.user_id
+  )
+  SELECT job_id AS "jobId",user_id AS "userId",status,
+    reserved_credits AS "reservedCredits",consumed_credits AS "consumedCredits",
+    reserve_count AS "reserveCount",reserved_amount AS "ledgerReserved",
+    consume_count AS "consumeCount",consumed_amount AS "ledgerConsumed",
+    release_count AS "releaseCount",released_amount AS "ledgerReleased",
+    invalid_source_count AS "invalidSourceCount",issue
+  FROM job_checks`;
+  const summarySql = `WITH job_checks AS (${checksSql})
+    SELECT COUNT(*) AS "totalJobs",
+      SUM(CASE WHEN issue IS NOT NULL THEN 1 ELSE 0 END) AS "jobsWithIssues",
+      SUM(CASE WHEN issue='reservation_missing_or_mismatch' THEN 1 ELSE 0 END) AS "reservationIssues",
+      SUM(CASE WHEN issue='successful_job_settlement_mismatch' THEN 1 ELSE 0 END) AS "successfulSettlementIssues",
+      SUM(CASE WHEN issue='failed_or_canceled_release_mismatch' THEN 1 ELSE 0 END) AS "failedReleaseIssues",
+      SUM(CASE WHEN issue='active_job_has_settlement' THEN 1 ELSE 0 END) AS "activeSettlementIssues",
+      SUM(CASE WHEN issue='lifecycle_entry_wrong_source' THEN 1 ELSE 0 END) AS "wrongSourceIssues",
+      SUM(CASE WHEN issue='unknown_job_status' THEN 1 ELSE 0 END) AS "unknownStatusIssues"
+    FROM job_checks`;
+  const sampleSql = `WITH job_checks AS (${checksSql})
+    SELECT * FROM job_checks WHERE issue IS NOT NULL ORDER BY job_id LIMIT 100`;
+  const orphanSql = `SELECT COUNT(*) AS "orphanLifecycleEntries"
+    FROM credit_ledger l
+    WHERE l.ref_type='gpu_job' AND l.type IN ('reserve','consume','release')
+      AND NOT EXISTS (SELECT 1 FROM gpu_jobs j WHERE j.id=l.ref_id AND j.user_id=l.user_id)`;
+  if (isPg()) {
+    const [summaryResult, sampleResult, orphanResult] = await Promise.all([
+      pg().query(summarySql), pg().query(sampleSql), pg().query(orphanSql),
+    ]);
+    const summary = Object.fromEntries(Object.entries(summaryResult.rows[0] ?? {}).map(([key,value]) => [key, Number(value ?? 0)]));
+    summary.orphanLifecycleEntries = Number(orphanResult.rows[0]?.orphanLifecycleEntries ?? 0);
+    return c.json({ ok:true, readOnly:true, scope:"all_inference_jobs", summary, issueSamples:sampleResult.rows, sampleLimit:100 });
+  }
+  const summaryRow = state.sqlite.prepare(summarySql).get();
+  const issueSamples = state.sqlite.prepare(sampleSql).all();
+  const orphanRow = state.sqlite.prepare(orphanSql).get();
+  const summary = Object.fromEntries(Object.entries(summaryRow ?? {}).map(([key,value]) => [key, Number(value ?? 0)]));
+  summary.orphanLifecycleEntries = Number(orphanRow?.orphanLifecycleEntries ?? 0);
+  return c.json({ ok:true, readOnly:true, scope:"all_inference_jobs", summary, issueSamples, sampleLimit:100 });
+});
+
 admin.get("/crypto-receipts", requirePermission("billing:manage"), async (c) => {
   const limitRaw = c.req.query("limit") ?? "50";
   const limit = Number(limitRaw);
