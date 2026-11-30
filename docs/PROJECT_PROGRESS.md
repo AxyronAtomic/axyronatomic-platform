@@ -488,3 +488,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - PostgreSQL y SQLite devuelven acción, actor, fecha y metadatos de resultado sin exponer el cuerpo de los mensajes ni el `meta_json` completo en la interfaz.
 - La conversación administrativa carga en paralelo el ticket y su historial de auditoría, mostrando una sección «Trazabilidad» junto a los mensajes y acciones del ticket.
 - OpenAPI actualizado. **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+## Despliegue admin y desbloqueo de compilación API — 2026-11-30
+- Se corrigió en `apps/web/admin-data.js` un bloque de catálogo de modelos mal cerrado y un fragmento duplicado al final del archivo que impedían el análisis de importaciones de Vite. El servicio `@axyron/admin` completó un despliegue SUCCESS en Railway desde `main`.
+- Se verificó que `admin.axyronatomic.com` está asociado al servicio `@axyron/admin`, con DNS propagado y certificado TLS válido. Los registros HTTP de Railway muestran `GET /admin`, el CSS y el JavaScript compilados respondiendo 200.
+- Se corrigió en `apps/api/src/routes/chat.ts` el alcance de `message` en la recuperación PostgreSQL de envíos: el contenido del mensaje asistente ahora se conserva en una variable declarada en el ámbito correcto. La compilación TypeScript de la API pasó en Railway y el despliegue de commit `fa3d758cbfd6226f0a1233eb63dd62815311dc9e` quedó en SUCCESS.
+- La configuración del panel apunta a `https://api.axyronatomic.com`; la API monta `/api/admin` y la política CORS contempla `https://admin.axyronatomic.com`. El DNS y certificado de `api.axyronatomic.com` también aparecen verificados en Railway.
+- Límite de verificación: no se inició sesión con credenciales de administrador, por lo que no se ejecutaron solicitudes autenticadas del panel ni se confirmó cada pantalla con datos reales. No se ejecutaron tests, GitHub Actions/CI ni despliegues manuales; Railway realizó los despliegues automáticos vinculados a `main`.
