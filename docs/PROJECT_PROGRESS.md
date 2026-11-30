@@ -660,3 +660,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
 
 - 2026-11-30: admin-data preserva importes monetarios, montos de ledger y totales de auditoría ausentes como `null` en lugar de convertirlos en cero/valor implícito; commit `7cf3e260e0343352d4a17c84c10149675bc6a7ec`.
+
+
+### Billing: catálogo público PostgreSQL/SQLite alineado — 2026-11-30
+
+- `GET /api/billing/public-catalog` ahora filtra también `active=true` en PostgreSQL, igual que SQLite.
+- El campo `purchasable` ahora exige plan activo, créditos incluidos positivos y excluye intervalos anuales mientras la asignación periódica de créditos anuales siga bloqueada.
+- Esto evita que el frontend reciba planes inactivos de PostgreSQL como si fueran parte del catálogo público y evita marcar planes anuales bloqueados como contratables.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
