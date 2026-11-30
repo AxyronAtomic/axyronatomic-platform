@@ -8,7 +8,7 @@ const IC = { users: 'M16 11a3 3 0 1 0 0-6M2 21a6 6 0 0 1 12 0M8 11a3 3 0 1 0 0-6
 const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
 const NAV = [['GENERAL', [['resumen', 'Resumen', 'home'], ['sistema', 'Estado del sistema', 'pulse']]], ['USUARIOS Y FINANZAS', [['usuarios', 'Usuarios', 'users'], ['suscripciones', 'Suscripciones', 'card'], ['pagos', 'Pagos', 'receipt'], ['consumo-gpu', 'Consumo GPU.ai', 'pulse'], ['creditos', 'Créditos', 'coin']]], ['IA E INFRAESTRUCTURA', [['modelos', 'Modelos', 'cube'], ['inferencias', 'Inferencias', 'spark'], ['gpu', 'GPU Bridge', 'device'], ['aee', 'AEE', 'spark'], ['aee-gobernanza', 'Gobernanza AEE', 'shield'], ['core', 'Core y licencias', 'cpu']]], ['OPERACIONES', [['soporte', 'Soporte', 'help'], ['auditoria', 'Auditoría', 'list'], ['seguridad', 'Seguridad', 'shield'], ['ajustes', 'Ajustes', 'gear']]]];
 const BOTTOM = ['resumen', 'usuarios', 'pagos', 'modelos', 'soporte'];
-let main = $('#view'); const S = { days: 30, model: null, q: '', hist: [], page: 1, type: '' };
+let main = $('#view'); const S = { days: 30, model: null, q: '', hist: [], page: 1, type: '', outboxStatus: '', outboxOffset: 0 };
 const ART = '<svg viewBox="0 0 120 90" class="art" aria-hidden="true"><circle cx="60" cy="45" r="30" fill="none" stroke="url(#gA)" stroke-width="2"/><ellipse cx="60" cy="45" rx="46" ry="14" fill="none" stroke="#a855f7" stroke-width="1.500" transform="rotate(-20 60 45)"/><circle cx="60" cy="45" r="5" fill="#22e0f5"/></svg>';
 
 /* ---------- utilidades de UI ---------- */
@@ -346,19 +346,23 @@ V.soporte = async el => {
   }
   const [d, outboxResult] = await Promise.all([
     api('tickets', { query: { page: 1, limit: 100 } }),
-    api('notificationOutbox').then(value => ({ ok: true, value })).catch(error => ({ ok: false, error }))
+    api('notificationOutbox', { query: { status: S.outboxStatus, limit: 50, offset: S.outboxOffset } }).then(value => ({ ok: true, value })).catch(error => ({ ok: false, error }))
   ]);
   const outbox = outboxResult.ok ? outboxResult.value : null;
   const counts = outbox?.summary || {};
+  const outboxStatuses = [['', 'Todos'], ['pending', 'Pendientes'], ['processing', 'Procesando'], ['delivered', 'Entregadas'], ['dead_letter', 'Fallidas']];
   const outboxPanel = outbox ?
-    `<section class="panel"><h3>Cola de notificaciones de soporte</h3>
-      <p class="muted">Estado de entrega de notificaciones persistentes. Los reintentos solo se permiten para eventos en cola de fallos definitivos.</p>
+    `<section class="panel"><div class="ph"><h3>Cola de notificaciones de soporte</h3><button class="btn btn-outline" type="button" data-outbox-refresh>Actualizar</button></div>
+      <p class="muted">Estado persistente de entrega. Los reintentos solo se permiten para eventos fallidos definitivamente.</p>
       <div class="grid kpis">${kpi('Pendientes', n(counts.pending || 0), 'pulse')}${kpi('Procesando', n(counts.processing || 0), 'device')}${kpi('Entregadas', n(counts.delivered || 0), 'receipt')}${kpi('Fallidas definitivas', n(counts.dead_letter || 0), 'shield')}</div>
+      <div class="filters" aria-label="Filtrar eventos de la cola">${outboxStatuses.map(([value, label]) => `<button type="button" class="pill-btn ${S.outboxStatus === value ? 'on' : ''}" data-outbox-filter="${value}">${label}</button>`).join('')}</div>
       ${table(['Evento', 'Tipo', 'Audiencia', 'Estado', 'Intentos', 'Creado', 'Procesado', 'Acción'], outbox.events.map(event => [
         `<small>${e(event.id)}</small>`, e(event.kind), e(event.audience), B(event.status), n(event.attempts), fd(event.createdAt), fd(event.processedAt),
         event.status === 'dead_letter' ? btn('Reintentar', `notificationOutbox|POST|/retry/${e(event.id)}`, { danger: 1, confirm: 'Se reencolará este evento fallido y se reiniciará su contador de intentos. ¿Continuar?', ok: 'Evento reencolado' }) : '—'
-      ]))}</section>` :
-    `<section class="panel"><h3>Cola de notificaciones de soporte</h3><p class="muted">No se pudo consultar la cola: ${e(outboxResult.error?.message || 'servicio no disponible')}. Esta función requiere PostgreSQL; no se simulan datos en SQLite.</p></section>`;
+      ]))}
+      <div class="pager"><button type="button" class="btn btn-outline" data-outbox-page="-1" ${S.outboxOffset <= 0 ? 'disabled' : ''}>Anterior</button><span>Eventos ${outbox.events.length ? S.outboxOffset + 1 : 0}–${S.outboxOffset + outbox.events.length} · 50 por página</span><button type="button" class="btn btn-outline" data-outbox-page="1" ${outbox.events.length < 50 ? 'disabled' : ''}>Siguiente</button></div>
+    </section>` :
+    `<section class="panel"><div class="ph"><h3>Cola de notificaciones de soporte</h3><button class="btn btn-outline" type="button" data-outbox-refresh>Reintentar consulta</button></div><p class="muted">No se pudo consultar la cola: ${e(outboxResult.error?.message || 'servicio no disponible')}. Esta función requiere PostgreSQL; no se simulan datos en SQLite.</p></section>`;
   el.innerHTML = head('Soporte', 'Tickets reales recibidos desde la API.', CSV) +
     `<section class="panel">${table(['Ticket', 'Usuario', 'Asunto', 'Prioridad', 'Estado', 'Fecha', 'Acciones'], d.items.map(t => [
       e(t.id.slice(0, 8)), e(t.user), e(t.subject), B(t.priority), B(t.status), fd(t.date),
@@ -1225,6 +1229,18 @@ document.addEventListener('submit', ev => {
 });
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
+  if (t.hasAttribute('data-outbox-filter')) {
+    S.outboxStatus = t.dataset.outboxFilter || '';
+    S.outboxOffset = 0;
+    show();
+    return;
+  }
+  if (t.hasAttribute('data-outbox-page')) {
+    S.outboxOffset = Math.max(0, Math.min(10000, S.outboxOffset + Number(t.dataset.outboxPage) * 50));
+    show();
+    return;
+  }
+  if (t.hasAttribute('data-outbox-refresh')) { show(); return; }
   if (t.hasAttribute('data-notification-refresh')) { refreshAdminNotifications(); return; }
   if (t.hasAttribute('data-notification-read')) {
     const id = t.dataset.notificationRead;
