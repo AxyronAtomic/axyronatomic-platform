@@ -746,6 +746,22 @@ BEGIN SELECT RAISE(ABORT, 'credit_ledger_integrity_violation'); END;
     addColumn(sqlite, "conversations", "request_hash", "request_hash TEXT");
     sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS conversations_user_idempotency_unique ON conversations(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL");
   } },
+  { id: "0033_admin_incidents", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS admin_incidents (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL CHECK (length(title) BETWEEN 5 AND 200),
+  severity TEXT NOT NULL DEFAULT 'medium' CHECK (severity IN ('low','medium','high','critical')),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','investigating','resolved')),
+  description TEXT NOT NULL CHECK (length(description) BETWEEN 1 AND 10000),
+  source TEXT NOT NULL DEFAULT 'admin',
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  resolved_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS admin_incidents_status_updated_idx ON admin_incidents(status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS admin_incidents_created_idx ON admin_incidents(created_at DESC);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
