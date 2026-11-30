@@ -269,11 +269,11 @@ export function Billing() {
         </article>
 
         <article className="billing-card billing-wide">
-          <span className="admin-kicker">SUSCRIPCIONES ACTIVAS</span>
+          <span className="admin-kicker">SUSCRIPCIONES</span>
           {subs.length ? subs.map(subscription => (
             <div className="billing-row" key={subscription.id}>
               <div><strong>{subscription.planName || subscription.plan_name || subscription.planId || subscription.plan_id}</strong>
-                <span>{subscription.status} · {new Date(subscription.currentPeriodEnd || subscription.current_period_end).toLocaleDateString()}</span></div>
+                <span>{({ active: "Activa", past_due: "Pago pendiente", canceled: "Cancelada", cancelled: "Cancelada", incomplete: "Incompleta", trialing: "Prueba" } as Record<string, string>)[String(subscription.status).toLowerCase()] || subscription.status || "Estado desconocido"} · {(() => { const end = subscription.currentPeriodEnd || subscription.current_period_end; return end && Number.isFinite(Date.parse(String(end))) ? new Date(end).toLocaleDateString() : "Fecha no disponible"; })()}</span></div>
               <div>{["active", "past_due"].includes(subscription.status) && <>
                 <button disabled={busy} onClick={() => action("/api/billing/subscriptions/" + subscription.id + "/renew-intent")}>Renovar con QvaPay</button>
                 <button disabled={cryptoBusy || busy || !cryptoMethods.some(method => method.network === cryptoNetwork && method.asset === cryptoAsset)} onClick={() => void createCryptoIntent(String(subscription.planId || subscription.plan_id), String(subscription.id))}>Renovar con Trust Wallet</button>
