@@ -135,12 +135,18 @@ async function findSubmissionRecovery(userId: string, key: string) {
     let assistantMessageId: string | null = null;
     if (conversationId) {
       const message = await pg().query(
-        `SELECT id FROM messages WHERE conversation_id=$1 AND gpu_job_id=$2 AND role='assistant' ORDER BY created_at DESC,id DESC LIMIT 1`,
+        `SELECT id,content FROM messages WHERE conversation_id=$1 AND gpu_job_id=$2 AND role='assistant' ORDER BY created_at DESC,id DESC LIMIT 1`,
         [conversationId, job.id],
       );
       assistantMessageId = message.rows[0]?.id ?? null;
     }
-    return { jobId: job.id, status: job.status, conversationId, messageId: assistantMessageId };
+    return {
+      jobId: job.id,
+      status: job.status,
+      conversationId,
+      messageId: assistantMessageId,
+      ...(job.status === "succeeded" && assistantMessageId ? { content: message.rows[0]?.content ?? null } : {}),
+    };
   }
   const job = state.db.select({
     id: gpuJobs.id, status: gpuJobs.status, requestJson: gpuJobs.requestJson,
@@ -161,9 +167,15 @@ async function findSubmissionRecovery(userId: string, key: string) {
     return { jobId: job.id, status: job.status, conversationId: null, messageId: null };
   }
   const conversationId = typeof request?.conversationId === "string" ? request.conversationId : null;
-  const message = conversationId ? state.db.select({ id: messages.id }).from(messages)
+  const message = conversationId ? state.db.select({ id: messages.id, content: messages.content }).from(messages)
     .where(and(eq(messages.conversationId, conversationId), eq(messages.gpuJobId, job.id), eq(messages.role, "assistant"))).get() : null;
-  return { jobId: job.id, status: job.status, conversationId, messageId: message?.id ?? null };
+  return {
+    jobId: job.id,
+    status: job.status,
+    conversationId,
+    messageId: message?.id ?? null,
+    ...(job.status === "succeeded" && message?.id ? { content: message.content ?? null } : {}),
+  };
 }
 
 chat.get("/submissions/:key", async (c) => {
