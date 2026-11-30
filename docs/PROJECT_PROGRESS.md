@@ -436,3 +436,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La tabla de auditoría muestra primero el correo del actor; si el usuario ya no tiene una cuenta asociada, conserva el identificador disponible o `Sistema`.
 - No se modificó el modelo de permisos ni se habilitaron acciones de escritura adicionales.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Panel admin: filtros y paginación de la outbox de soporte — 2026-11-30
+
+- La sección de soporte del panel ahora filtra los eventos de la cola por pending, processing, delivered y dead_letter, además de permitir volver a la vista completa.
+- Se añadió paginación de 50 eventos y actualización manual; el frontend envía status, limit y offset al endpoint administrativo real.
+- La capa de datos valida los filtros y límites antes de llamar a la API y no introduce datos de demostración.
+- Los reintentos existentes continúan limitados a eventos dead_letter y requieren confirmación explícita en el panel.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
