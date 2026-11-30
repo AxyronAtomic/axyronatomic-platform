@@ -972,7 +972,15 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
     const hasPendingRenewal = pendingInvoices.some((invoice: any) => {
       try {
         const meta = invoice.metaJson ? JSON.parse(invoice.metaJson) : {};
-        return meta.subscriptionAction === "renewal" && String(meta.subscriptionId) === subscriptionId;
+        if (meta.subscriptionAction !== "renewal" || String(meta.subscriptionId) !== subscriptionId) return false;
+        // Match PostgreSQL: an expired Trust Wallet intent no longer blocks
+        // cancellation. QvaPay intents remain blocking until provider status
+        // is reconciled because their remote payment state is authoritative.
+        if (invoice.provider === "trust_wallet") {
+          const expiresAt = Date.parse(String(meta.crypto?.expiresAt ?? ""));
+          return Number.isFinite(expiresAt) && expiresAt > now.getTime();
+        }
+        return true;
       } catch { return false; }
     });
     if (hasPendingRenewal) return "pending_invoice";
