@@ -1169,6 +1169,96 @@ admin.get("/security/login-attempts", requirePermission("admin:read"), async (c)
 });
 
 
+
+admin.get("/settings", requirePermission("admin:read"), async (c) => {
+  if (isPg()) {
+    const row = (await pg().query(
+      "SELECT id,maintenance_enabled,maintenance_message,updated_by,updated_at FROM admin_settings WHERE id='global' LIMIT 1",
+    )).rows[0];
+    return c.json({ ok: true, settings: row ? {
+      id: row.id,
+      maintenanceEnabled: row.maintenance_enabled === true,
+      maintenanceMessage: row.maintenance_message,
+      updatedBy: row.updated_by ?? null,
+      updatedAt: row.updated_at ?? null,
+    } : null });
+  }
+  const row = state.sqlite.prepare(
+    "SELECT id,maintenance_enabled,maintenance_message,updated_by,updated_at FROM admin_settings WHERE id='global' LIMIT 1",
+  ).get() as any;
+  return c.json({ ok: true, settings: row ? {
+    id: row.id,
+    maintenanceEnabled: row.maintenance_enabled === 1,
+    maintenanceMessage: row.maintenance_message,
+    updatedBy: row.updated_by ?? null,
+    updatedAt: row.updated_at ?? null,
+  } : null });
+});
+
+admin.patch("/settings", requirePermission("admin:write"), async (c) => {
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    maintenanceEnabled: z.boolean(),
+    maintenanceMessage: z.string().trim().min(1).max(500),
+  }).strict().safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const userId = c.get("user").id;
+  const now = new Date();
+
+  if (isPg()) {
+    const result = await pg().query(
+      `INSERT INTO admin_settings(id,maintenance_enabled,maintenance_message,updated_by,updated_at)
+       VALUES('global',$1,$2,$3,$4)
+       ON CONFLICT(id) DO UPDATE SET
+         maintenance_enabled=EXCLUDED.maintenance_enabled,
+         maintenance_message=EXCLUDED.maintenance_message,
+         updated_by=EXCLUDED.updated_by,
+         updated_at=EXCLUDED.updated_at
+       RETURNING id,maintenance_enabled,maintenance_message,updated_by,updated_at`,
+      [parsed.data.maintenanceEnabled, parsed.data.maintenanceMessage, userId, now],
+    );
+    await pg().query(
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+       VALUES($1,$2,'admin.settings.updated','admin_settings','global',$3::jsonb,$4)`,
+      [randomUUID(), userId, JSON.stringify(parsed.data), now],
+    );
+    return c.json({ ok: true, settings: {
+      id: result.rows[0].id,
+      maintenanceEnabled: result.rows[0].maintenance_enabled === true,
+      maintenanceMessage: result.rows[0].maintenance_message,
+      updatedBy: result.rows[0].updated_by,
+      updatedAt: result.rows[0].updated_at,
+    }});
+  }
+
+  const result = state.sqlite.transaction(() => {
+    state.sqlite.prepare(
+      `INSERT INTO admin_settings(id,maintenance_enabled,maintenance_message,updated_by,updated_at)
+       VALUES('global',?,?,?,?,?)
+       ON CONFLICT(id) DO UPDATE SET
+         maintenance_enabled=excluded.maintenance_enabled,
+         maintenance_message=excluded.maintenance_message,
+         updated_by=excluded.updated_by,
+         updated_at=excluded.updated_at`,
+    ).run(parsed.data.maintenanceEnabled ? 1 : 0, parsed.data.maintenanceMessage, userId, Date.now());
+    state.sqlite.prepare(
+      "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
+    ).run(randomUUID(), userId, "admin.settings.updated", "admin_settings", "global", JSON.stringify(parsed.data), Date.now());
+    return state.sqlite.prepare(
+      "SELECT id,maintenance_enabled,maintenance_message,updated_by,updated_at FROM admin_settings WHERE id='global'",
+    ).get() as any;
+  }).immediate();
+
+  return c.json({ ok: true, settings: {
+    id: result.id,
+    maintenanceEnabled: result.maintenance_enabled === 1,
+    maintenanceMessage: result.maintenance_message,
+    updatedBy: result.updated_by,
+    updatedAt: result.updated_at,
+  }});
+});
+
 admin.get("/summary", async (c) => {
   const rawDays = c.req.query("days") ?? "30";
   if (!["7", "30", "90"].includes(rawDays)) return c.json({ ok: false, error: "invalid_days_range" }, 400);
