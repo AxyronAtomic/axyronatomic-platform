@@ -128,6 +128,28 @@ function AdminHostApp() {
   );
 }
 
+function AdsKeeperLoading() {
+  useEffect(() => {
+    const queue = (window as typeof window & { _mgq?: unknown[] })._mgq ||= [];
+    [2139906, 2139909, 2139910, 2139911, 2139912].forEach((id) => {
+      queue.push(["_mgc.load"]);
+    });
+  }, []);
+
+  return (
+    <section className="client-loading" aria-label="Verificando sesión segura">
+      <div className="adskeeper-loading-inner">
+        <div className="client-loading-status"><span className="client-pulse" /> Verificando sesión segura…</div>
+        <div className="adskeeper-loading-widgets" aria-label="Contenido patrocinado">
+          {[2139906, 2139909, 2139910, 2139911, 2139912].map((id) => (
+            <div key={id} data-type="_mgwidget" data-widget-id={String(id)} />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function ClientRoute() {
   const [status, setStatus] = useState<"loading" | "allowed" | "unauthenticated">("loading");
   useEffect(() => {
@@ -137,7 +159,7 @@ function ClientRoute() {
     }).catch(() => { if (active) setStatus("unauthenticated"); });
     return () => { active = false; };
   }, []);
-  if (status === "loading") return <section className="client-loading"><span className="client-pulse" /> Verificando sesión segura…</section>;
+  if (status === "loading") return <AdsKeeperLoading />;
   if (status === "unauthenticated") return <Navigate to="/auth/login" replace />;
   return <ClientShell />;
 }
