@@ -161,30 +161,37 @@ admin.get("/crypto-receipts", requirePermission("billing:manage"), async (c) => 
 admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (c) => {
   const limitRaw = c.req.query("limit") ?? "100";
   const limit = Number(limitRaw);
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
-    return c.json({ ok: false, error: "invalid_limit" }, 400);
-  }
-  if (!isPg()) {
-    return c.json({ ok: false, error: "crypto_reconciliation_requires_postgres" }, 503);
-  }
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
+  if (!isPg()) return c.json({ ok: false, error: "crypto_reconciliation_requires_postgres" }, 503);
 
-  // Read-only reconciliation across invoice, on-chain receipt, subscription and credit grant.
-  // Pending invoices without a receipt are expected while the customer has not submitted a tx.
+  // Read-only comparison; this route never changes invoice or ledger state.
   const rows = (await pg().query(
     `SELECT
-      i.id AS "invoiceId",
-      i.user_id AS "userId",
-      u.email,
-      i.kind AS "invoiceKind",
-      i.status AS "invoiceStatus",
-      i.amount_cents AS "invoiceAmountCents",
-      i.currency,
-      i.created_at AS "invoiceCreatedAt",
-      i.paid_at AS "paidAt",
+      i.id AS "invoiceId", i.user_id AS "userId", u.email,
+      i.kind AS "invoiceKind", i.status AS "invoiceStatus",
+      i.amount_cents AS "invoiceAmountCents", i.currency,
+      i.created_at AS "invoiceCreatedAt", i.paid_at AS "paidAt",
       i.meta_json->>'subscriptionId' AS "subscriptionId",
+      CASE WHEN COALESCE(i.meta_json->>'credits', '') ~ '^[0-9]+$'
+        THEN (i.meta_json->>'credits')::bigint ELSE NULL END AS credits,
+      r.id AS "receiptId", r.status AS "receiptStatus", r.network, r.asset,
+      r.tx_hash AS "txHash", r.amount_usd_cents AS "receiptAmountCents",
+      r.confirmations, r.block_number AS "blockNumber", r.verified_at AS "verifiedAt",
       CASE
-        WHEN COALESCE(i.meta_json->>'credits', '') ~ '^[0-9]+
-
+        WHEN r.id IS NULL THEN 'missing_receipt'
+        WHEN i.amount_cents <> r.amount_usd_cents THEN 'amount_mismatch'
+        WHEN i.status = 'paid' AND r.status <> 'confirmed' THEN 'invoice_receipt_status_mismatch'
+        WHEN i.status <> 'paid' AND r.status = 'confirmed' THEN 'receipt_confirmed_invoice_unpaid'
+        ELSE 'consistent'
+      END AS "reconciliationStatus"
+    FROM invoices i
+    JOIN users u ON u.id = i.user_id
+    LEFT JOIN crypto_payment_receipts r ON r.invoice_id = i.id
+    WHERE i.provider = 'trust_wallet'
+    ORDER BY i.created_at DESC, i.id DESC
+    LIMIT $1`,
+    [limit],
+  )).rows;
   const summary = rows.reduce((acc: Record<string, number>, row: any) => {
     const key = String(row.reconciliationStatus);
     acc[key] = (acc[key] ?? 0) + 1;
