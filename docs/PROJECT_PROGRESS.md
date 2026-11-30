@@ -1,3 +1,12 @@
+### Bloqueos IP administrativos reales — 2026-11-30
+
+- Creada la migración PostgreSQL/SQLite `0034_admin_ip_blocks`.
+- Añadidos `GET/POST/DELETE /api/admin/security/ip-blocks` con RBAC y auditoría.
+- El login consulta el registro persistente antes de validar credenciales y rechaza las IP bloqueadas.
+- El panel Seguridad ahora permite bloquear y desbloquear IPs reales; desapareció el mensaje de “función no implementada”.
+- No se implementan rangos/CIDR: el bloqueo actual es por dirección IP exacta para evitar reglas ambiguas.
+- **Pruebas:** no ejecutadas. **CI/Actions:** no utilizados.
+
 ### Auditoría de incidentes — 2026-11-30
 
 - La creación y actualización de incidentes administrativos generan ahora entradas en `audit_log` con actor, acción y recurso afectado.
