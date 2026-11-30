@@ -422,3 +422,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Si el backend usa SQLite o el endpoint no está disponible, la interfaz muestra el error y no inventa estados ni eventos. La lista de tickets sigue funcionando independientemente.
 - Se conserva el diseño existente: se amplía la vista de soporte con una sección adicional, sin sustituir los tickets ni cambiar estilos.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Catálogo de modelos: consumo real de llamadas a 30 días — 2026-11-30
+
+- El resumen administrativo calcula ahora, por modelo, tanto el número de trabajos completados como los créditos consumidos, usando consultas agregadas en PostgreSQL y SQLite.
+- La vista existente de modelos consulta esos agregados para mostrar el número de llamadas de los últimos 30 días cuando la estadística está disponible.
+- Si el agregado no puede consultarse, se muestra `—` en vez de presentar cero como si se hubiera confirmado ausencia de uso. El catálogo y los precios siguen procediendo de `/chat/models`.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
