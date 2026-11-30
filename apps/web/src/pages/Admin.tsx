@@ -41,6 +41,8 @@ export function Admin() {
   const [bridge, setBridge] = useState<any>(null);
   const [aeeData, setAeeData] = useState<any>(null);
   const [aeeMemory, setAeeMemory] = useState<any>(null);
+  const [aeeMemoryCursor, setAeeMemoryCursor] = useState<string | null>(null);
+  const [aeeMemoryLoadingMore, setAeeMemoryLoadingMore] = useState(false);
   const [aeeBoundary, setAeeBoundary] = useState<any>(null);
   const [aeeEngine, setAeeEngine] = useState("atomic_core");
   const [aeeAction, setAeeAction] = useState("status_snapshot");
@@ -101,6 +103,7 @@ export function Admin() {
       const aeeMemoryResult = await api("/api/aee/governance/memory?namespace=admin&kind=note&limit=20", { auth: true })
         .catch((e: unknown) => ({ ok: false, error: String(e) }));
       setAeeMemory(aeeMemoryResult);
+      setAeeMemoryCursor(aeeMemoryResult?.ok ? aeeMemoryResult.nextCursor ?? null : null);
       setPhaseData({});
       setLastUpdated(new Date());
     } finally {
@@ -108,6 +111,29 @@ export function Admin() {
     }
   }
   useEffect(() => { load(); }, []);
+  async function loadMoreAeeMemory() {
+    if (!aeeMemoryCursor || aeeMemoryLoadingMore) return;
+    setAeeMemoryLoadingMore(true);
+    try {
+      const result = await api(
+        `/api/aee/governance/memory?namespace=admin&kind=note&limit=20&cursor=${encodeURIComponent(aeeMemoryCursor)}`,
+        { auth: true },
+      ).catch((e: unknown) => ({ ok: false, error: String(e) }));
+      if (!result?.ok || !Array.isArray(result.items)) {
+        setPhaseMsg(`No se pudo cargar la siguiente página de memoria: ${result?.error || "respuesta_invalida"}`);
+        return;
+      }
+      setAeeMemory((current: any) => {
+        const existing = asArray<any>(current?.items);
+        const seen = new Set(existing.map((entry: any) => String(entry.id)));
+        const additions = result.items.filter((entry: any) => !seen.has(String(entry.id)));
+        return { ...result, items: [...existing, ...additions] };
+      });
+      setAeeMemoryCursor(result.nextCursor ?? null);
+    } finally {
+      setAeeMemoryLoadingMore(false);
+    }
+  }
   async function putAeeMemory() {
     const namespace = "admin";
     const kind = "note";
@@ -466,6 +492,9 @@ export function Admin() {
               ))}
               {asArray(aeeMemory?.items).length === 0 ? <p className="muted">No hay versiones de memoria en esta página.</p> : null}
             </div>
+            {aeeMemoryCursor ? <button type="button" onClick={() => void loadMoreAeeMemory()} disabled={aeeMemoryLoadingMore}>
+              {aeeMemoryLoadingMore ? "Cargando más memoria…" : "Cargar más registros"}
+            </button> : <p className="muted">No hay más registros de memoria.</p>}
             <pre>{JSON.stringify(aeeMemory, null, 2)}</pre>
           </details>
           {phaseMsg?<pre>{phaseMsg}</pre>:null}
