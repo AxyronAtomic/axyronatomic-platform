@@ -344,12 +344,26 @@ V.soporte = async el => {
       <div class="row-actions">${t.status !== 'Resuelto' ? btn('Resolver ticket', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'resolved' }, confirm: '¿Marcar este ticket como resuelto?', ok: 'Ticket resuelto' }) : btn('Reabrir ticket', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'open' }, confirm: '¿Reabrir este ticket?', ok: 'Ticket reabierto' })}</div></section>`;
     return;
   }
-  const d = await api('tickets', { query: { page: 1, limit: 100 } });
+  const [d, outboxResult] = await Promise.all([
+    api('tickets', { query: { page: 1, limit: 100 } }),
+    api('notificationOutbox').then(value => ({ ok: true, value })).catch(error => ({ ok: false, error }))
+  ]);
+  const outbox = outboxResult.ok ? outboxResult.value : null;
+  const counts = outbox?.summary || {};
+  const outboxPanel = outbox ?
+    `<section class="panel"><h3>Cola de notificaciones de soporte</h3>
+      <p class="muted">Estado de entrega de notificaciones persistentes. Los reintentos solo se permiten para eventos en cola de fallos definitivos.</p>
+      <div class="grid kpis">${kpi('Pendientes', n(counts.pending || 0), 'pulse')}${kpi('Procesando', n(counts.processing || 0), 'device')}${kpi('Entregadas', n(counts.delivered || 0), 'check')}${kpi('Fallidas definitivas', n(counts.dead_letter || 0), 'alert')}</div>
+      ${table(['Evento', 'Tipo', 'Audiencia', 'Estado', 'Intentos', 'Creado', 'Procesado', 'Acción'], outbox.events.map(event => [
+        `<small>${e(event.id)}</small>`, e(event.kind), e(event.audience), B(event.status), n(event.attempts), fd(event.createdAt), fd(event.processedAt),
+        event.status === 'dead_letter' ? btn('Reintentar', `notificationOutbox|POST|/retry/${e(event.id)}`, { danger: 1, confirm: 'Se reencolará este evento fallido y se reiniciará su contador de intentos. ¿Continuar?', ok: 'Evento reencolado' }) : '—'
+      ]))}</section>` :
+    `<section class="panel"><h3>Cola de notificaciones de soporte</h3><p class="muted">No se pudo consultar la cola: ${e(outboxResult.error?.message || 'servicio no disponible')}. Esta función requiere PostgreSQL; no se simulan datos en SQLite.</p></section>`;
   el.innerHTML = head('Soporte', 'Tickets reales recibidos desde la API.', CSV) +
     `<section class="panel">${table(['Ticket', 'Usuario', 'Asunto', 'Prioridad', 'Estado', 'Fecha', 'Acciones'], d.items.map(t => [
       e(t.id.slice(0, 8)), e(t.user), e(t.subject), B(t.priority), B(t.status), fd(t.date),
       `<button class="btn btn-ghost sm" data-ticket="${e(t.id)}">Ver conversación</button>`
-    ]))}<p class="muted">${n(d.total)} tickets registrados.</p></section>`;
+    ]))}<p class="muted">${n(d.total)} tickets registrados.</p></section>` + outboxPanel;
 };
 V.auditoria = LV('Auditoría', 'Acciones realizadas por administradores.', 'audit', ['Fecha', 'Administrador', 'Acción', 'Objetivo', 'IP'], a => [fd(a.date), e(a.admin), e(a.action), e(a.target), e(a.ip)], { actions: CSV });
 V.seguridad = async el => {
