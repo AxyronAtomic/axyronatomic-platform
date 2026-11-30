@@ -1,3 +1,10 @@
+### Corrección de despliegue del catálogo admin — 2026-11-30
+
+- El primer despliegue del cambio de catálogo falló por un error de sintaxis en la construcción de la lista de proveedores.
+- Corregida la expresión para derivar proveedores únicos desde el catálogo real sin alterar el contrato de la API.
+- Railway inició un nuevo despliegue desde `main`; al registrar este avance permanece en estado `BUILDING`, por lo que todavía no se declara producción verificada.
+- **Pruebas:** no ejecutadas. **CI/Actions:** no utilizados.
+
 ### Catálogo admin: proveedores y precios reales de modelos — 2026-11-30
 
 - El panel administrativo deriva ahora los proveedores directamente del catálogo real devuelto por `GET /api/chat/models`; ya no mantiene una lista vacía estática.
