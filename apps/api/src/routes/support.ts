@@ -6,7 +6,7 @@ import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { state } from "../lib/state.ts";
-import { createNotificationOnce } from "../lib/notifications.ts";
+import { createNotificationOnce, persistNotificationRecord } from "../lib/notifications.ts";
 import { readJsonBodySafe, jsonErrorResponse } from "../lib/safe-json.ts";
 
 export const support = new Hono<Authed>();
@@ -55,6 +55,28 @@ async function persistAdminNotificationWithRetry(input: {
     }
   }
   throw lastError instanceof Error ? lastError : new Error("notification_persistence_failed");
+}
+
+function persistSqliteActiveAdminNotifications(event: {
+  eventId: string;
+  kind: string;
+  title: string;
+  message: string;
+  createdAt: number;
+}) {
+  const admins = state.sqlite.prepare(
+    "SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC",
+  ).all() as Array<{ id: string }>;
+  for (const admin of admins) {
+    persistNotificationRecord({
+      id: event.eventId + ":" + String(admin.id),
+      userId: String(admin.id),
+      kind: event.kind,
+      title: event.title,
+      message: event.message,
+      href: "/admin.html",
+    }, event.createdAt);
+  }
 }
 
 /** Notify every active administrator through the same idempotent in-app/email pipeline. */
@@ -118,6 +140,13 @@ support.post("/tickets", async (c) => {
     state.sqlite.transaction(() => {
       state.sqlite.prepare("INSERT INTO support_tickets(id,user_id,subject,priority,status,created_at,updated_at) VALUES(?,?,?,?, 'open',?,?)").run(ticketId,userId,parsed.data.subject,parsed.data.priority,now.getTime(),now.getTime());
       state.sqlite.prepare("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES(?,?,?,?,0,?)").run(messageId,ticketId,userId,parsed.data.message,now.getTime());
+      persistSqliteActiveAdminNotifications({
+        eventId: "support:new:" + ticketId,
+        kind: "support_new_ticket",
+        title: "Nuevo ticket de soporte",
+        message: "Un cliente ha abierto el ticket " + ticketId + ": " + parsed.data.subject,
+        createdAt: now.getTime(),
+      });
     }).immediate();
   }
   if (!isPg()) {
@@ -185,6 +214,13 @@ support.post("/tickets/:id/replies", async (c) => {
       if (previousStatus !== "open") {
         state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'support.ticket_status_changed','support_ticket',?,?,?)").run(randomUUID(),userId,id,JSON.stringify({ previousStatus, status: "open", source: "customer_reply" }),now.getTime());
       }
+      persistSqliteActiveAdminNotifications({
+        eventId: "support:customer-reply:" + messageId,
+        kind: "support_customer_reply",
+        title: "Nueva respuesta de cliente",
+        message: "Un cliente ha respondido al ticket " + id + ".",
+        createdAt: now.getTime(),
+      });
     }).immediate();
   }
   if (!found) return c.json({ ok: false, error: "ticket_not_found" }, 404);
@@ -346,7 +382,7 @@ adminSupport.post("/tickets/:id/replies", requirePermission("admin:write"), asyn
   let ticketOwnerId = "";
   try {
     if (isPg()) await tx(async (cx) => {
-      const found = (await cx.query("SELECT id,user_id FROM support_tickets WHERE id=$1 FOR UPDATE", [id])).rows[0];
+      const found = (await cx.query("SELECT id,user_id,status FROM support_tickets WHERE id=$1 FOR UPDATE", [id])).rows[0];
       if (!found) throw new Error("ticket_not_found");
       ticketOwnerId = String(found.user_id);
       const previousStatus = String(found.status);
@@ -372,6 +408,14 @@ adminSupport.post("/tickets/:id/replies", requirePermission("admin:write"), asyn
       if (previousStatus !== "pending") {
         state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'support.ticket_status_changed','support_ticket',?,?,?)").run(randomUUID(),actor,id,JSON.stringify({ previousStatus, status: "pending", source: "admin_reply" }),now.getTime());
       }
+      persistNotificationRecord({
+        id: "support:reply:" + messageId,
+        userId: ticketOwnerId,
+        kind: "support_reply",
+        title: "Nueva respuesta de soporte",
+        message: "El equipo de AXYRON ATOMIC ha respondido a tu solicitud: " + id,
+        href: "/app/support",
+      }, now.getTime());
     }).immediate();
   } catch (error) {
     if (String((error as Error)?.message) === "ticket_not_found") return c.json({ ok: false, error: "ticket_not_found" }, 404);
@@ -422,7 +466,17 @@ adminSupport.patch("/tickets/:id", requirePermission("admin:write"), async (c) =
       if (ticket.status === parsed.data.status) return;
       const result = state.sqlite.prepare("UPDATE support_tickets SET status=?,updated_at=? WHERE id=?").run(parsed.data.status,now.getTime(),id);
       statusChanged = Number(result.changes) === 1;
-      if (statusChanged) state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'support.ticket_status_changed','support_ticket',?,?,?)").run(randomUUID(),actor,id,JSON.stringify({ status: parsed.data.status }),now.getTime());
+      if (statusChanged) {
+        state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'support.ticket_status_changed','support_ticket',?,?,?)").run(randomUUID(),actor,id,JSON.stringify({ status: parsed.data.status }),now.getTime());
+        persistNotificationRecord({
+          id: "support:status:" + id + ":" + parsed.data.status + ":" + now.getTime(),
+          userId: ticketOwnerId,
+          kind: "support_status",
+          title: parsed.data.status === "resolved" ? "Solicitud resuelta" : parsed.data.status === "pending" ? "Solicitud en espera" : "Solicitud reabierta",
+          message: "El estado de tu solicitud de soporte ha cambiado a: " + parsed.data.status + ".",
+          href: "/app/support",
+        }, now.getTime());
+      }
     }).immediate();
   }
   if (!exists) return c.json({ ok: false, error: "ticket_not_found" }, 404);
