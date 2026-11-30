@@ -390,3 +390,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Las notificaciones a administradores reutilizan `createNotificationOnce` e identificadores idempotentes por evento/administrador. SQLite conserva el envío inmediato existente.
 - El servidor inicia el worker solo en runtime PostgreSQL y espera su parada antes de cerrar el pool.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Notificaciones de soporte a clientes con outbox — 2026-11-30
+
+- Extendida la cola persistente con audiencia explícita (`admins` o `user`) y destinatario validado mediante FK a `users`; los eventos antiguos mantienen la audiencia de administradores por defecto.
+- Las respuestas del administrador y los cambios reales de estado insertan ahora su notificación al cliente dentro de la misma transacción PostgreSQL que guarda el mensaje/estado y la auditoría.
+- El worker entrega los eventos al destinatario individual o a los administradores activos, manteniendo claves idempotentes por evento y destinatario.
+- SQLite conserva el camino anterior. La entrega de correo sigue siendo best-effort según el contrato actual de `createNotificationOnce`; la cola garantiza la persistencia/reintento de la notificación en la aplicación, no una entrega SMTP confirmada.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
