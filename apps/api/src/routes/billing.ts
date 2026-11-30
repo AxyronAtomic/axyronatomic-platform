@@ -283,7 +283,7 @@ async function createSubscriptionInvoice(
   };
   const periodEnd = plan.subscription_period_end ?? plan.subscriptionPeriodEnd;
   const periodKey = renewalSubscriptionId ? String(new Date(periodEnd).getTime()) : new Date().toISOString().slice(0, 10);
-  const idempotencyKey = renewalSubscriptionId
+  let idempotencyKey = renewalSubscriptionId
     ? "sub-intent:" + renewalSubscriptionId + ":" + periodKey
     : "sub-intent:new:" + userId + ":" + String(plan.id) + ":" + periodKey;
   let existing: any;
@@ -296,6 +296,13 @@ async function createSubscriptionInvoice(
       paymentUrl: oldMeta.paymentUrl, providerStatus: oldMeta.providerStatus ?? "pending_payment",
       amountCents: Number(row.amount_cents ?? row.amountCents), currency: String(row.currency), planId: String(plan.id), idempotent: true };
   };
+  // A provider-confirmed cancellation is terminal for that invoice, not for
+  // the subscription period. Give an explicit retry a fresh idempotency key;
+  // pending/ambiguous invoices remain reusable to avoid duplicate provider charges.
+  if (existing && String(existing.status).toLowerCase() === "canceled") {
+    idempotencyKey += ":retry:" + randomUUID();
+    existing = null;
+  }
   if (existing) return formatExistingInvoice(existing);
   const metaJson = JSON.stringify(meta);
 
