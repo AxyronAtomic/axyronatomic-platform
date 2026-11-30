@@ -67,8 +67,30 @@ function cleanUrlPlugin() {
   };
 }
 
+function securityHeadersPlugin() {
+  return {
+    name: "axyron-security-headers",
+    configurePreviewServer(server: { middlewares: Connect.Server }) {
+      const stack = (server.middlewares as Connect.Server & {
+        stack: Array<{ route: string; handle: Connect.HandleFunction }>;
+      }).stack;
+      const headers: Connect.HandleFunction = (_req, res, next) => {
+        res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("X-Frame-Options", "DENY");
+        res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+        res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+        res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+        res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://api.axyronatomic.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' https://api.axyronatomic.com; upgrade-insecure-requests");
+        next();
+      };
+      stack.unshift({ route: "", handle: headers });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), cleanUrlPlugin()],
+  plugins: [react(), cleanUrlPlugin(), securityHeadersPlugin()],
   server: {
     port: 5173,
     proxy: {
