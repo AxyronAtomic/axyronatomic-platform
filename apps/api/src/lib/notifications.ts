@@ -45,9 +45,20 @@ export async function createNotificationOnce(input: NotificationInput): Promise<
   // Confirm ownership before retrying; the Resend idempotency key prevents duplicate sends.
   if (!inserted) {
     const existing = isPg()
-      ? (await pg().query("SELECT id FROM user_notifications WHERE id=$1 AND user_id=$2 AND kind=$3 LIMIT 1", [input.id, input.userId, input.kind])).rows[0]
-      : state.sqlite.prepare("SELECT id FROM user_notifications WHERE id=? AND user_id=? AND kind=? LIMIT 1").get(input.id, input.userId, input.kind);
-    if (!existing) return;
+      ? (await pg().query(
+          "SELECT id,title,message,href FROM user_notifications WHERE id=$1 AND user_id=$2 AND kind=$3 LIMIT 1",
+          [input.id, input.userId, input.kind],
+        )).rows[0]
+      : state.sqlite.prepare(
+          "SELECT id,title,message,href FROM user_notifications WHERE id=? AND user_id=? AND kind=? LIMIT 1",
+        ).get(input.id, input.userId, input.kind);
+    // A reused event ID must never send a different email from the persisted in-app event.
+    if (
+      !existing ||
+      existing.title !== input.title ||
+      existing.message !== input.message ||
+      (existing.href ?? null) !== (input.href ?? null)
+    ) return;
   }
   try {
     const account = isPg()
