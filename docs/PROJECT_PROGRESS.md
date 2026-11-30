@@ -460,3 +460,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - El filtrado se aplica antes de la búsqueda y paginación local sobre los eventos reales que ya entrega el resumen administrativo; no añade un endpoint paralelo ni datos simulados.
 - Se conserva la búsqueda, exportación CSV y paginación existentes. El acceso sigue protegido por la autenticación y los permisos de administración existentes.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+### Inferencias: latencia medida desde marcas de tiempo reales — 2026-11-30
+
+- El panel calcula la latencia de cada trabajo a partir de `runningAt` y `settledAt` del registro persistido.
+- Solo muestra milisegundos cuando ambas marcas existen y el intervalo es válido; trabajos sin marcas o con datos incoherentes siguen mostrando `—`.
+- Tokens permanecen sin dato cuando el registro no aporta un contador real; no se estima a partir del texto de entrada o salida.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
