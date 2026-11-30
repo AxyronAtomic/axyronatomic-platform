@@ -1,3 +1,11 @@
+### Catálogo admin: proveedores y precios reales de modelos — 2026-11-30
+
+- El panel administrativo deriva ahora los proveedores directamente del catálogo real devuelto por `GET /api/chat/models`; ya no mantiene una lista vacía estática.
+- La tabla de modelos consume los campos reales de contexto, entrada, salida, lectura de caché y escritura de caché expuestos por el catálogo, mostrando `—` cuando el backend no aporta un valor.
+- Las llamadas de 30 días se resuelven por ID o nombre contra los agregados reales de `/api/admin/summary`, sin convertir una estadística no disponible en cero.
+- Se conserva el diseño existente del panel; el cambio es exclusivamente de datos y columnas informativas.
+- **Pruebas:** no ejecutadas. **CI/Actions:** no utilizados.
+
 # Estado y progreso — AXYRON ATOMIC Platform
 
 **Corte documental:** 2026-11-26
