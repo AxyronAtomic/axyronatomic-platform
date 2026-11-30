@@ -110,9 +110,9 @@ function normalizeUsers(rows, subscriptions = [], plans = []) {
     email: u.email || '—',
     plan: activePlanByUser.get(u.id) || '—',
     status: statusLabel(u.status),
-    credits: null,
+    credits: pick(u, 'credits') == null ? null : Number(u.credits),
     joined: dateValue(pick(u, 'created_at', 'createdAt')),
-    last: null
+    last: dateValue(pick(u, 'lastLoginAt', 'last_login_at'))
   }));
 }
 function normalizeSubscriptions(rows, users, plans) {
