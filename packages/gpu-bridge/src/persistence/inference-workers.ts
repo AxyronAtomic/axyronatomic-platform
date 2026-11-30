@@ -96,10 +96,9 @@ export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string
 export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, result: any) {
   const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
   if (!job) throw new Error("job_not_found");
-  if (job.status === "succeeded") { materializeConfirmedResultSqlite(db, job); return { deduped: true }; }
-
   if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
   if (job.workerClaimToken !== claimToken) throw new Error("worker_claim_fence_mismatch");
+  if (job.status === "succeeded") { materializeConfirmedResultSqlite(db, job); return { deduped: true }; }
   if (job.status !== "running") throw new Error(`invalid_inference_job_state:${job.status}`);
   assertResultIdentity(job.requestJson, result);
   const text = extractText(result);
@@ -119,9 +118,9 @@ export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: str
 export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false, forceTerminal = false) {
   const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
   if (!job) throw new Error("job_not_found");
-  if (job.status === "failed" || job.status === "canceled") return { deduped: true };
   if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
   if (job.workerClaimToken !== claimToken) throw new Error("worker_claim_fence_mismatch");
+  if (job.status === "failed" || job.status === "canceled") return { deduped: true };
   if (job.status !== "running" && job.status !== "queued") throw new Error(`invalid_inference_job_state:${job.status}`);
   const maxAttempts = 3;
   if (!canceled && !forceTerminal && (job.workerAttempts ?? 0) < maxAttempts) {
@@ -167,10 +166,9 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
   const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_claim_token,reserved_credits,request_json,result_json FROM gpu_jobs WHERE id=$1 FOR UPDATE", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
-  if (row.status === "succeeded") { await materializeConfirmedResultPg(pool, row); return { deduped: true }; }
-
   if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
   if (row.worker_claim_token !== claimToken) throw new Error("worker_claim_fence_mismatch");
+  if (row.status === "succeeded") { await materializeConfirmedResultPg(pool, row); return { deduped: true }; }
   if (row.status !== "running") throw new Error(`invalid_inference_job_state:${row.status}`);
   assertResultIdentity(row.request_json, result);
   const text = extractText(result);
@@ -191,9 +189,9 @@ export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, 
   const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_claim_token,worker_attempts,reserved_credits FROM gpu_jobs WHERE id=$1", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
-  if (row.status === "failed" || row.status === "canceled") return { deduped: true };
   if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
   if (row.worker_claim_token !== claimToken) throw new Error("worker_claim_fence_mismatch");
+  if (row.status === "failed" || row.status === "canceled") return { deduped: true };
   if (row.status !== "running" && row.status !== "queued") throw new Error(`invalid_inference_job_state:${row.status}`);
   const maxAttempts = 3;
   const attempts = Number(row.worker_attempts ?? 0);
