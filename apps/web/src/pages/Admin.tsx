@@ -174,7 +174,12 @@ export function Admin() {
       }),
     }).catch((e: unknown) => ({ ok: false, error: String(e) }));
     if (result?.ok) {
-      setAeeMemory(result);
+      const refreshedMemory = await api("/api/aee/governance/memory?namespace=admin&kind=note&limit=20", { auth: true })
+        .catch((e: unknown) => ({ ok: false, error: String(e) }));
+      if (refreshedMemory?.ok) {
+        setAeeMemory(refreshedMemory);
+        setAeeMemoryCursor(refreshedMemory.nextCursor ?? null);
+      }
       setPhaseMsg(`Memoria persistente guardada · versión ${result.memory?.version ?? "?"}`);
     } else {
       setPhaseMsg(`No se pudo guardar la memoria: ${result?.error || "unknown_error"}`);
