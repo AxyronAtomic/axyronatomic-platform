@@ -395,6 +395,12 @@ async function createSubscriptionInvoice(
 }
 
 
+billing.get("/subscriptions/crypto-methods", async (c) => {
+  const methods = trustWalletConfigFromEnv(process.env as Record<string, string | undefined>)
+    .map((method) => ({ network: method.network, asset: method.asset, standard: method.standard }));
+  return c.json({ ok: true, methods });
+});
+
 billing.post("/subscriptions/crypto-intent", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large"
