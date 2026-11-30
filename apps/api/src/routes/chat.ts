@@ -205,11 +205,21 @@ chat.post("/conversations/:id/messages", async (c) => {
 
   const jobId = randomUUID();
   const requestJson = JSON.stringify({ conversationId: convId, messageId: msgId, req, traceId: prepared.traceId, layers: { route: prepared.routeTarget, ragGrounded: prepared.ragGrounded, cacheHit: prepared.cacheHit } });
-  if (isPg()) {
-    await pg().query(`INSERT INTO gpu_jobs(id,user_id,status,provider,estimated_cost_credits,reserved_credits,request_json,idempotency_key,request_hash,created_at,updated_at) VALUES($1,$2,'reserved',$3,$4,$4,$5::jsonb,$6,$7,$8,$8)`,
-      [jobId, userId, quote.provider, estimated, requestJson, idempotencyKey ?? null, requestHash, now]);
-  } else {
-    state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson, idempotencyKey: idempotencyKey ?? null, requestHash, createdAt: now, updatedAt: now }).run();
+  try {
+    if (isPg()) {
+      await pg().query(`INSERT INTO gpu_jobs(id,user_id,status,provider,estimated_cost_credits,reserved_credits,request_json,idempotency_key,request_hash,created_at,updated_at) VALUES($1,$2,'reserved',$3,$4,$4,$5::jsonb,$6,$7,$8,$8)`,
+        [jobId, userId, quote.provider, estimated, requestJson, idempotencyKey ?? null, requestHash, now]);
+    } else {
+      state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson, idempotencyKey: idempotencyKey ?? null, requestHash, createdAt: now, updatedAt: now }).run();
+    }
+  } catch (error) {
+    // A concurrent retry can win the unique user/key constraint after our initial lookup.
+    // Re-read the winning job; never create a second reservation or provider submission.
+    if (idempotencyKey && requestHash) {
+      const replay = await replayChatSubmission(userId, convId, idempotencyKey, requestHash);
+      if (replay) return c.json(replay.body, replay.status as any);
+    }
+    throw error;
   }
   try { await L.reserveCredits(userId, estimated, jobId); } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
