@@ -44,7 +44,9 @@ async function notifyActiveAdmins(event: {
     const admins = isPg()
       ? (await pg().query("SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC")).rows
       : state.sqlite.prepare("SELECT id FROM users WHERE role='admin' AND status='active' ORDER BY id ASC").all() as Array<{ id: string }>;
-    await Promise.all(admins.map((admin: any) => createNotificationOnce({
+    // Settle each administrator independently: one database failure must not
+    // hide the outcome of the remaining deliveries.
+    const results = await Promise.allSettled(admins.map((admin: any) => createNotificationOnce({
       id: event.eventId + ":" + String(admin.id),
       userId: String(admin.id),
       kind: event.kind,
@@ -52,6 +54,14 @@ async function notifyActiveAdmins(event: {
       message: event.message,
       href: "/admin.html",
     })));
+    const failedCount = results.filter((result) => result.status === "rejected").length;
+    if (failedCount > 0) {
+      console.error("[support] administrator notification persistence incomplete", {
+        kind: event.kind,
+        failedCount,
+        administratorCount: admins.length,
+      });
+    }
   } catch (error) {
     // A notification-store outage must not turn a committed support action into an API failure.
     console.error("[support] administrator notification failed", {
