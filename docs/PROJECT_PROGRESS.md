@@ -495,3 +495,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Se corrigió en `apps/api/src/routes/chat.ts` el alcance de `message` en la recuperación PostgreSQL de envíos: el contenido del mensaje asistente ahora se conserva en una variable declarada en el ámbito correcto. La compilación TypeScript de la API pasó en Railway y el despliegue de commit `fa3d758cbfd6226f0a1233eb63dd62815311dc9e` quedó en SUCCESS.
 - La configuración del panel apunta a `https://api.axyronatomic.com`; la API monta `/api/admin` y la política CORS contempla `https://admin.axyronatomic.com`. El DNS y certificado de `api.axyronatomic.com` también aparecen verificados en Railway.
 - Límite de verificación: no se inició sesión con credenciales de administrador, por lo que no se ejecutaron solicitudes autenticadas del panel ni se confirmó cada pantalla con datos reales. No se ejecutaron tests, GitHub Actions/CI ni despliegues manuales; Railway realizó los despliegues automáticos vinculados a `main`.
+
+### Eliminación del indicador DEMO del panel admin — 2026-11-30
+
+- Eliminado del HTML del panel el banner explícito `PANEL ADMIN · MODO DEMO · MOCK DATA`.
+- Eliminada la lógica visual que mostraba ese banner y los mensajes de sesión/guardado condicionados a `DEMO`.
+- Eliminado el CSS asociado al banner DEMO.
+- Verificado en `apps/web/admin-data.js` que `DEMO = false` y que la capa administrativa usa la API real; no se sustituyeron respuestas por mocks.
+- **Despliegue:** Railway admin quedó en cola/building para estos commits; todavía no se declara producción verificada.
+- **Pruebas:** no ejecutadas. **CI/Actions:** no utilizados.
