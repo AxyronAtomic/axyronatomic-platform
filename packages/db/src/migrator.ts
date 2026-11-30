@@ -762,6 +762,16 @@ CREATE TABLE IF NOT EXISTS admin_incidents (
 CREATE INDEX IF NOT EXISTS admin_incidents_status_updated_idx ON admin_incidents(status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS admin_incidents_created_idx ON admin_incidents(created_at DESC);
 `) },
+  { id: "0036_admin_settings", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS admin_settings (
+  id TEXT PRIMARY KEY,
+  maintenance_enabled INTEGER NOT NULL DEFAULT 0 CHECK (maintenance_enabled IN (0,1)),
+  maintenance_message TEXT NOT NULL DEFAULT 'El servicio está temporalmente en mantenimiento. Inténtalo de nuevo más tarde.',
+  updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO admin_settings(id, updated_at) VALUES ('global', strftime('%s','now') * 1000);
+`) },
   { id: "0035_user_notifications", up: sqlite => sqlite.exec(`
 CREATE TABLE IF NOT EXISTS user_notifications (
   id TEXT PRIMARY KEY,
