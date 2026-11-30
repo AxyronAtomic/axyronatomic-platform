@@ -352,9 +352,20 @@ async function createSubscriptionInvoice(
       });
     } else {
       state.sqlite.transaction(() => {
-        const pendingInvoice = state.db.select().from(invoices)
-          .where(and(eq(invoices.userId, userId), eq(invoices.kind, "subscription"), eq(invoices.status, "pending"))).get();
-        if (pendingInvoice) throw new Error("pending_subscription_invoice_exists");
+        const pendingInvoices = state.db.select().from(invoices)
+          .where(and(eq(invoices.userId, userId), eq(invoices.kind, "subscription"), eq(invoices.status, "pending"))).all();
+        const hasBlockingPendingInvoice = pendingInvoices.some((invoice: any) => {
+          if (invoice.provider !== "trust_wallet") return true;
+          try {
+            const pendingMeta = invoice.metaJson ? JSON.parse(invoice.metaJson) : {};
+            const expiresAt = Date.parse(String(pendingMeta.crypto?.expiresAt ?? ""));
+            return Number.isFinite(expiresAt) && expiresAt > now.getTime();
+          } catch {
+            // Malformed expiry is ambiguous: fail closed and keep the invoice blocking.
+            return true;
+          }
+        });
+        if (hasBlockingPendingInvoice) throw new Error("pending_subscription_invoice_exists");
         if (!renewalSubscriptionId) {
           const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).all()
             .find((item: any) => item.status === "active" || item.status === "past_due");
