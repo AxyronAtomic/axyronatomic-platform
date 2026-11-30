@@ -109,6 +109,10 @@ support.post("/tickets", async (c) => {
     await tx(async (cx) => {
       await cx.query("INSERT INTO support_tickets(id,user_id,subject,priority,status,created_at,updated_at) VALUES($1,$2,$3,$4,'open',$5,$5)", [ticketId,userId,parsed.data.subject,parsed.data.priority,now]);
       await cx.query("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES($1,$2,$3,$4,FALSE,$5)", [messageId,ticketId,userId,parsed.data.message,now]);
+      await cx.query(
+        "INSERT INTO support_notification_outbox(id,kind,title,message,href,created_at) VALUES($1,$2,$3,$4,$5,$6)",
+        ["support:new:" + ticketId, "support_new_ticket", "Nuevo ticket de soporte", "Un cliente ha abierto el ticket " + ticketId + ": " + parsed.data.subject, "/admin.html", now],
+      );
     });
   } else {
     state.sqlite.transaction(() => {
@@ -116,12 +120,14 @@ support.post("/tickets", async (c) => {
       state.sqlite.prepare("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES(?,?,?,?,0,?)").run(messageId,ticketId,userId,parsed.data.message,now.getTime());
     }).immediate();
   }
-  await notifyActiveAdmins({
-    eventId: "support:new:" + ticketId,
-    kind: "support_new_ticket",
-    title: "Nuevo ticket de soporte",
-    message: "Un cliente ha abierto el ticket " + ticketId + ": " + parsed.data.subject,
-  });
+  if (!isPg()) {
+    await notifyActiveAdmins({
+      eventId: "support:new:" + ticketId,
+      kind: "support_new_ticket",
+      title: "Nuevo ticket de soporte",
+      message: "Un cliente ha abierto el ticket " + ticketId + ": " + parsed.data.subject,
+    });
+  }
   return c.json({ ok: true, ticket: { id: ticketId, subject: parsed.data.subject, priority: parsed.data.priority, status: "open", createdAt: now } }, 201);
 });
 
@@ -159,6 +165,10 @@ support.post("/tickets/:id/replies", async (c) => {
       found = true;
       await cx.query("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES($1,$2,$3,$4,FALSE,$5)", [messageId,id,userId,parsed.data.message,now]);
       await cx.query("UPDATE support_tickets SET status='open',updated_at=$1 WHERE id=$2", [now,id]);
+      await cx.query(
+        "INSERT INTO support_notification_outbox(id,kind,title,message,href,created_at) VALUES($1,$2,$3,$4,$5,$6)",
+        ["support:customer-reply:" + messageId, "support_customer_reply", "Nueva respuesta de cliente", "Un cliente ha respondido al ticket " + id + ".", "/admin.html", now],
+      );
     });
   } else {
     state.sqlite.transaction(() => {
@@ -170,12 +180,14 @@ support.post("/tickets/:id/replies", async (c) => {
     }).immediate();
   }
   if (!found) return c.json({ ok: false, error: "ticket_not_found" }, 404);
-  await notifyActiveAdmins({
-    eventId: "support:customer-reply:" + messageId,
-    kind: "support_customer_reply",
-    title: "Nueva respuesta de cliente",
-    message: "Un cliente ha respondido al ticket " + id + ".",
-  });
+  if (!isPg()) {
+    await notifyActiveAdmins({
+      eventId: "support:customer-reply:" + messageId,
+      kind: "support_customer_reply",
+      title: "Nueva respuesta de cliente",
+      message: "Un cliente ha respondido al ticket " + id + ".",
+    });
+  }
   return c.json({ ok: true, messageId }, 201);
 });
 
