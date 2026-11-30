@@ -387,16 +387,34 @@ api('notifications').then(data => { renderNotificationPopover(data); }).catch(()
 const closeNav = () => { document.body.classList.remove('navopen'); $$('.pop').forEach(p => p.hidden = true); };
 $('#burger').onclick = () => document.body.classList.toggle('navopen');
 $('#scrim').onclick = closeNav;
-async function refreshAdminNotifications() {
+let adminNotificationRequest = false;
+let adminNotificationPoll = null;
+async function refreshAdminNotifications({ background = false } = {}) {
   const p = $('#notif');
-  p.innerHTML = '<p class="muted">Cargando notificaciones…</p>';
+  if (adminNotificationRequest) return;
+  adminNotificationRequest = true;
+  if (!background) p.innerHTML = '<p class="muted">Cargando notificaciones…</p>';
   try {
     const data = await api('notifications');
-    p.innerHTML = renderNotificationPopover(data);
+    const markup = renderNotificationPopover(data);
+    if (!background || !p.hidden) p.innerHTML = markup;
   } catch (x) {
-    p.innerHTML = `<p class="muted">${e(errOf(x)[0])}</p><button type="button" class="btn btn-outline" data-notification-refresh>Reintentar</button>`;
+    if (!background || !p.hidden) {
+      p.innerHTML = `<p class="muted">${e(errOf(x)[0])}</p><button type="button" class="btn btn-outline" data-notification-refresh>Reintentar</button>`;
+    }
+  } finally {
+    adminNotificationRequest = false;
   }
 }
+const pollAdminNotifications = () => {
+  if (document.visibilityState === 'visible') refreshAdminNotifications({ background: true });
+};
+adminNotificationPoll = window.setInterval(pollAdminNotifications, 30000);
+document.addEventListener('visibilitychange', pollAdminNotifications);
+window.addEventListener('beforeunload', () => {
+  if (adminNotificationPoll !== null) window.clearInterval(adminNotificationPoll);
+  document.removeEventListener('visibilitychange', pollAdminNotifications);
+}, { once: true });
 $('#bell').onclick = async ev => {
   ev.stopPropagation();
   const p = $('#notif');
