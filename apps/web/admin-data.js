@@ -169,7 +169,7 @@ function normalizeAudit(rows) {
     return {
       id: a.id,
       date: dateValue(pick(a, 'created_at', 'createdAt')),
-      admin: pick(a, 'actor_user_id', 'actorUserId') || 'Sistema',
+      admin: pick(a, 'actorEmail', 'actor_email') || pick(a, 'actor_user_id', 'actorUserId') || 'Sistema',
       action: a.action || '—',
       target: [pick(a, 'target_type', 'targetType'), pick(a, 'target_id', 'targetId')].filter(Boolean).join(': ') || '—',
       ip: pick(meta, 'ip') || '—'
