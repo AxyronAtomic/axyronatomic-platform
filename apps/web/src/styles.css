@@ -4835,14 +4835,26 @@ button:disabled,.button[aria-disabled="true"] {
 .adskeeper-loading-widgets{
   width:min(100%,980px);
   display:grid;
-  gap:14px;
-  max-height:70vh;
+  grid-template-columns:1fr;
+  gap:16px;
+  max-height:72vh;
   overflow:auto;
   padding:4px;
+  scrollbar-gutter:stable;
 }
-.adskeeper-loading-widgets [data-type="_mgwidget"]{
+.adskeeper-loading-slot{
+  width:100%;
+  min-width:0;
+  min-height:80px;
+  display:block;
+  overflow:hidden;
+}
+.adskeeper-loading-slot [data-type="_mgwidget"]{
   width:100%;
   min-height:80px;
+}
+.adskeeper-loading-slot script{
+  display:none;
 }
 .client-loading{
   min-height:100vh;
@@ -4851,5 +4863,5 @@ button:disabled,.button[aria-disabled="true"] {
 }
 @media(max-width:600px){
   .adskeeper-loading-inner{padding:14px;}
-  .adskeeper-loading-widgets{gap:10px;max-height:72vh;}
+  .adskeeper-loading-widgets{gap:12px;max-height:74vh;padding:2px;}
 }
