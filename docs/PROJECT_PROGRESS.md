@@ -679,3 +679,5 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
 
 - 2026-11-30: admin UI deja de convertir datos numéricos ausentes en cero al renderizar gráficas, distribución de modelos y contador de notificaciones; los elementos sin valor se excluyen o muestran `—`/estado sin datos. Commit `f85e6a0e7d50cba7153b7c330d8091097fc81d8a`.
+
+- 2026-11-30: admin.js deja de presentar como cero los contadores operativos y aprobaciones administrativas cuando la API no entrega esos campos; conserva los ceros reales y muestra `—` para valores ausentes. Commit `44c1352e4c314436584aa5acfd433aea1d05028d`.
