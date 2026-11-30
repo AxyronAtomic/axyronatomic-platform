@@ -306,6 +306,21 @@ export function Billing() {
         <article className="billing-card billing-wide">
           <span className="admin-kicker">OPERACIONES Y FACTURAS</span>
           {message && <p className="billing-message" role="status">{message} {last && <a href={last} target="_blank" rel="noopener noreferrer">Abrir pago seguro →</a>}</p>}
+          {Array.isArray(data?.invoices) && data.invoices.length ? <div className="billing-ledger" aria-label="Facturas recientes">
+            {data.invoices.map((invoice: any, index: number) => {
+              const amountCents = Number(invoice.amount_cents ?? invoice.amountCents);
+              const createdAt = invoice.created_at ?? invoice.createdAt;
+              const invoiceId = String(invoice.id || "");
+              const status = String(invoice.status || "unknown").toLowerCase();
+              const statusLabel = status === "paid" ? "Pagada" : status === "pending" ? "Pendiente" : status === "canceled" || status === "cancelled" ? "Cancelada" : status;
+              return <div className="billing-row" key={invoiceId || index}>
+                <div><strong>{invoice.kind === "subscription" ? "Suscripción" : invoice.kind === "credits" ? "Compra de créditos" : invoice.kind || "Factura"}</strong>
+                  <span>{createdAt && Number.isFinite(Date.parse(String(createdAt))) ? new Date(createdAt).toLocaleString() : "Fecha no disponible"} · {String(invoice.provider || "Proveedor no indicado")}</span>
+                  <span title={invoiceId}>{invoiceId ? "Factura " + invoiceId.slice(0, 8) : "ID no disponible"}</span></div>
+                <div><strong>{Number.isSafeInteger(amountCents) ? new Intl.NumberFormat("es-US", { style: "currency", currency: String(invoice.currency || "USD") }).format(amountCents / 100) : "Importe no disponible"}</strong><span>{statusLabel}</span></div>
+              </div>;
+            })}
+          </div> : <p className="muted">No hay facturas registradas.</p>}
           <details className="billing-details"><summary>Ver respuesta técnica de facturación</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
         </article>
       </div>
