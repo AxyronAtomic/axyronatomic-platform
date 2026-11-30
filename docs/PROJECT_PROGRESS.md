@@ -533,3 +533,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La conversación administrativa permite ahora las tres transiciones de estado soportadas por la API: `open`, `pending` y `resolved`.
 - Los controles se calculan a partir del estado actual para evitar acciones redundantes; cada transición continúa usando el endpoint administrativo existente y, por tanto, la auditoría backend ya asociada.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+### Soporte: resultado de auditoría coherente para respuestas y cambios de estado — 2026-11-30
+
+- La trazabilidad por ticket ya consulta el audit_log real del backend; se ajustó únicamente la normalización del frontend para interpretar los metadatos existentes según la acción auditada.
+- support.ticket_replied ahora muestra "Respuesta enviada" cuando existe el messageId persistido, en lugar de dejar el resultado vacío.
+- support.ticket_status_changed ahora muestra el estado real como "Estado: Abierto", "Estado: En espera" o "Estado: Resuelto"; si falta el metadato, conserva un resultado explícito de cambio registrado.
+- Actor y fecha continúan procediendo de actorEmail/actorUserId y createdAt del evento real; no se generan datos de auditoría en el frontend.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
