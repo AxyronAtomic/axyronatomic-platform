@@ -504,3 +504,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Verificado en `apps/web/admin-data.js` que `DEMO = false` y que la capa administrativa usa la API real; no se sustituyeron respuestas por mocks.
 - **Despliegue:** Railway admin quedó en cola/building para estos commits; todavía no se declara producción verificada.
 - **Pruebas:** no ejecutadas. **CI/Actions:** no utilizados.
+
+### Conexión adicional de datos reales del panel admin — 2026-11-30
+
+- El resumen administrativo ahora consulta también `GET /api/admin/support/tickets?limit=1` para obtener el total real de tickets; ya no deja ese KPI como valor nulo por diseño.
+- El catálogo de modelos conserva el estado real `enabled` cuando la API lo proporciona y no inventa un estado activo/desactivado cuando falta ese campo.
+- Facturas y precios de suscripciones ya no convierten silenciosamente un importe ausente en `0`; se muestra ausencia de dato cuando el backend no lo entrega.
+- No se creó ningún endpoint ficticio ni se añadieron datos simulados.
+- **Pruebas:** no ejecutadas. **CI/Actions:** no utilizados.
