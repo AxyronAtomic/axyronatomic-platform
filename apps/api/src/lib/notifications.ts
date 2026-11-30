@@ -40,7 +40,7 @@ export async function createNotificationOnce(input: NotificationInput): Promise<
     inserted = result.rowCount === 1;
   } else {
     state.sqlite.exec(
-      "CREATE TABLE IF NOT EXISTS user_notifications (id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,title TEXT NOT NULL,message TEXT NOT NULL,href TEXT,read_at INTEGER,created_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS user_notifications_user_created_idx ON user_notifications(user_id,created_at DESC);",
+      "CREATE TABLE IF NOT EXISTS user_notifications (id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,title TEXT NOT NULL,message TEXT NOT NULL,href TEXT,read_at INTEGER,created_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS user_notifications_user_created_idx ON user_notifications(user_id,created_at DESC); CREATE INDEX IF NOT EXISTS user_notifications_unread_idx ON user_notifications(user_id,read_at);",
     );
     const result = state.sqlite.prepare(
       "INSERT OR IGNORE INTO user_notifications(id,user_id,kind,title,message,href,created_at) VALUES(?,?,?,?,?,?,?)",
