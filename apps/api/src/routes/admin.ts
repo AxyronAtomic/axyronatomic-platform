@@ -987,6 +987,20 @@ admin.post("/incidents", requirePermission("admin:write"), async (c) => {
        VALUES (?,?,?,?,?,?,?,?,?)`,
     ).run(id, parsed.data.title, parsed.data.severity, "open", parsed.data.description, parsed.data.source, actor.id, ts, ts);
   }
+  if (isPg()) {
+    await pg().query(
+      `INSERT INTO audit_log (id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+       VALUES ($1,$2,'incident.created','admin_incident',$3,$4,$5)`,
+      [randomUUID(), actor.id, id, JSON.stringify({ severity: parsed.data.severity, source: parsed.data.source }), now],
+    );
+  } else {
+    state.db.insert(auditLog).values({
+      id: randomUUID(), actorUserId: actor.id, action: "incident.created",
+      targetType: "admin_incident", targetId: id,
+      metaJson: JSON.stringify({ severity: parsed.data.severity, source: parsed.data.source }),
+      createdAt: now.getTime(),
+    }).run();
+  }
   return c.json({ ok: true, id, status: "open" }, 201);
 });
 
@@ -1032,6 +1046,21 @@ admin.patch("/incidents/:id", requirePermission("admin:write"), async (c) => {
     if (resolvedAt !== undefined) { sets.push("resolved_at=?"); values.push(resolvedAt ? resolvedAt.getTime() : null); }
     sets.push("updated_at=?"); values.push(Date.now()); values.push(id);
     state.sqlite.prepare(`UPDATE admin_incidents SET ${sets.join(",")} WHERE id=?`).run(...values);
+  }
+  const actor = c.get("user");
+  const auditMeta = { fields: Object.keys(parsed.data), status: parsed.data.status ?? null };
+  if (isPg()) {
+    await pg().query(
+      `INSERT INTO audit_log (id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+       VALUES ($1,$2,'incident.updated','admin_incident',$3,$4,$5)`,
+      [randomUUID(), actor.id, id, JSON.stringify(auditMeta), new Date()],
+    );
+  } else {
+    state.db.insert(auditLog).values({
+      id: randomUUID(), actorUserId: actor.id, action: "incident.updated",
+      targetType: "admin_incident", targetId: id, metaJson: JSON.stringify(auditMeta),
+      createdAt: Date.now(),
+    }).run();
   }
   return c.json({ ok: true, id });
 });
