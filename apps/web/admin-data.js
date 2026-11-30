@@ -585,6 +585,16 @@ async function api(key, o = {}) {
       series: (s.series || []).map(point => ({ d: point.d, users: Number(point.users || 0), inf: Number(point.inf || 0), revenue: Number(point.revenueCents || 0) / 100 })), byModel: (s.byModel || []).map(item => ({ name: String(item.name || 'auto-model'), credits: Number(item.credits || 0) }))
     };
   }
+  if (key === 'audit' && method === 'GET' && o.query?.scope === 'support') {
+    const page = Math.max(1, Number(o.query.page) || 1);
+    const limit = 10;
+    const query = String(o.query.q || '').trim();
+    if (query.length > 120) throw new ApiError(400, 'La búsqueda de auditoría es demasiado larga.', 'invalid_audit_query');
+    const params = new URLSearchParams({ limit: String(limit), offset: String((page - 1) * limit) });
+    if (query) params.set('q', query);
+    const result = await request('/admin/support/audit?' + params.toString());
+    return { items: normalizeAudit(result.items || []), total: Number(result.total || 0) };
+  }
   if (['users', 'subscriptions', 'payments', 'inferences', 'audit'].includes(key) && method === 'GET') {
     const s = await summary();
     let rows;
