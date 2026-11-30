@@ -162,7 +162,7 @@ aeeGovernance.post("/memory", async (c) => {
       source: body.source ?? null,
       createdBy: String(user.id),
       createdAt: new Date(),
-      expectedPreviousVersion: body.expectedPreviousVersion ?? undefined,
+      expectedPreviousVersion: body.expectedPreviousVersion,
     }));
     return c.json({ ok: true, memory }, 201);
   } catch (error) {
