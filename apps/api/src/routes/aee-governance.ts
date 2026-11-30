@@ -170,22 +170,43 @@ aeeGovernance.post("/memory", async (c) => {
     });
     if (!consumed.consumed) throw new AuthorizationError("request_not_pending");
 
-    const factory = getAeeUnitOfWorkFactory();
-    const memory = await factory.withTransaction((uow) => uow.memory.createNextVersion({
-      id: randomUUID(),
-      namespace: body.namespace,
-      kind: body.kind,
-      key: body.key,
-      parentId: null,
-      contentHash: createMemoryContentHash(body.payload),
-      payload: body.payload,
-      tags: body.tags,
-      source: body.source ?? null,
-      createdBy: String(user.id),
-      createdAt: new Date(),
-      expectedPreviousVersion: body.expectedPreviousVersion,
-    }));
-    return c.json({ ok: true, memory }, 201);
+    try {
+      const factory = getAeeUnitOfWorkFactory();
+      const memory = await factory.withTransaction((uow) => uow.memory.createNextVersion({
+        id: randomUUID(),
+        namespace: body.namespace,
+        kind: body.kind,
+        key: body.key,
+        parentId: null,
+        contentHash: createMemoryContentHash(body.payload),
+        payload: body.payload,
+        tags: body.tags,
+        source: body.source ?? null,
+        createdBy: String(user.id),
+        createdAt: new Date(),
+        expectedPreviousVersion: body.expectedPreviousVersion,
+      }));
+      return c.json({ ok: true, memory }, 201);
+    } catch (writeError) {
+      // Governance and memory currently use separate transaction adapters.
+      // Release the short-lived consumption so a failed/conflicting write can
+      // be retried with a fresh request, but never hide a failed release.
+      try {
+        const released = await authorization.releaseConsumed({
+          requestId: body.authorizationRequestId,
+          actorId: String(user.id),
+          reason: "aee_memory_persistence_failed",
+        });
+        if (!released.released) {
+          throw new Error(`authorization_release_${released.reason}`);
+        }
+      } catch (releaseError) {
+        throw new Error("aee_memory_write_failed_and_authorization_release_failed", {
+          cause: releaseError,
+        });
+      }
+      throw writeError;
+    }
   } catch (error) {
     return governanceError(c, error);
   }
