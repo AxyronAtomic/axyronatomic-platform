@@ -501,10 +501,11 @@ function createRepositories(sqlite: Database.Database): AeeUnitOfWork {
       }
       const version = (previousVersion ?? 0) + 1;
       if (!Number.isSafeInteger(version) || version < 1) fail("conflict", "create_memory_version", "aee_memory_items");
+      const parentId = latest?.id == null ? null : String(latest.id);
       append(sqlite,
         `INSERT INTO aee_memory_items (id, namespace, kind, key, version, parent_id, content_hash, payload_json, tags_json, source, created_by, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [input.id, input.namespace, input.kind, input.key, version, input.parentId, input.contentHash,
+        [input.id, input.namespace, input.kind, input.key, version, parentId, input.contentHash,
           json(input.payload, "create_memory_version"), json(input.tags, "create_memory_version"), input.source, input.createdBy,
           dateMs(input.createdAt, "create_memory_version")],
         "create_memory_version", "aee_memory_items");
