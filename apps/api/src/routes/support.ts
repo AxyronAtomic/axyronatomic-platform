@@ -227,6 +227,10 @@ adminSupport.post("/tickets/:id/replies", requirePermission("admin:write"), asyn
       await cx.query("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES($1,$2,$3,$4,FALSE,$5)", [messageId,id,actor,parsed.data.message,now]);
       await cx.query("UPDATE support_tickets SET status='pending',updated_at=$1 WHERE id=$2", [now,id]);
       await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'support.ticket_replied','support_ticket',$3,$4::jsonb,$5)", [randomUUID(),actor,id,JSON.stringify({messageId}),now]);
+      await cx.query(
+        "INSERT INTO support_notification_outbox(id,kind,title,message,href,created_at,audience,recipient_user_id) VALUES($1,$2,$3,$4,$5,$6,'user',$7)",
+        ["support:reply:" + messageId, "support_reply", "Nueva respuesta de soporte", "El equipo de AXYRON ATOMIC ha respondido a tu solicitud: " + id, "/app/support", now, ticketOwnerId],
+      );
     });
     else state.sqlite.transaction(() => {
       const found = state.sqlite.prepare("SELECT id,user_id AS userId FROM support_tickets WHERE id=?").get(id) as any;
@@ -240,14 +244,16 @@ adminSupport.post("/tickets/:id/replies", requirePermission("admin:write"), asyn
     if (String((error as Error)?.message) === "ticket_not_found") return c.json({ ok: false, error: "ticket_not_found" }, 404);
     throw error;
   }
-  await createNotificationOnce({
-    id: "support:reply:" + messageId,
-    userId: ticketOwnerId,
-    kind: "support_reply",
-    title: "Nueva respuesta de soporte",
-    message: "El equipo de AXYRON ATOMIC ha respondido a tu solicitud: " + id,
-    href: "/app/support",
-  });
+  if (!isPg()) {
+    await createNotificationOnce({
+      id: "support:reply:" + messageId,
+      userId: ticketOwnerId,
+      kind: "support_reply",
+      title: "Nueva respuesta de soporte",
+      message: "El equipo de AXYRON ATOMIC ha respondido a tu solicitud: " + id,
+      href: "/app/support",
+    });
+  }
   return c.json({ ok: true, messageId });
 });
 
@@ -267,6 +273,11 @@ adminSupport.patch("/tickets/:id", requirePermission("admin:write"), async (c) =
       if (ticket.status === parsed.data.status) return;
       await cx.query("UPDATE support_tickets SET status=$1,updated_at=$2 WHERE id=$3", [parsed.data.status,now,id]);
       await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'support.ticket_status_changed','support_ticket',$3,$4::jsonb,$5)", [randomUUID(),actor,id,JSON.stringify({ status: parsed.data.status }),now]);
+      const notificationTitle = parsed.data.status === "resolved" ? "Solicitud resuelta" : parsed.data.status === "pending" ? "Solicitud en espera" : "Solicitud reabierta";
+      await cx.query(
+        "INSERT INTO support_notification_outbox(id,kind,title,message,href,created_at,audience,recipient_user_id) VALUES($1,$2,$3,$4,$5,$6,'user',$7)",
+        ["support:status:" + id + ":" + parsed.data.status + ":" + now.getTime(), "support_status", notificationTitle, "El estado de tu solicitud de soporte ha cambiado a: " + parsed.data.status + ".", "/app/support", now, ticketOwnerId],
+      );
       statusChanged = true;
     });
   } else {
@@ -283,13 +294,15 @@ adminSupport.patch("/tickets/:id", requirePermission("admin:write"), async (c) =
   }
   if (!exists) return c.json({ ok: false, error: "ticket_not_found" }, 404);
   if (!statusChanged) return c.json({ ok: true, changed: false });
-  await createNotificationOnce({
-    id: "support:status:" + id + ":" + parsed.data.status + ":" + now.getTime(),
-    userId: ticketOwnerId,
-    kind: "support_status",
-    title: parsed.data.status === "resolved" ? "Solicitud resuelta" : parsed.data.status === "pending" ? "Solicitud en espera" : "Solicitud reabierta",
-    message: "El estado de tu solicitud de soporte ha cambiado a: " + parsed.data.status + ".",
-    href: "/app/support",
-  });
+  if (!isPg()) {
+    await createNotificationOnce({
+      id: "support:status:" + id + ":" + parsed.data.status + ":" + now.getTime(),
+      userId: ticketOwnerId,
+      kind: "support_status",
+      title: parsed.data.status === "resolved" ? "Solicitud resuelta" : parsed.data.status === "pending" ? "Solicitud en espera" : "Solicitud reabierta",
+      message: "El estado de tu solicitud de soporte ha cambiado a: " + parsed.data.status + ".",
+      href: "/app/support",
+    });
+  }
   return c.json({ ok: true, changed: true });
 });
