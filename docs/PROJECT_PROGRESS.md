@@ -758,3 +758,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Frontend: `admin-data.js` expone el catálogo real de planes (valores ausentes quedan `null`) y las operaciones `plans|PATCH` y `subscriptions|POST|/:id/cancel`; `admin.js` añade la tabla «Catálogo de planes» con Activar/Desactivar y el botón «Cancelar» por suscripción, usando los componentes de diseño existentes.
 - Revisión de ajustes (`GET/PATCH /api/admin/settings`): la invalidación del cache de mantenimiento ocurría antes de escribir, por lo que una lectura concurrente podía recachear el valor antiguo; ahora se invalida tras el commit. En PostgreSQL el upsert y su auditoría ahora van en una sola transacción. `updatedAt` se devuelve en ISO 8601 en ambos motores (antes: Date en PostgreSQL y milisegundos en SQLite).
 - **Pruebas ejecutadas:** no. **Typecheck:** no (dependencias no instaladas). **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+
+### GPU Bridge: validar transición real a cola antes de responder — 2026-11-30
+
+- En el envío de inferencia privada, la API comprobaba que la sesión del worker estuviera activa, pero ignoraba el resultado del UPDATE condicional de `gpu_jobs` (`reserved` → `queued`). Una transición concurrente podía hacer que el endpoint respondiera `queued` e insertara un mensaje placeholder aunque el trabajo no hubiera entrado en cola.
+- PostgreSQL y SQLite ahora verifican que exactamente un trabajo haya cambiado de `reserved` a `queued` antes de crear el mensaje y responder HTTP 202.
+- Si la transición no ocurre, la API devuelve `409 inference_queue_state_conflict`, no crea el placeholder y conserva la reserva para reconciliación: no libera créditos porque el worker podría haber adquirido el trabajo en la carrera.
+- Esto corrige la confirmación falsa de encolado; no demuestra todavía una ejecución GPU ni una respuesta real del modelo.
+- **Pruebas ejecutadas:** no, por instrucción del proyecto. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
