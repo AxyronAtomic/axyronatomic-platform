@@ -17,6 +17,7 @@ export function Billing() {
   const [cryptoNetwork, setCryptoNetwork] = useState("tron");
   const [cryptoAsset, setCryptoAsset] = useState("USDT");
   const [cryptoMethods, setCryptoMethods] = useState<Array<{ network: string; asset: string; standard: string }>>([]);
+  const [cryptoMethodsUnavailable, setCryptoMethodsUnavailable] = useState(false);
   const [cryptoIntent, setCryptoIntent] = useState<any>(null);
   const [cryptoTxHash, setCryptoTxHash] = useState("");
   const [cryptoBusy, setCryptoBusy] = useState(false);
@@ -51,6 +52,7 @@ export function Billing() {
     setBalance(creditsResult?.ok && Number.isFinite(Number(creditsResult.balance)) ? Number(creditsResult.balance) : null);
     setLedgerEntries(Array.isArray(ledgerResult?.entries) ? ledgerResult.entries : []);
     setCryptoMethods(Array.isArray(cryptoMethodsResult?.methods) ? cryptoMethodsResult.methods : []);
+    setCryptoMethodsUnavailable(!cryptoMethodsResult?.ok);
     const failed = !invoices?.ok || !price?.ok || !availablePlans?.ok || !subscriptions?.ok || !creditsResult?.ok;
     setLoadError(failed);
     setLoading(false);
@@ -236,7 +238,8 @@ export function Billing() {
               </select>
             </label>
           </div>
-          {!cryptoMethods.length && <p className="billing-hint">Trust Wallet no está disponible actualmente porque no hay métodos de pago cripto configurados en el servidor.</p>}
+          {cryptoMethodsUnavailable && <p className="billing-hint">No se pudo consultar la configuración de Trust Wallet. El pago cripto permanece deshabilitado hasta confirmar la configuración real del servidor.</p>}
+          {!cryptoMethodsUnavailable && !cryptoMethods.length && <p className="billing-hint">Trust Wallet no está disponible actualmente porque no hay métodos de pago cripto configurados en el servidor.</p>}
           {plans.length ? plans.map(plan => (
             <div className="billing-plan" key={plan.id}>
               <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
