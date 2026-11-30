@@ -141,7 +141,6 @@ function AdsKeeperLoading() {
     });
     return () => {
       containers.forEach((container) => container.nextElementSibling?.remove());
-      queue.length = 0;
     };
   }, []);
 
@@ -163,9 +162,21 @@ function ClientRoute() {
   const [status, setStatus] = useState<"loading" | "allowed" | "unauthenticated">("loading");
   useEffect(() => {
     let active = true;
+    const loadingStartedAt = performance.now();
+    const MIN_LOADING_MS = 2500;
+
+    const finish = (nextStatus: "allowed" | "unauthenticated") => {
+      const elapsed = performance.now() - loadingStartedAt;
+      const remaining = Math.max(0, MIN_LOADING_MS - elapsed);
+      window.setTimeout(() => {
+        if (active) setStatus(nextStatus);
+      }, remaining);
+    };
+
     api("/api/auth/me", { auth: true }).then((result) => {
-      if (active) setStatus(result?.ok ? "allowed" : "unauthenticated");
-    }).catch(() => { if (active) setStatus("unauthenticated"); });
+      finish(result?.ok ? "allowed" : "unauthenticated");
+    }).catch(() => { finish("unauthenticated"); });
+
     return () => { active = false; };
   }, []);
   if (status === "loading") return <AdsKeeperLoading />;
