@@ -50,6 +50,8 @@ export function Admin() {
   const [memVersion, setMemVersion] = useState("1");
   const [memDetail, setMemDetail] = useState<any>(null);
   const [memHistoryLoading, setMemHistoryLoading] = useState(false);
+  const [memIntegrity, setMemIntegrity] = useState<any>(null);
+  const [memIntegrityLoading, setMemIntegrityLoading] = useState(false);
   const [phaseData, setPhaseData] = useState<any>({});
   const [phaseMsg, setPhaseMsg] = useState("");
   const [planMsg, setPlanMsg] = useState("");
@@ -167,6 +169,26 @@ export function Admin() {
       setPhaseMsg(result?.ok ? `Versión ${result.memory?.version} recuperada del historial.` : `No se pudo recuperar esa versión: ${result?.error || "unknown_error"}`);
     } finally {
       setMemHistoryLoading(false);
+    }
+  }
+  async function verifyAeeMemoryIntegrity() {
+    const key = memLookupKey.trim();
+    if (!key) {
+      setPhaseMsg("Indica la clave de memoria que quieres verificar.");
+      return;
+    }
+    setMemIntegrityLoading(true);
+    try {
+      const result = await api(`/api/aee/governance/memory/admin/note/${encodeURIComponent(key)}/integrity`, { auth: true })
+        .catch((e: unknown) => ({ ok: false, error: String(e) }));
+      setMemIntegrity(result);
+      setPhaseMsg(result?.ok
+        ? result.integrity?.status === "verified"
+          ? "Integridad verificada: versiones, enlaces y hashes coinciden."
+          : "La verificación encontró inconsistencias o no pudo completar toda la cadena."
+        : `No se pudo verificar la memoria: ${result?.error || "unknown_error"}`);
+    } finally {
+      setMemIntegrityLoading(false);
     }
   }
   async function phasePost(_url:string, _body:any){ setPhaseMsg("Las mutaciones AEE requieren autorización gobernada; esta vista solo ejecuta acciones con contrato explícito."); }
@@ -424,6 +446,10 @@ export function Admin() {
           <button type="button" onClick={() => void loadAeeMemoryVersion()} disabled={memHistoryLoading}>
             {memHistoryLoading ? "Consultando versión…" : "Consultar versión histórica"}
           </button>
+          <button type="button" onClick={() => void verifyAeeMemoryIntegrity()} disabled={memIntegrityLoading}>
+            {memIntegrityLoading ? "Verificando integridad…" : "Verificar cadena e hashes"}
+          </button>
+          {memIntegrity ? <details open><summary>Resultado de integridad de la memoria</summary><pre>{JSON.stringify(memIntegrity, null, 2)}</pre></details> : null}
           {memDetail ? <details open><summary>Resultado de la versión consultada</summary><pre>{JSON.stringify(memDetail, null, 2)}</pre></details> : null}
           <details>
             <summary>Historial de memoria AEE · registros cargados ({asArray(aeeMemory?.items).length})</summary>
