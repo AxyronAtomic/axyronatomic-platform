@@ -136,6 +136,10 @@ export function Billing() {
       if (result.status === "confirmed") {
         setMessage("Pago confirmado. La suscripción está activa.");
         setCryptoIntent(null); setCryptoTxHash("");
+        // This invoice is settled. Do not reuse its idempotency key for a
+        // future subscription purchase with the same plan/network/asset.
+        setCryptoIntentKey(null);
+        setCryptoIntentFingerprint(null);
         await load();
       } else {
         setMessage("Transacción detectada. Confirmaciones: " + result.confirmations + "/" + result.required + ". Vuelve a verificar en unos minutos.");
