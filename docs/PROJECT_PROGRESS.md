@@ -586,3 +586,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La metadata identifica `source: customer_reply`; el cuerpo de la respuesta no se copia al `audit_log`.
 - Con esto, respuestas administrativas y respuestas de cliente dejan trazable también el cambio de estado que provocan, no solo el mensaje creado.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+### Soporte: cierre de la divergencia de notificaciones SQLite/PostgreSQL — 2026-11-30
+
+- SQLite ya no persiste las notificaciones de soporte después del commit de la operación principal.
+- Añadida la migración SQLite `0035_user_notifications` y una ruta de persistencia idempotente que permite insertar las notificaciones dentro de la misma transacción del ticket, respuesta o cambio de estado.
+- Creación de ticket y respuesta de cliente persisten dentro de la transacción las notificaciones destinadas a administradores; respuesta administrativa y cambio de estado persisten dentro de la transacción la notificación destinada al cliente.
+- El envío de email continúa después del commit y no forma parte de la garantía transaccional; `createNotificationOnce` reutiliza el registro persistido y evita duplicar la notificación in-app.
+- PostgreSQL mantiene el outbox durable con reintentos/leases/dead-letter; SQLite queda consistente en la frontera crítica: si la transacción del soporte confirma, la notificación in-app también queda persistida.
+- También se corrigió la consulta PostgreSQL de respuesta administrativa para recuperar realmente el `status` previo usado por la auditoría de transición.
+- **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
