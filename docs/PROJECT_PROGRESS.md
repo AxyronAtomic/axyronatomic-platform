@@ -677,3 +677,5 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - También se añadió una clave estable basada en `id` o nombre para evitar cards con `key` indefinida cuando el agrupamiento del catálogo no aporta un identificador directo.
 - Esto mantiene coherencia con el backend actual: mensual puede contratarse cuando está configurado; anual puede mostrarse sin prometer checkout anual.
 - **Pruebas ejecutadas:** no. **CI/Actions:** no utilizados. **Despliegue:** no realizado ni verificado.
+
+- 2026-11-30: admin UI deja de convertir datos numéricos ausentes en cero al renderizar gráficas, distribución de modelos y contador de notificaciones; los elementos sin valor se excluyen o muestran `—`/estado sin datos. Commit `f85e6a0e7d50cba7153b7c330d8091097fc81d8a`.
