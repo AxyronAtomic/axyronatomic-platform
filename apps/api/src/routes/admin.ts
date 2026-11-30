@@ -438,6 +438,23 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   return c.json({ ok: true, id, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
 
+admin.get("/users/lookup", requirePermission("credits:adjust"), async (c) => {
+  const query = (c.req.query("q") || "").trim();
+  if (query.length < 3 || query.length > 254) {
+    return c.json({ ok: false, error: "invalid_lookup_query" }, 400);
+  }
+  const user = isPg()
+    ? (await pg().query(
+        "SELECT id,email FROM users WHERE id=$1 OR lower(email)=lower($1) LIMIT 1",
+        [query],
+      )).rows[0]
+    : state.sqlite.prepare(
+        "SELECT id,email FROM users WHERE id=? OR lower(email)=lower(?) LIMIT 1",
+      ).get(query, query);
+  if (!user) return c.json({ ok: false, error: "user_not_found" }, 404);
+  return c.json({ ok: true, user });
+});
+
 admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
