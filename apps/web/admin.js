@@ -422,11 +422,18 @@ V.seguridad = async el => {
     </section>`;
 };
 V.ajustes = async el => {
-  const [h, r] = await Promise.all([api('health'), api('roles')]), sys = h.system || {};
-  el.innerHTML = head('Ajustes', 'Información de configuración y directorio administrativo.') +
+  const [h, r, s] = await Promise.all([api('health'), api('roles'), api('settings')]), sys = h.system || {}, settings = s.settings || {};
+  el.innerHTML = head('Ajustes', 'Información de configuración y controles administrativos persistentes.') +
     `<section class="panel"><h3>Configuración del servicio</h3>${table(['Parámetro', 'Valor'], [['Entorno', e(sys.env || '—')], ['Base de datos', e(sys.dbMode || '—')], ['Versión API', e(sys.version || '—')], ['Tiempo activo', sys.uptimeSec == null ? '—' : n(sys.uptimeSec) + ' segundos']])}</section>
     <section class="panel"><h3>Administradores registrados</h3>${table(['Correo', 'Rol', 'Estado', 'Fecha de registro'], r.items.map(x => [e(x.email), B(x.role), B(x.status), fd(x.created)]))}<p class="muted">${n(r.total)} administradores encontrados. Los cambios de privilegios requieren un modelo de superadministrador separado; por seguridad, aquí solo se consulta el directorio.</p></section>
-    <section class="panel"><h3>Configuración global</h3><p>El backend todavía no expone operaciones para cambiar el modo de mantenimiento, el registro ni los límites globales.</p></section>`;
+    <section class="panel"><h3>Modo mantenimiento</h3>
+      <p class="muted">Este ajuste se persiste en la base de datos, queda auditado y se aplica a las rutas de negocio de la API. Salud, autenticación y administración permanecen accesibles para recuperación.</p>
+      <form class="form aform" data-api="settings|PATCH" data-confirm="Se cambiará el modo de mantenimiento de la API. ¿Continuar?" data-ok="Ajustes guardados" data-reload>
+        <label class="check"><input name="maintenanceEnabled" type="checkbox" ${settings.maintenanceEnabled === true ? 'checked' : ''}> Activar modo mantenimiento</label>
+        <label>Mensaje de mantenimiento<textarea name="maintenanceMessage" required minlength="1" maxlength="500" rows="3">${e(settings.maintenanceMessage || 'El servicio está temporalmente en mantenimiento. Inténtalo de nuevo más tarde.')}</textarea></label>
+        <button class="btn btn-primary">Guardar ajustes</button>
+      </form>
+    </section>`;
 };
 
 /* ---------- router y shell ---------- */
