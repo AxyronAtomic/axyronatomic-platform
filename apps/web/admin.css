@@ -524,3 +524,50 @@ html[data-theme="light"] .admin #view .panel>pre{
   .admin #view .form-grid select,
   .admin #view .form-grid textarea{transition:none}
 }
+
+
+/* Gobernanza AEE: distribución vertical coherente con los formularios de GPU Bridge.
+   Alcance exclusivo de esta vista. */
+.admin #view .aee-governance-view{display:grid;gap:16px;min-width:0}
+.admin #view .aee-governance-view>.aee-governance-grid{grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
+.admin #view .aee-governance-view>.panel,
+.admin #view .aee-governance-view>.aee-governance-grid>.panel{min-width:0;width:100%}
+.admin #view .aee-governance-view .aee-governance-form{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:12px;
+  width:100%;
+  max-width:none;
+  margin-top:14px;
+  align-items:stretch;
+}
+.admin #view .aee-governance-view .aee-governance-form>label{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:7px;
+  width:100%;
+  min-width:0;
+  line-height:1.45;
+}
+.admin #view .aee-governance-view .aee-governance-form input,
+.admin #view .aee-governance-view .aee-governance-form select,
+.admin #view .aee-governance-view .aee-governance-form textarea{
+  box-sizing:border-box;
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+}
+.admin #view .aee-governance-view .aee-governance-form>.row-actions{grid-column:1/-1}
+.admin #view .aee-governance-view .tbl-wrap{max-width:100%;overflow-x:auto}
+@media(max-width:900px){
+  .admin #view .aee-governance-view{gap:12px}
+  .admin #view .aee-governance-view>.aee-governance-grid{grid-template-columns:minmax(0,1fr)}
+  .admin #view .aee-governance-view .panel{padding:16px}
+}
+@media(max-width:560px){
+  .admin #view .aee-governance-view .aee-governance-form{gap:10px}
+  .admin #view .aee-governance-view .aee-governance-form input,
+  .admin #view .aee-governance-view .aee-governance-form select,
+  .admin #view .aee-governance-view .aee-governance-form textarea{font-size:16px}
+}
