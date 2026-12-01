@@ -58,4 +58,4 @@ This is defense in depth; Platform grants do not replace the local Policy Engine
 
 ## Important limitation
 
-The current catalog data defines 400 skills but does not yet carry an explicit per-skill tool list in its source manifest. The runtime now has the required enforcement boundary, but a production grant can only authorize the exact skill/tool pair that is issued by Platform. Existing broad domain defaults must not be treated as production authorization.
+CORE now also carries an explicit 400-entry per-skill tool requirement manifest. The manifest is fail-closed: a catalog skill without a declaration cannot be registered. The declarations currently preserve the previous effective tool surface while the next hardening pass narrows each skill to the minimum verified tool set; the broad domain lists remain agent-level metadata and are not used as the skill authorization source.
