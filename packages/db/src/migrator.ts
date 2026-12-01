@@ -826,6 +826,35 @@ CREATE TABLE IF NOT EXISTS aee_worker_task_events (
 CREATE INDEX IF NOT EXISTS aee_worker_task_events_task_idx
   ON aee_worker_task_events(task_id, created_at_ms);
 `) },
+  { id: "0040_commercial_catalog_offers", up: sqlite => {
+    addColumn(sqlite, "plans", "description", "description TEXT");
+    addColumn(sqlite, "plans", "contractable", "contractable INTEGER NOT NULL DEFAULT 0");
+    addColumn(sqlite, "plans", "sort_order", "sort_order INTEGER NOT NULL DEFAULT 0");
+    addColumn(sqlite, "plans", "product_key", "product_key TEXT");
+    addColumn(sqlite, "plans", "features_json", "features_json TEXT");
+    sqlite.exec("UPDATE plans SET product_key = lower(name) WHERE product_key IS NULL");
+    // Sellability stays fail-closed: unpublished, credit-less or annual plans are never contractable.
+    sqlite.exec(`UPDATE plans SET contractable = CASE
+      WHEN active = 1 AND included_credits > 0 AND lower(interval) <> 'year' THEN 1 ELSE 0 END
+      WHERE contractable = 0`);
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS plan_offers (
+      id TEXT PRIMARY KEY,
+      plan_id TEXT NOT NULL REFERENCES plans(id),
+      label TEXT NOT NULL,
+      promo_price_cents INTEGER NOT NULL CHECK (promo_price_cents > 0),
+      original_price_cents INTEGER NOT NULL CHECK (original_price_cents > 0),
+      discount_type TEXT NOT NULL DEFAULT 'fixed' CHECK (discount_type IN ('percent','fixed')),
+      discount_value INTEGER NOT NULL DEFAULT 0 CHECK (discount_value >= 0),
+      starts_at INTEGER NOT NULL,
+      ends_at INTEGER NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+      code TEXT,
+      max_redemptions INTEGER CHECK (max_redemptions IS NULL OR max_redemptions > 0),
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`);
+    sqlite.exec("CREATE INDEX IF NOT EXISTS plan_offers_plan_active_idx ON plan_offers(plan_id, active, starts_at, ends_at)");
+  } },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

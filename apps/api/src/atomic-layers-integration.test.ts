@@ -7,7 +7,7 @@ import { state } from "./lib/state.ts";
 import { approvedKnowledgeItems, prepareChatThroughAtomicLayers, resetAtomicLayersStackForTests } from "./lib/atomic-layers.ts";
 
 process.env.AXYRON_AUTHORIZED_MODEL_REF ||= "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
-process.env.AXYRON_AUTHORIZED_MODEL_SHA256 ||= "a".repeat(64);
+process.env.AXYRON_AUTHORIZED_MODEL_SHA256 ||= "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
 
 async function regLogin(suffix: string) {
   const email = `${suffix}${Date.now()}@test.local`;

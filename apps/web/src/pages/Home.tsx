@@ -124,10 +124,10 @@ function HomeExpansion() {
 
   useEffect(() => {
     let active = true;
-    api("/api/billing/public-plans")
+    api("/api/billing/public-catalog")
       .then((result) => {
         if (!active) return;
-        setPlans(Array.isArray(result?.plans) ? result.plans.filter((plan: any) => plan?.active !== false) : []);
+        setPlans(Array.isArray(result?.plans) ? result.plans.filter((plan: any) => plan?.published !== false) : []);
         setPlansReady(Boolean(result?.ok));
       })
       .catch(() => {
@@ -135,15 +135,6 @@ function HomeExpansion() {
       });
     return () => { active = false; };
   }, []);
-
-  const fallbackPlans = [
-    ["Starter", "$19/mes", "$190/año"],
-    ["Professional", "$49/mes", "$490/año"],
-    ["Advanced", "$99/mes", "$990/año"],
-    ["Business", "$299/mes", "$2,990/año"],
-    ["Business Plus", "$699/mes", "$6,990/año"],
-    ["Enterprise", "Personalizado", "Personalizado"],
-  ];
 
   return (
     <section className="home-expansion" aria-label="Información ampliada de AXYRON ATOMIC">
@@ -210,23 +201,25 @@ function HomeExpansion() {
           <Link className="ref-outline-link" to="/pricing">Comparar planes →</Link>
         </div>
         <div className="home-plan-row">
-          {(plans.length ? plans.slice(0, 6).map((plan: any) => [
-            String(plan.name || plan.title || "Plan"),
-            plan.interval && String(plan.interval).toLowerCase() === "year"
-              ? "Anual"
-              : Number.isFinite(Number(plan.priceCents ?? plan.price_cents))
-                ? new Intl.NumberFormat("es-US", { style: "currency", currency: String(plan.currency || "USD"), maximumFractionDigits: 0 }).format(Number(plan.priceCents ?? plan.price_cents) / 100) + "/mes"
-                : "Consultar",
-            Number(plan.includedCredits ?? plan.included_credits ?? 0) > 0
-              ? Number(plan.includedCredits ?? plan.included_credits).toLocaleString("es-US") + " créditos incluidos"
-              : "Condiciones en el plan",
-          ]) : fallbackPlans).map(([name, monthly, yearly]) => (
-            <article className="home-plan-card" key={name}>
-              <span>{name}</span>
-              <strong>{monthly}</strong>
-              <small>{yearly}</small>
-            </article>
-          ))}
+          {plans.slice(0, 6).map((plan: any) => {
+            const finalCents = Number(plan.finalPriceCents ?? plan.priceCents ?? 0);
+            const normalCents = Number(plan.normalPriceCents ?? finalCents);
+            const price = Number.isFinite(finalCents) && finalCents > 0
+              ? new Intl.NumberFormat("es-US", { style: "currency", currency: String(plan.currency || "USD"), maximumFractionDigits: 0 }).format(finalCents / 100)
+                + (String(plan.interval).toLowerCase() === "year" ? "/año" : "/mes")
+              : "Consultar";
+            return (
+              <article className="home-plan-card" key={String(plan.id || plan.name)}>
+                <span>{String(plan.name || "Plan")}</span>
+                <strong>{price}</strong>
+                {plan.offer?.label && normalCents > finalCents
+                  ? <small>{plan.offer.label} · antes {new Intl.NumberFormat("es-US", { style: "currency", currency: String(plan.currency || "USD"), maximumFractionDigits: 0 }).format(normalCents / 100)}</small>
+                  : Number(plan.includedCredits ?? 0) > 0
+                    ? <small>{Number(plan.includedCredits).toLocaleString("es-US")} créditos incluidos</small>
+                    : <small>Condiciones en el plan</small>}
+              </article>
+            );
+          })}
         </div>
       </div>
 

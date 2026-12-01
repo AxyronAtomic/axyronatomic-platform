@@ -3,7 +3,7 @@ import { z } from "zod/v3";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
-import { auditLog, creditLedger, gpuJobs, invoices, plans, sessions, subscriptions, users, addLedger } from "@axyron/db";
+import { auditLog, creditLedger, gpuJobs, invoices, planOffers, plans, sessions, subscriptions, users, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
@@ -17,6 +17,7 @@ import { QvaPayClient, qvapayAuthFromEnv } from "@axyron/payments";
 import { webhooks } from "./webhooks.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
+import { isPlanContractable, num, parseFeatures } from "../lib/pricing.ts";
 import { fetchGpuAiUsage } from "../lib/gpuai-billing.ts";
 import { buildInferenceOverview } from "../lib/inference-observability.ts";
 import { invalidateAdminRuntimeSettingsCache } from "../lib/admin-settings.ts";
@@ -77,7 +78,7 @@ export async function attachQvaPayProviderInvoice(invoiceId: string, providerInv
   }
 }
 
-const ADMIN_SUMMARY_TABLES = new Set(["plans","subscriptions","invoices","gpu_jobs","audit_log"]);
+const ADMIN_SUMMARY_TABLES = new Set(["plans","plan_offers","subscriptions","invoices","gpu_jobs","audit_log"]);
 async function list(table: string, order = "created_at DESC", limit = 100) {
   if (!ADMIN_SUMMARY_TABLES.has(table)) throw new Error("invalid_admin_summary_table");
   const safeOrder = ["created_at DESC", "created_at ASC"].includes(order) ? order : "created_at DESC";
@@ -737,26 +738,99 @@ admin.post("/inference/recover", requirePermission("inference:recover"), async (
   return c.json({ ok: true, workerRecovery, recovery: summary });
 });
 
-admin.post("/plans", requirePermission("billing:manage"), async (c) => {
-  const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(1).max(10000000), currency: z.enum(["USD"]).default("USD"), interval: z.enum(["month", "year"]).default("month"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(false) }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  if (parsed.data.active && annualCreditGrantBlocked(parsed.data.interval, parsed.data.includedCredits)) {
-    return c.json({ ok: false, error: "annual_credit_allocation_not_implemented", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+const planFeaturesSchema = z.array(z.string().trim().min(1).max(200)).max(50);
+const planDateSchema = z.union([z.string().min(1), z.number()]);
+
+function parseOfferDate(value: string | number): Date | null {
+  const ms = typeof value === "number" ? value : Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms) : null;
+}
+
+function normalizePlanRow(row: any) {
+  return {
+    name: String(row.name),
+    description: row.description ?? null,
+    priceCents: num(row.price_cents ?? row.priceCents),
+    currency: String(row.currency ?? "USD"),
+    interval: String(row.interval ?? "month"),
+    includedCredits: num(row.included_credits ?? row.includedCredits),
+    active: row.active === true || row.active === 1,
+    contractable: row.contractable === true || row.contractable === 1,
+    sortOrder: num(row.sort_order ?? row.sortOrder),
+    productKey: row.product_key ?? row.productKey ?? null,
+    features: parseFeatures(row.features_json ?? row.featuresJson),
+  };
+}
+
+function planChanges(before: ReturnType<typeof normalizePlanRow>, after: ReturnType<typeof normalizePlanRow>) {
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  for (const key of Object.keys(after) as Array<keyof ReturnType<typeof normalizePlanRow>>) {
+    const a = JSON.stringify(before[key]);
+    const b = JSON.stringify(after[key]);
+    if (a !== b) changes[key] = { from: before[key], to: after[key] };
   }
+  return changes;
+}
+
+function planSellabilityError(merged: { active: boolean; contractable: boolean; includedCredits: number; interval: string }): string | null {
+  if (!merged.contractable) return null;
+  if (!merged.active) return "plan_contractable_requires_published";
+  if (merged.includedCredits <= 0) return "plan_contractable_requires_credits";
+  if (merged.interval === "year" || annualCreditGrantBlocked(merged.interval, merged.includedCredits)) {
+    return "annual_credit_allocation_not_implemented";
+  }
+  return null;
+}
+
+admin.post("/plans", requirePermission("billing:manage"), async (c) => {
+  const rid = c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {};
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const parsed = z.object({
+    name: z.string().trim().min(2).max(120),
+    description: z.string().trim().max(2000).nullable().optional(),
+    priceCents: z.number().int().min(1).max(10000000),
+    currency: z.enum(["USD"]).default("USD"),
+    interval: z.enum(["month", "year"]).default("month"),
+    includedCredits: z.number().int().min(0).max(1000000).default(0),
+    active: z.boolean().default(false),
+    contractable: z.boolean().default(false),
+    sortOrder: z.number().int().min(0).max(100000).default(0),
+    productKey: z.string().trim().max(120).nullable().optional(),
+    features: planFeaturesSchema.optional(),
+    reason: z.string().trim().min(3).max(500).optional(),
+  }).strict().safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  if (parsed.data.active && annualCreditGrantBlocked(parsed.data.interval, parsed.data.includedCredits)) {
+    return c.json({ ok: false, error: "annual_credit_allocation_not_implemented", ...rid }, 409);
+  }
+  const sellability = planSellabilityError(parsed.data);
+  if (sellability) return c.json({ ok: false, error: sellability, ...rid }, 409);
   const id = randomUUID(); const now = new Date();
+  const productKey = parsed.data.productKey ?? parsed.data.name.toLowerCase();
+  const featuresJson = parsed.data.features ? JSON.stringify(parsed.data.features) : null;
   if (isPg()) await tx(async (cx) => {
-    await cx.query(`INSERT INTO plans(id,name,price_cents,currency,interval,included_credits,active,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [id, parsed.data.name, parsed.data.priceCents, parsed.data.currency, parsed.data.interval, parsed.data.includedCredits, parsed.data.active, now]);
-    await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'plan.created','plan',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify(parsed.data), now]);
+    await cx.query(
+      `INSERT INTO plans(id,name,description,price_cents,currency,interval,included_credits,active,contractable,sort_order,product_key,features_json,created_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13)`,
+      [id, parsed.data.name, parsed.data.description ?? null, parsed.data.priceCents, parsed.data.currency, parsed.data.interval, parsed.data.includedCredits, parsed.data.active, parsed.data.contractable, parsed.data.sortOrder, productKey, featuresJson, now],
+    );
+    await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'plan.created','plan',$3,$4::jsonb,$5)`,
+      [randomUUID(), c.get("user").id, id, JSON.stringify({ ...parsed.data, productKey }), now]);
   });
   else {
     state.sqlite.transaction(() => {
-      state.db.insert(plans).values({ id, name: parsed.data.name, priceCents: parsed.data.priceCents, currency: parsed.data.currency, interval: parsed.data.interval, includedCredits: parsed.data.includedCredits, active: parsed.data.active, createdAt: now }).run();
-      state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "plan.created", targetType: "plan", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now }).run();
+      state.db.insert(plans).values({
+        id, name: parsed.data.name, description: parsed.data.description ?? null,
+        priceCents: parsed.data.priceCents, currency: parsed.data.currency, interval: parsed.data.interval,
+        includedCredits: parsed.data.includedCredits, active: parsed.data.active,
+        contractable: parsed.data.contractable, sortOrder: parsed.data.sortOrder,
+        productKey, featuresJson, createdAt: now,
+      }).run();
+      state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "plan.created", targetType: "plan", targetId: id, metaJson: JSON.stringify({ ...parsed.data, productKey }), createdAt: now }).run();
     }).immediate();
   }
-  return c.json({ ok: true, id, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
+  return c.json({ ok: true, id, ...rid }, 201);
 });
 
 admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (c) => {
@@ -798,45 +872,276 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   return c.json({ ok: true, id, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
 
-// Activate or deactivate a catalog plan. Price, interval and included credits are
-// intentionally immutable here: existing subscriptions and invoices reference them.
+// Edit a catalog plan. Prices/metadata are admin-editable; existing invoices keep
+// their own amount snapshot, so historical charges are never rewritten.
 admin.patch("/plans/:id", requirePermission("billing:manage"), async (c) => {
   const rid = c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {};
   const planId = c.req.param("id");
   if (!planId || planId.length > 128) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...rid }, 400);
-  const parsed = z.object({ active: z.boolean(), reason: z.string().trim().min(3).max(500).optional() }).strict().safeParse(bodyRes.data);
+  const parsed = z.object({
+    name: z.string().trim().min(2).max(120).optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
+    priceCents: z.number().int().min(1).max(10000000).optional(),
+    currency: z.enum(["USD"]).optional(),
+    interval: z.enum(["month", "year"]).optional(),
+    includedCredits: z.number().int().min(0).max(1000000).optional(),
+    active: z.boolean().optional(),
+    contractable: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(100000).optional(),
+    productKey: z.string().trim().max(120).nullable().optional(),
+    features: planFeaturesSchema.optional(),
+    reason: z.string().trim().min(3).max(500).optional(),
+  }).strict().safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const { reason, ...provided } = parsed.data;
+  if (Object.keys(provided).length === 0) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
   const actor = c.get("user"); const now = new Date();
   try {
-    let changed = true;
+    let changes: Record<string, { from: unknown; to: unknown }> = {};
+    const apply = (row: any) => {
+      const before = normalizePlanRow(row);
+      const after = { ...before, ...provided } as ReturnType<typeof normalizePlanRow>;
+      if (after.description === undefined) after.description = before.description;
+      if (after.productKey === undefined) after.productKey = before.productKey;
+      if (after.features === undefined) after.features = before.features;
+      // Unpublishing a plan always removes the sell gate; re-enabling requires an explicit set.
+      if (!after.active) after.contractable = false;
+      if (after.active && annualCreditGrantBlocked(after.interval, after.includedCredits)) {
+        throw new Error("annual_credit_allocation_not_implemented");
+      }
+      const sellability = planSellabilityError(after);
+      if (sellability) throw new Error(sellability);
+      changes = planChanges(before, after);
+      return { before, after };
+    };
+    let result: any = null;
     if (isPg()) {
-      await tx(async (cx) => {
-        const plan = (await cx.query(`SELECT id,name,interval,included_credits,active FROM plans WHERE id=$1 LIMIT 1 FOR UPDATE`, [planId])).rows[0];
-        if (!plan) throw new Error("plan_not_found");
-        if (Boolean(plan.active) === parsed.data.active) { changed = false; return; }
-        if (parsed.data.active && annualCreditGrantBlocked(String(plan.interval ?? "month"), Number(plan.included_credits ?? 0))) throw new Error("annual_credit_allocation_not_implemented");
-        await cx.query(`UPDATE plans SET active=$1 WHERE id=$2`, [parsed.data.active, planId]);
-        await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'plan.active_changed','plan',$3,$4::jsonb,$5)`,
-          [randomUUID(), actor.id, planId, JSON.stringify({ from: Boolean(plan.active), to: parsed.data.active, name: plan.name, ...(parsed.data.reason ? { reason: parsed.data.reason } : {}) }), now]);
+      result = await tx(async (cx) => {
+        const row = (await cx.query(`SELECT * FROM plans WHERE id=$1 LIMIT 1 FOR UPDATE`, [planId])).rows[0];
+        if (!row) throw new Error("plan_not_found");
+        const { before, after } = apply(row);
+        if (!Object.keys(changes).length) return { changed: false, plan: row };
+        await cx.query(
+          `UPDATE plans SET name=$1,description=$2,price_cents=$3,currency=$4,interval=$5,included_credits=$6,active=$7,contractable=$8,sort_order=$9,product_key=$10,features_json=$11::jsonb WHERE id=$12`,
+          [after.name, after.description, after.priceCents, after.currency, after.interval, after.includedCredits, after.active, after.contractable, after.sortOrder, after.productKey, JSON.stringify(after.features), planId],
+        );
+        await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'plan.updated','plan',$3,$4::jsonb,$5)`,
+          [randomUUID(), actor.id, planId, JSON.stringify({ changes, before, after, ...(reason ? { reason } : {}) }), now]);
+        return { changed: true, before, after };
       });
     } else {
-      state.sqlite.transaction(() => {
-        const plan = state.db.select().from(plans).where(eq(plans.id, planId)).get();
-        if (!plan) throw new Error("plan_not_found");
-        if (Boolean(plan.active) === parsed.data.active) { changed = false; return; }
-        if (parsed.data.active && annualCreditGrantBlocked(String(plan.interval ?? "month"), Number(plan.includedCredits ?? 0))) throw new Error("annual_credit_allocation_not_implemented");
-        state.db.update(plans).set({ active: parsed.data.active }).where(eq(plans.id, planId)).run();
-        state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: actor.id, action: "plan.active_changed", targetType: "plan", targetId: planId,
-          metaJson: JSON.stringify({ from: Boolean(plan.active), to: parsed.data.active, name: plan.name, ...(parsed.data.reason ? { reason: parsed.data.reason } : {}) }), createdAt: now }).run();
+      result = state.sqlite.transaction(() => {
+        const row = state.db.select().from(plans).where(eq(plans.id, planId)).get();
+        if (!row) throw new Error("plan_not_found");
+        const { before, after } = apply(row);
+        if (!Object.keys(changes).length) return { changed: false, plan: row };
+        state.db.update(plans).set({
+          name: after.name, description: after.description, priceCents: after.priceCents, currency: after.currency,
+          interval: after.interval as "month" | "year", includedCredits: after.includedCredits, active: after.active,
+          contractable: after.contractable, sortOrder: after.sortOrder, productKey: after.productKey,
+          featuresJson: JSON.stringify(after.features),
+        }).where(eq(plans.id, planId)).run();
+        state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: actor.id, action: "plan.updated", targetType: "plan", targetId: planId,
+          metaJson: JSON.stringify({ changes, before, after, ...(reason ? { reason } : {}) }), createdAt: now }).run();
+        return { changed: true, before, after };
       }).immediate();
     }
-    return c.json({ ok: true, id: planId, active: parsed.data.active, changed, ...rid });
+    return c.json({ ok: true, id: planId, changed: result.changed, changes, plan: result.after ?? result.plan, ...rid });
   } catch (error) {
     const code = String((error as Error)?.message ?? "");
     if (code === "plan_not_found") return c.json({ ok: false, error: code, ...rid }, 404);
-    if (code === "annual_credit_allocation_not_implemented") return c.json({ ok: false, error: code, ...rid }, 409);
+    if (["annual_credit_allocation_not_implemented", "plan_contractable_requires_published", "plan_contractable_requires_credits"].includes(code)) {
+      return c.json({ ok: false, error: code, ...rid }, 409);
+    }
+    throw error;
+  }
+});
+
+// --- Offers / promotions ---------------------------------------------------
+// Offers are admin-managed, time-boxed discounts. The backend resolver applies
+// the promotion; the client never sends an authoritative price.
+
+admin.get("/offers", requirePermission("billing:manage"), async (c) => {
+  if (isPg()) {
+    const r = await pg().query(
+      `SELECT o.*, p.name AS plan_name, p.price_cents AS plan_price_cents, p.currency AS plan_currency, p.interval AS plan_interval
+       FROM plan_offers o JOIN plans p ON p.id=o.plan_id ORDER BY o.created_at DESC`,
+    );
+    return c.json({ ok: true, offers: r.rows });
+  }
+  const rows = state.db.select().from(planOffers).orderBy(desc(planOffers.createdAt)).all();
+  const planRows = state.db.select().from(plans).all();
+  return c.json({
+    ok: true,
+    offers: rows.map((o: any) => {
+      const p = planRows.find((plan: any) => plan.id === o.planId);
+      return { ...o, planName: p?.name ?? null, planPriceCents: p?.priceCents ?? null, planCurrency: p?.currency ?? null, planInterval: p?.interval ?? null };
+    }),
+  });
+});
+
+const offerPatchShape = {
+  label: z.string().trim().min(1).max(160).optional(),
+  promoPriceCents: z.number().int().min(1).max(10000000).optional(),
+  discountType: z.enum(["percent", "fixed"]).optional(),
+  discountValue: z.number().int().min(0).max(10000000).optional(),
+  startsAt: planDateSchema.optional(),
+  endsAt: planDateSchema.optional(),
+  active: z.boolean().optional(),
+  code: z.string().trim().min(1).max(64).nullable().optional(),
+  maxRedemptions: z.number().int().min(1).max(1000000).nullable().optional(),
+  reason: z.string().trim().min(3).max(500).optional(),
+} as const;
+
+function validateOfferWindow(startsAt: Date, endsAt: Date, promoPriceCents: number, planPriceCents: number): string | null {
+  if (startsAt.getTime() >= endsAt.getTime()) return "offer_window_invalid";
+  if (promoPriceCents >= planPriceCents) return "promo_price_must_be_below_plan_price";
+  return null;
+}
+
+admin.post("/offers", requirePermission("billing:manage"), async (c) => {
+  const rid = c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {};
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const parsed = z.object({
+    planId: z.string().min(1).max(128),
+    label: z.string().trim().min(1).max(160),
+    promoPriceCents: z.number().int().min(1).max(10000000),
+    discountType: z.enum(["percent", "fixed"]).default("fixed"),
+    discountValue: z.number().int().min(0).max(10000000).default(0),
+    startsAt: planDateSchema,
+    endsAt: planDateSchema,
+    active: z.boolean().default(true),
+    code: z.string().trim().min(1).max(64).nullable().optional(),
+    maxRedemptions: z.number().int().min(1).max(1000000).nullable().optional(),
+    reason: z.string().trim().min(3).max(500).optional(),
+  }).strict().safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const startsAt = parseOfferDate(parsed.data.startsAt);
+  const endsAt = parseOfferDate(parsed.data.endsAt);
+  if (!startsAt || !endsAt) return c.json({ ok: false, error: "invalid_offer_dates", ...rid }, 400);
+  const plan = isPg()
+    ? (await pg().query(`SELECT * FROM plans WHERE id=$1 LIMIT 1`, [parsed.data.planId])).rows[0]
+    : state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
+  if (!plan) return c.json({ ok: false, error: "plan_not_found", ...rid }, 404);
+  const planPriceCents = num(plan.price_cents ?? plan.priceCents);
+  const invalid = validateOfferWindow(startsAt, endsAt, parsed.data.promoPriceCents, planPriceCents);
+  if (invalid) return c.json({ ok: false, error: invalid, ...rid }, 409);
+  const id = randomUUID(); const now = new Date();
+  const code = parsed.data.code ?? null;
+  const maxRedemptions = parsed.data.maxRedemptions ?? null;
+  if (isPg()) await tx(async (cx) => {
+    await cx.query(
+      `INSERT INTO plan_offers(id,plan_id,label,promo_price_cents,original_price_cents,discount_type,discount_value,starts_at,ends_at,active,code,max_redemptions,created_at,updated_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)`,
+      [id, parsed.data.planId, parsed.data.label, parsed.data.promoPriceCents, planPriceCents, parsed.data.discountType, parsed.data.discountValue, startsAt, endsAt, parsed.data.active, code, maxRedemptions, now],
+    );
+    await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'plan_offer.created','plan_offer',$3,$4::jsonb,$5)`,
+      [randomUUID(), c.get("user").id, id, JSON.stringify({ ...parsed.data, originalPriceCents: planPriceCents }), now]);
+  });
+  else {
+    state.sqlite.transaction(() => {
+      state.db.insert(planOffers).values({
+        id, planId: parsed.data.planId, label: parsed.data.label, promoPriceCents: parsed.data.promoPriceCents,
+        originalPriceCents: planPriceCents, discountType: parsed.data.discountType, discountValue: parsed.data.discountValue,
+        startsAt, endsAt, active: parsed.data.active, code, maxRedemptions, createdAt: now, updatedAt: now,
+      }).run();
+      state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "plan_offer.created", targetType: "plan_offer", targetId: id,
+        metaJson: JSON.stringify({ ...parsed.data, originalPriceCents: planPriceCents }), createdAt: now }).run();
+    }).immediate();
+  }
+  return c.json({ ok: true, id, ...rid }, 201);
+});
+
+admin.patch("/offers/:id", requirePermission("billing:manage"), async (c) => {
+  const rid = c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {};
+  const offerId = c.req.param("id");
+  if (!offerId || offerId.length > 128) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const parsed = z.object(offerPatchShape).strict().safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const { reason, ...provided } = parsed.data;
+  if (Object.keys(provided).length === 0) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
+  const now = new Date();
+  try {
+    let changes: Record<string, { from: unknown; to: unknown }> = {};
+    const apply = (row: any, planRow: any) => {
+      const before = {
+        label: row.label, promoPriceCents: num(row.promo_price_cents ?? row.promoPriceCents),
+        discountType: row.discount_type ?? row.discountType, discountValue: num(row.discount_value ?? row.discountValue),
+        startsAt: row.starts_at ?? row.startsAt, endsAt: row.ends_at ?? row.endsAt,
+        active: row.active === true || row.active === 1, code: row.code ?? null,
+        maxRedemptions: row.max_redemptions ?? row.maxRedemptions ?? null,
+      };
+      const startsAt = provided.startsAt != null ? parseOfferDate(provided.startsAt) : new Date(before.startsAt);
+      const endsAt = provided.endsAt != null ? parseOfferDate(provided.endsAt) : new Date(before.endsAt);
+      if (!startsAt || Number.isNaN(startsAt.getTime()) || !endsAt || Number.isNaN(endsAt.getTime())) throw new Error("invalid_offer_dates");
+      const after = {
+        label: provided.label ?? before.label,
+        promoPriceCents: provided.promoPriceCents ?? before.promoPriceCents,
+        discountType: provided.discountType ?? before.discountType,
+        discountValue: provided.discountValue ?? before.discountValue,
+        startsAt, endsAt,
+        active: provided.active ?? before.active,
+        code: provided.code === undefined ? before.code : provided.code,
+        maxRedemptions: provided.maxRedemptions === undefined ? before.maxRedemptions : provided.maxRedemptions,
+      };
+      const planPriceCents = num(planRow.price_cents ?? planRow.priceCents);
+      const invalid = validateOfferWindow(startsAt, endsAt, after.promoPriceCents, planPriceCents);
+      if (invalid) throw new Error(invalid);
+      changes = {};
+      for (const key of Object.keys(after) as Array<keyof typeof after>) {
+        const a = key === "startsAt" || key === "endsAt" ? new Date(before[key]).getTime() : before[key];
+        const b = key === "startsAt" || key === "endsAt" ? after[key].getTime() : after[key];
+        if (JSON.stringify(a) !== JSON.stringify(b)) changes[key] = { from: before[key], to: after[key] };
+      }
+      return { before, after };
+    };
+    let result: any = null;
+    if (isPg()) {
+      result = await tx(async (cx) => {
+        const row = (await cx.query(`SELECT * FROM plan_offers WHERE id=$1 LIMIT 1 FOR UPDATE`, [offerId])).rows[0];
+        if (!row) throw new Error("offer_not_found");
+        const planRow = (await cx.query(`SELECT * FROM plans WHERE id=$1 LIMIT 1`, [row.plan_id])).rows[0];
+        if (!planRow) throw new Error("plan_not_found");
+        const { after } = apply(row, planRow);
+        if (!Object.keys(changes).length) return { changed: false, offer: row };
+        await cx.query(
+          `UPDATE plan_offers SET label=$1,promo_price_cents=$2,discount_type=$3,discount_value=$4,starts_at=$5,ends_at=$6,active=$7,code=$8,max_redemptions=$9,updated_at=$10 WHERE id=$11`,
+          [after.label, after.promoPriceCents, after.discountType, after.discountValue, after.startsAt, after.endsAt, after.active, after.code, after.maxRedemptions, now, offerId],
+        );
+        await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'plan_offer.updated','plan_offer',$3,$4::jsonb,$5)`,
+          [randomUUID(), c.get("user").id, offerId, JSON.stringify({ changes, ...(reason ? { reason } : {}) }), now]);
+        return { changed: true, after };
+      });
+    } else {
+      result = state.sqlite.transaction(() => {
+        const row = state.db.select().from(planOffers).where(eq(planOffers.id, offerId)).get();
+        if (!row) throw new Error("offer_not_found");
+        const planRow = state.db.select().from(plans).where(eq(plans.id, (row as any).planId)).get();
+        if (!planRow) throw new Error("plan_not_found");
+        const { after } = apply(row, planRow);
+        if (!Object.keys(changes).length) return { changed: false, offer: row };
+        state.db.update(planOffers).set({
+          label: after.label, promoPriceCents: after.promoPriceCents, discountType: after.discountType as "percent" | "fixed",
+          discountValue: after.discountValue, startsAt: after.startsAt, endsAt: after.endsAt, active: after.active,
+          code: after.code, maxRedemptions: after.maxRedemptions, updatedAt: now,
+        }).where(eq(planOffers.id, offerId)).run();
+        state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "plan_offer.updated", targetType: "plan_offer", targetId: offerId,
+          metaJson: JSON.stringify({ changes, ...(reason ? { reason } : {}) }), createdAt: now }).run();
+        return { changed: true, after };
+      }).immediate();
+    }
+    return c.json({ ok: true, id: offerId, changed: result.changed, changes, offer: result.after ?? result.offer, ...rid });
+  } catch (error) {
+    const code = String((error as Error)?.message ?? "");
+    if (code === "offer_not_found" || code === "plan_not_found") return c.json({ ok: false, error: code, ...rid }, 404);
+    if (["offer_window_invalid", "promo_price_must_be_below_plan_price", "invalid_offer_dates"].includes(code)) {
+      return c.json({ ok: false, error: code, ...rid }, 409);
+    }
     throw error;
   }
 });
@@ -1432,7 +1737,7 @@ admin.get("/summary", async (c) => {
     return c.json({
       ok: true, stats, series, byModel,
       users: (await pg().query(`SELECT u.id,u.email,u.role,u.status,u.email_verified_at,u.created_at, (SELECT COALESCE(SUM(CASE WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount WHEN l.type='reserve' THEN -l.amount ELSE 0 END),0)::bigint FROM credit_ledger l WHERE l.user_id=u.id) AS credits, (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS "lastLoginAt" FROM users u ORDER BY u.created_at DESC LIMIT 100`)).rows,
-      plans: await list("plans"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: (await pg().query("SELECT a.*, actor.email AS \"actorEmail\" FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id ORDER BY a.created_at DESC LIMIT 100")).rows,
+       plans: await list("plans"), offers: await list("plan_offers"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: (await pg().query("SELECT a.*, actor.email AS \"actorEmail\" FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id ORDER BY a.created_at DESC LIMIT 100")).rows,
     });
   }
   const cutoff = Date.now() - days * 86400_000;
@@ -1440,28 +1745,29 @@ admin.get("/summary", async (c) => {
     `SELECT
       (SELECT COUNT(*) FROM users) AS users,
       (SELECT COUNT(*) FROM users WHERE status='active') AS active,
-      (SELECT COUNT(*) FROM users WHERE created_at >= ?1) AS newUsers,
-      (SELECT COALESCE(SUM(amount_cents),0) FROM invoices WHERE status='paid' AND paid_at >= ?1) AS revenueCents,
-      (SELECT COUNT(*) FROM gpu_jobs WHERE created_at >= ?1) AS inferences,
-      (SELECT COALESCE(SUM(consumed_credits),0) FROM gpu_jobs WHERE status='succeeded' AND settled_at >= ?1) AS credits,
+      (SELECT COUNT(*) FROM users WHERE created_at >= @cutoff) AS newUsers,
+      (SELECT COALESCE(SUM(amount_cents),0) FROM invoices WHERE status='paid' AND paid_at >= @cutoff) AS revenueCents,
+      (SELECT COUNT(*) FROM gpu_jobs WHERE created_at >= @cutoff) AS inferences,
+      (SELECT COALESCE(SUM(consumed_credits),0) FROM gpu_jobs WHERE status='succeeded' AND settled_at >= @cutoff) AS credits,
       (SELECT COALESCE(SUM(CASE WHEN p.interval='year' THEN p.price_cents / 12.0 ELSE p.price_cents END),0)
         FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.status='active') AS mrrCents`,
-  ).get(cutoff);
+  ).get({ cutoff });
   const series = state.sqlite.prepare(
     "WITH RECURSIVE calendar(day) AS (" +
-    "SELECT date('now', '-' || (?1 - 1) || ' days') UNION ALL " +
+    "SELECT date('now', '-' || (@days - 1) || ' days') UNION ALL " +
     "SELECT date(day, '+1 day') FROM calendar WHERE day < date('now')) " +
     "SELECT calendar.day AS d, " +
     "(SELECT COUNT(*) FROM users u WHERE date(u.created_at)=calendar.day) AS users, " +
     "(SELECT COUNT(*) FROM gpu_jobs j WHERE date(j.created_at)=calendar.day) AS inf, " +
     "(SELECT COALESCE(SUM(i.amount_cents),0) FROM invoices i WHERE i.status='paid' AND date(i.paid_at)=calendar.day) AS revenueCents " +
     "FROM calendar ORDER BY calendar.day"
-  ).all(days);
-  const byModel = state.sqlite.prepare("SELECT COALESCE(json_extract(request_json, '$.req.providerModelId'), 'auto-model') AS name, COUNT(*) AS calls, COALESCE(SUM(consumed_credits),0) AS credits FROM gpu_jobs WHERE status='succeeded' AND settled_at >= ?1 GROUP BY 1 ORDER BY credits DESC LIMIT 8").all(cutoff);
+  ).all({ days });
+  const byModel = state.sqlite.prepare("SELECT COALESCE(json_extract(request_json, '$.req.providerModelId'), 'auto-model') AS name, COUNT(*) AS calls, COALESCE(SUM(consumed_credits),0) AS credits FROM gpu_jobs WHERE status='succeeded' AND settled_at >= @cutoff GROUP BY 1 ORDER BY credits DESC LIMIT 8").all({ cutoff });
   return c.json({
     ok: true, stats, series, byModel,
     users: state.sqlite.prepare("SELECT u.id,u.email,u.role,u.status,u.email_verified_at AS emailVerifiedAt,u.created_at AS createdAt, (SELECT COALESCE(SUM(CASE WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount WHEN l.type='reserve' THEN -l.amount ELSE 0 END),0) FROM credit_ledger l WHERE l.user_id=u.id) AS credits, (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS lastLoginAt FROM users u ORDER BY u.created_at DESC LIMIT 100").all(),
     plans: state.db.select().from(plans).orderBy(desc(plans.createdAt)).all(),
+    offers: state.db.select().from(planOffers).orderBy(desc(planOffers.createdAt)).all(),
     subscriptions: state.db.select().from(subscriptions).orderBy(desc(subscriptions.createdAt)).limit(100).all(),
     invoices: state.db.select().from(invoices).orderBy(desc(invoices.createdAt)).limit(100).all(),
     jobs: state.db.select().from(gpuJobs).orderBy(desc(gpuJobs.createdAt)).limit(100).all(),

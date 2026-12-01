@@ -19,7 +19,7 @@ test("gpu orchestrator proxy preserves method context and behavior", async () =>
   process.env.APP_ENV = "test";
   delete (globalThis as any).__axyronTestGpuAdapter;
   const adapters = gpuOrchestrator.getAdapters();
-  assert.deepEqual(adapters, ["gpu.ai"]);
+  assert.deepEqual(adapters, ["nanogpt", "gpu.ai"]);
   const req = { userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF, modelRevision: "b".repeat(40), modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256, prompt: "hi", maxTokens: 10 };
   assert.equal(gpuOrchestrator.validate(req as any), null);
   const run = await gpuOrchestrator.run(req as any, 10);
@@ -41,7 +41,7 @@ test("test-only adapter injection is ignored outside APP_ENV=test", async () => 
   };
   (globalThis as any).__axyronTestGpuAdapter = adapter;
   const o = makeOrchestrator();
-  assert.deepEqual(o.getAdapters(), ["gpu.ai"]);
+  assert.deepEqual(o.getAdapters(), ["nanogpt", "gpu.ai"]);
   const r = await o.run({ userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF, modelRevision: process.env.AXYRON_MODEL_REVISION, modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256, prompt: "hi", maxTokens: 10 } as any, 10);
   assert.notEqual(r.status, "submitted");
   restore();
@@ -76,10 +76,10 @@ test("explicit provider model is preserved through orchestrator selection", asyn
   process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
   let receivedModel = "";
   const adapter: ProviderAdapter = {
-    name: "gpu.ai",
+    name: "nanogpt",
     async quote(req: any) {
       receivedModel = req.providerModelId || "";
-      return { provider: "gpu.ai", compatible: true, estimatedCredits: 1, estimatedSeconds: 1 };
+      return { provider: "nanogpt", compatible: true, estimatedCredits: 1, estimatedSeconds: 1 };
     },
     async start() { return { providerJobId: "p-test" }; },
     async cancel() {},
@@ -92,7 +92,7 @@ test("explicit provider model is preserved through orchestrator selection", asyn
     providerModelId: "exact-model-123", prompt: "hello", maxTokens: 8,
   };
   const quote = await o.select(req as any);
-  assert.equal(quote?.provider, "gpu.ai");
+  assert.equal(quote?.provider, "nanogpt");
   assert.equal(receivedModel, "exact-model-123");
   restore();
 });

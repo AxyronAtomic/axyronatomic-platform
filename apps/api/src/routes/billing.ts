@@ -5,54 +5,117 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
-import { auditLog, getBalance, invoices, plans, subscriptions } from "@axyron/db";
+import { auditLog, getBalance, invoices, planOffers, plans, subscriptions } from "@axyron/db";
 import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices, parseStablecoinAmount, trustWalletConfigFromEnv, verifyEvmStablecoinPayment, verifyTronStablecoinPayment, isValidTransactionHash } from "@axyron/payments";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
+import {
+  isPlanContractable,
+  isPlanPublished,
+  offerMaxRedemptions,
+  parseFeatures,
+  planIncludedCredits,
+  planInterval,
+  resolvePlanPrice,
+} from "../lib/pricing.ts";
 
 export const billing = new Hono<Authed>();
+
+async function loadOffers(planIds: string[]): Promise<any[]> {
+  if (!planIds.length) return [];
+  if (isPg()) {
+    return (await pg().query("SELECT * FROM plan_offers WHERE plan_id = ANY($1::text[])", [planIds])).rows;
+  }
+  return state.db.select().from(planOffers).where(inArray(planOffers.planId, planIds)).all();
+}
+
+async function computeExhaustedOffers(offers: any[]): Promise<Set<string>> {
+  const exhausted = new Set<string>();
+  for (const offer of offers) {
+    const max = offerMaxRedemptions(offer);
+    if (!max) continue;
+    const id = String(offer.id);
+    let used = 0;
+    if (isPg()) {
+      const r = await pg().query(
+        "SELECT COUNT(*)::int AS n FROM invoices WHERE status NOT IN ('failed','canceled') AND meta_json->>'offerId'=$1",
+        [id],
+      );
+      used = Number(r.rows[0]?.n ?? 0);
+    } else {
+      const row = state.sqlite.prepare(
+        "SELECT COUNT(*) AS n FROM invoices WHERE status NOT IN ('failed','canceled') AND json_extract(meta_json,'$.offerId')=?",
+      ).get(id) as { n?: number } | undefined;
+      used = Number(row?.n ?? 0);
+    }
+    if (used >= max) exhausted.add(id);
+  }
+  return exhausted;
+}
+
+/** Shape a plan for the API. Prices are resolved server-side; never computed by clients. */
+function presentPlan(plan: any, offers: any[], now: number, code?: string | null) {
+  const resolved = resolvePlanPrice(plan, offers, now, { code });
+  const interval = planInterval(plan);
+  const published = isPlanPublished(plan);
+  const contractable = isPlanContractable(plan);
+  return {
+    id: plan.id,
+    name: plan.name,
+    description: plan.description ?? null,
+    normalPriceCents: resolved.normalCents,
+    finalPriceCents: resolved.finalCents,
+    priceCents: resolved.finalCents,
+    discountCents: resolved.discountCents,
+    currency: resolved.currency,
+    interval,
+    includedCredits: planIncludedCredits(plan),
+    active: published,
+    published,
+    contractable,
+    purchasable: contractable,
+    sortOrder: Number(plan.sort_order ?? plan.sortOrder ?? 0),
+    productKey: plan.product_key ?? plan.productKey ?? null,
+    features: parseFeatures(plan.features_json ?? plan.featuresJson),
+    offer: resolved.promo
+      ? { id: resolved.offerId, label: resolved.offerLabel, startsAt: resolved.offerStartsAt, endsAt: resolved.offerEndsAt }
+      : null,
+  };
+}
+
+function publishedPlanRows() {
+  return isPg()
+    ? pg().query("SELECT * FROM plans WHERE active=true ORDER BY sort_order ASC, created_at ASC, id ASC").then((r) => r.rows)
+    : Promise.resolve(
+      state.db.select().from(plans).where(eq(plans.active, true))
+        .orderBy(asc(plans.sortOrder), asc(plans.createdAt), asc(plans.id)).all(),
+    );
+}
 
 billing.get("/public-catalog", async (c) => {
   // Public pricing catalog: expose the commercial prices configured in the
   // backend, including monthly and annual intervals. Availability for checkout
-  // is reported separately so the homepage never invents or hardcodes prices.
-  if (isPg()) {
-    const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at
-      FROM plans
-      WHERE active=true
-        AND lower(name) IN ('starter', 'professional', 'advanced', 'business', 'business plus')
-      ORDER BY created_at ASC, id ASC`);
-    return c.json({
-      ok: true,
-      plans: r.rows.map((plan: any) => ({
-        ...plan,
-        purchasable: Boolean(plan.active) && Number(plan.included_credits ?? 0) > 0 && String(plan.interval ?? "").toLowerCase() !== "year",
-      })),
-    });
-  }
-  const rows = state.db.select().from(plans).where(eq(plans.active, true))
-    .orderBy(asc(plans.createdAt), asc(plans.id)).all();
-  return c.json({
-    ok: true,
-    plans: rows.map((plan: any) => ({
-      ...plan,
-      purchasable: Number(plan.includedCredits ?? 0) > 0,
-    })),
-  });
+  // is reported separately per plan so no client invents or hardcodes prices.
+  const now = Date.now();
+  const rows = await publishedPlanRows();
+  const offers = await loadOffers(rows.map((plan: any) => String(plan.id)));
+  return c.json({ ok: true, plans: rows.map((plan: any) => presentPlan(plan, offers, now)) });
 });
 
 billing.get("/public-plans", async (c) => {
-  // Do not advertise or sell commercial plans until a measured credit allowance exists.
-  if (isPg()) {
-    const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at FROM plans WHERE active=true AND included_credits>0 AND interval <> 'year' ORDER BY created_at ASC, id ASC`);
-    return c.json({ ok: true, plans: r.rows, note: "Only plans with configured credit allowances are publicly available." });
-  }
-  const rows = state.db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.createdAt), asc(plans.id)).all()
-    .filter((plan: any) => Number(plan.includedCredits ?? 0) > 0 && String(plan.interval ?? '').toLowerCase() !== 'year');
-  return c.json({ ok: true, plans: rows, note: "Only plans with configured credit allowances are publicly available." });
+  // Published/visible plans. Purchasability is reported per plan and remains
+  // fail-closed for unpublished, credit-less or annual plans.
+  const now = Date.now();
+  const rows = await publishedPlanRows();
+  const offers = await loadOffers(rows.map((plan: any) => String(plan.id)));
+  return c.json({
+    ok: true,
+    plans: rows.map((plan: any) => presentPlan(plan, offers, now)),
+    note: "Published plans; purchasable is reported per plan and never derived from client input.",
+  });
 });
 
 billing.use("/plans", requireAuth);
@@ -64,17 +127,20 @@ billing.use("/subscriptions", requireAuth);
 billing.use("/subscriptions/*", requireAuth);
 
 billing.get("/plans", async (c) => {
-  // Keep the authenticated catalog coherent with checkout: only active plans
-  // with configured positive credit allowances are purchasable.
-  if (isPg()) {
-    const r = await pg().query(`SELECT * FROM plans WHERE active=true AND included_credits>0 AND interval <> 'year' ORDER BY created_at ASC, id ASC`);
-    return c.json({ ok: true, plans: r.rows, note: "Prices/credits admin-configurable; annual credit plans remain hidden until periodic allocation is implemented." });
-  }
+  // Authenticated checkout catalog: only plans the backend will actually sell.
+  // Prices are resolved here (including any active offer) and re-validated at checkout.
+  const now = Date.now();
+  const rows = isPg()
+    ? (await pg().query(`SELECT * FROM plans WHERE active=true AND contractable=true AND included_credits>0 AND interval <> 'year' ORDER BY sort_order ASC, created_at ASC, id ASC`)).rows
+    : state.db.select().from(plans)
+      .where(and(eq(plans.active, true), eq(plans.contractable, true)))
+      .orderBy(asc(plans.sortOrder), asc(plans.createdAt), asc(plans.id)).all()
+      .filter((plan: any) => isPlanContractable(plan));
+  const offers = await loadOffers(rows.map((plan: any) => String(plan.id)));
   return c.json({
     ok: true,
-    plans: state.db.select().from(plans).orderBy(asc(plans.createdAt), asc(plans.id)).all()
-      .filter((plan: any) => Number(plan.includedCredits ?? 0) > 0 && String(plan.interval ?? '').toLowerCase() !== 'year'),
-    note: "Prices/credits admin-configurable; annual credit plans remain hidden until periodic allocation is implemented.",
+    plans: rows.map((plan: any) => presentPlan(plan, offers, now)),
+    note: "Prices/credits are admin-configurable; annual credit plans remain hidden until periodic allocation is implemented.",
   });
 });
 billing.get("/credits", async (c) => c.json({ ok: true, balance: await ledger().getBalance(c.get("user").id) }));
@@ -259,16 +325,22 @@ async function createSubscriptionInvoice(
   userId: string,
   plan: any,
   renewalSubscriptionId?: string,
+  promoCode?: string,
 ) {
   const localId = randomUUID();
   const now = new Date();
-  const priceCents = Number(plan.price_cents ?? plan.priceCents);
   const includedCredits = Number(plan.included_credits ?? plan.includedCredits ?? 0);
   const interval = String(plan.interval ?? "month").toLowerCase();
   const periodDays = interval === "year" ? 365 : interval === "month" ? 30 : 0;
-  if (!Number.isSafeInteger(priceCents) || priceCents <= 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0 || periodDays === 0) {
+  // Resolve the authoritative price server-side from the plan and its offers.
+  const offers = await loadOffers([String(plan.id)]);
+  const exhausted = await computeExhaustedOffers(offers);
+  const resolved = resolvePlanPrice(plan, offers, now.getTime(), { code: promoCode, exhaustedOfferIds: exhausted });
+  const priceCents = resolved.finalCents;
+  if (!Number.isSafeInteger(priceCents) || priceCents < 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0 || periodDays === 0) {
     throw new Error("invalid_plan_billing_values");
   }
+  if (priceCents === 0) throw new Error("plan_not_billable");
   // Never collect a subscription payment for a plan that grants no usable credits.
   if (includedCredits === 0) throw new Error("plan_credit_allowance_not_configured");
   // Annual credits are currently settled as one lump sum. Fail closed until monthly grants exist.
@@ -278,6 +350,11 @@ async function createSubscriptionInvoice(
     planId: String(plan.id),
     periodDays,
     interval,
+    normalPriceCents: resolved.normalCents,
+    finalPriceCents: priceCents,
+    ...(resolved.promo
+      ? { offerId: resolved.offerId, offerLabel: resolved.offerLabel, promoPriceCents: resolved.finalCents }
+      : {}),
     subscriptionAction: renewalSubscriptionId ? "renewal" : "new",
     ...(renewalSubscriptionId ? { subscriptionId: renewalSubscriptionId } : {}),
   };
@@ -471,6 +548,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
     network: z.enum(["tron", "ethereum", "bsc"]),
     asset: z.enum(["USDT", "USDC"]),
     subscriptionId: z.string().uuid().optional(),
+    promoCode: z.string().trim().min(1).max(64).optional(),
   }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
 
@@ -486,6 +564,11 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
     if (plan && !plan.active) plan = null;
   }
   if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive" }, 404);
+  // New crypto purchases must be contractable. Renewals may continue on a
+  // published plan even if it stopped being sold to new customers.
+  if (!parsed.data.subscriptionId && !isPlanContractable(plan)) {
+    return c.json({ ok: false, error: "plan_not_contractable" }, 409);
+  }
   const userId = c.get("user").id;
   let renewalSubscription: any = null;
   if (parsed.data.subscriptionId) {
@@ -504,7 +587,10 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
       return c.json({ ok: false, error: "renewable_subscription_not_found" }, 404);
     }
   }
-  const amountCents = Number(plan.price_cents ?? plan.priceCents);
+  const offers = await loadOffers([String(plan.id)]);
+  const exhausted = await computeExhaustedOffers(offers);
+  const resolved = resolvePlanPrice(plan, offers, Date.now(), { code: parsed.data.promoCode, exhaustedOfferIds: exhausted });
+  const amountCents = resolved.finalCents;
   const interval = String(plan.interval ?? "month").toLowerCase();
   const periodDays = interval === "year" ? 365 : interval === "month" ? 30 : 0;
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || String(plan.currency ?? "USD").toUpperCase() !== "USD" || periodDays === 0) {
@@ -525,7 +611,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   const idempotencyKey = "crypto-sub-intent:" + userId + ":" + (suppliedKey || randomUUID());
   const fingerprint = createHash("sha256").update(JSON.stringify({
     planId: String(plan.id), subscriptionId: parsed.data.subscriptionId ?? null,
-    amountCents, network: method.network, asset: method.asset,
+    amountCents, offerId: resolved.offerId, network: method.network, asset: method.asset,
     contract: method.contract, recipient: method.walletAddress,
   })).digest("hex");
   const findExisting = async () => isPg()
@@ -552,7 +638,9 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   const expiresAt = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
   const meta = JSON.stringify({
     fingerprint, planId: String(plan.id), credits: Number(plan.included_credits ?? plan.includedCredits ?? 0),
-    periodDays, interval, subscriptionAction: renewalSubscription ? "renewal" : "new",
+    periodDays, interval, normalPriceCents: resolved.normalCents, finalPriceCents: resolved.finalCents,
+    ...(resolved.promo ? { offerId: resolved.offerId, offerLabel: resolved.offerLabel, promoPriceCents: resolved.finalCents } : {}),
+    subscriptionAction: renewalSubscription ? "renewal" : "new",
     ...(renewalSubscription ? { subscriptionId: String(renewalSubscription.id) } : {}),
     providerStatus: "awaiting_crypto_transfer",
     crypto: {
@@ -860,7 +948,10 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
 billing.post("/subscriptions/checkout", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  const parsed = z.object({ planId: z.string().min(1).max(128) }).safeParse(bodyRes.data);
+  const parsed = z.object({
+    planId: z.string().min(1).max(128),
+    promoCode: z.string().trim().min(1).max(64).optional(),
+  }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   let plan: any;
   if (isPg()) {
@@ -870,13 +961,14 @@ billing.post("/subscriptions/checkout", async (c) => {
     if (plan && !plan.active) plan = null;
   }
   if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
-  if (Number(plan.price_cents ?? plan.priceCents) <= 0) return c.json({ ok: false, error: "plan_not_billable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+  // The backend decides sellability; the client cannot bypass the safety gates.
+  if (!isPlanContractable(plan)) return c.json({ ok: false, error: "plan_not_contractable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   const activeSubscription = isPg()
     ? (await pg().query("SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1", [c.get("user").id])).rows[0]
     : state.db.select().from(subscriptions).where(eq(subscriptions.userId, c.get("user").id)).all().find((sub: any) => sub.status === "active" || sub.status === "past_due");
   if (activeSubscription) return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   try {
-    const invoice = await createSubscriptionInvoice(c.get("user").id, plan);
+    const invoice = await createSubscriptionInvoice(c.get("user").id, plan, undefined, parsed.data.promoCode);
     return c.json({ ok: true, ...invoice, message: "Subscription activates and credits are granted only after verified payment confirmation.", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
@@ -884,7 +976,7 @@ billing.post("/subscriptions/checkout", async (c) => {
       return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     if (reason === "pending_subscription_invoice_exists") return c.json({ ok: false, error: reason }, 409);
-    if (reason === "annual_credit_allocation_not_implemented" || reason === "plan_credit_allowance_not_configured") return c.json({ ok: false, error: reason }, 409);
+    if (reason === "annual_credit_allocation_not_implemented" || reason === "plan_credit_allowance_not_configured" || reason === "plan_not_billable") return c.json({ ok: false, error: reason }, 409);
     return c.json({ ok: false, error: "subscription_invoice_creation_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
   }
 });
@@ -915,7 +1007,7 @@ billing.post("/subscriptions/:id/renew-intent", async (c) => {
     return c.json({ ok: true, ...invoice, message: "Renewal is manual: the period advances only after verified payment confirmation.", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
-    if (reason === "subscription_renewal_state_changed" || reason === "plan_credit_allowance_not_configured" || reason === "annual_credit_allocation_not_implemented" || reason === "pending_subscription_invoice_exists") {
+    if (reason === "subscription_renewal_state_changed" || reason === "plan_credit_allowance_not_configured" || reason === "annual_credit_allocation_not_implemented" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_billable") {
       return c.json({ ok: false, error: reason, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     return c.json({ ok: false, error: "subscription_renewal_invoice_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);

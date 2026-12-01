@@ -44,12 +44,36 @@ export const loginAttempts = sqliteTable("login_attempts", {
 export const plans = sqliteTable("plans", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  description: text("description"),
   priceCents: integer("price_cents").notNull(),
   currency: text("currency").notNull().default("USD"),
   interval: text("interval", { enum: ["month", "year"] }).notNull().default("month"),
   includedCredits: integer("included_credits").notNull().default(0),
+  // `active` means "published/visible" in the public catalog. It no longer
+  // implies the plan can be sold; `contractable` is the separate sell gate.
   active: integer("active", { mode: "boolean" }).notNull().default(true),
+  contractable: integer("contractable", { mode: "boolean" }).notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  productKey: text("product_key"),
+  featuresJson: text("features_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const planOffers = sqliteTable("plan_offers", {
+  id: text("id").primaryKey(),
+  planId: text("plan_id").notNull().references(() => plans.id),
+  label: text("label").notNull(),
+  promoPriceCents: integer("promo_price_cents").notNull(),
+  originalPriceCents: integer("original_price_cents").notNull(),
+  discountType: text("discount_type", { enum: ["percent", "fixed"] }).notNull().default("fixed"),
+  discountValue: integer("discount_value").notNull().default(0),
+  startsAt: integer("starts_at", { mode: "timestamp_ms" }).notNull(),
+  endsAt: integer("ends_at", { mode: "timestamp_ms" }).notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  code: text("code"),
+  maxRedemptions: integer("max_redemptions"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
 export const subscriptions = sqliteTable("subscriptions", {

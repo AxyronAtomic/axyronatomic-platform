@@ -303,7 +303,13 @@ export function Billing() {
           {!cryptoMethodsUnavailable && !cryptoMethods.length && <p className="billing-hint">{cryptoMethodsReason === "crypto_settlement_requires_postgres" ? "Los pagos Trust Wallet requieren que el servidor use PostgreSQL para registrar y confirmar el pago. El checkout permanece deshabilitado en este entorno." : "Trust Wallet no está disponible actualmente porque no hay métodos de pago cripto configurados en el servidor."}</p>}
           {plans.length ? plans.map(plan => (
             <div className="billing-plan" key={plan.id}>
-              <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
+              <div>
+                <strong>{plan.name}</strong>
+                <span>{(Number(plan.finalPriceCents ?? plan.priceCents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span>
+                {plan.offer?.label && Number(plan.normalPriceCents) > Number(plan.finalPriceCents) && (
+                  <small className="billing-hint">{plan.offer.label} · antes {(Number(plan.normalPriceCents) / 100).toFixed(2)} {plan.currency || "USD"}</small>
+                )}
+              </div>
               <div className="billing-plan-actions">
                 <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Pagar con QvaPay</button>
                 <button disabled={cryptoBusy || busy || !cryptoMethods.some(method => method.network === cryptoNetwork && method.asset === cryptoAsset)} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>

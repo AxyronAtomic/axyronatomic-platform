@@ -115,11 +115,14 @@ export function Pricing() {
               <div className="pricing-index">0{i + 1}</div>
               <h2>{p.name}</h2>
               <div className="pricing-price">
-                {p.month ? formatPrice(p.month.priceCents ?? p.month.price_cents, p.month.currency) : "Precio mensual no configurado"}
+                {p.month ? formatPrice(p.month.finalPriceCents ?? p.month.priceCents, p.month.currency) : "Precio mensual no configurado"}
                 {p.month && <small>{String(p.month.currency || "USD").toUpperCase()}/mes</small>}
               </div>
+              {p.month?.offer?.label && Number(p.month.normalPriceCents) > Number(p.month.finalPriceCents) && (
+                <p className="pricing-credits">{p.month.offer.label} · antes {formatPrice(p.month.normalPriceCents, p.month.currency)}</p>
+              )}
               <p className="pricing-credits">
-                {p.year ? `Anual: ${formatPrice(p.year.priceCents ?? p.year.price_cents, p.year.currency)} / año` : "Precio anual no configurado"}
+                {p.year ? `Anual: ${formatPrice(p.year.finalPriceCents ?? p.year.priceCents, p.year.currency)} / año` : "Precio anual no configurado"}
               </p>
               <p className="pricing-credits">
                 {Number(p.month?.includedCredits ?? p.month?.included_credits ?? 0) > 0

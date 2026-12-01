@@ -80,7 +80,7 @@ test("sqlite cancel is idempotent and never charges", async () => {
   const { db, sqlite, userId, convId, p } = setup();
   addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 10, idempotencyKey: `g3:${userId}` });
   const jobId = randomUUID(); const now = new Date();
-  db.insert(gpuJobs).values({ id: jobId, userId, status: "queued", provider: "gpu.ai", providerJobId: "pj3", estimatedCostCredits: 3, reservedCredits: 3, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
+  db.insert(gpuJobs).values({ id: jobId, userId, status: "queued", provider: "nanogpt", providerJobId: "pj3", estimatedCostCredits: 3, reservedCredits: 3, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
   reserveCredits(db, userId, 3, jobId);
   const c = ctx(db, { cancel: async () => {}, getStatus: async () => ({ status: "CANCELED" }) });
   const r1 = await cancelInferenceJob(c, jobId, userId);

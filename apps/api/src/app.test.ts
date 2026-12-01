@@ -8,8 +8,8 @@ process.env.APP_ENV = "test";
 process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
 process.env.ALLOW_PAID_GPU_EXECUTION = "false";
 process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
-process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "a".repeat(64);
-process.env.MAX_TOKENS_HARD = "2048";
+process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
+process.env.MAX_TOKENS_HARD = "256";
 process.env.MAX_PROMPT_CHARS = "24000";
 process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";
 process.env.QVPAY_APP_SECRET = "test-webhook-secret";
@@ -56,17 +56,17 @@ test("inference status is honest (no real provider configured)", async () => {
   assert.equal(body.paidExecutionAuthorized, false);
   assert.equal(body.model.id, "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE");
   assert.equal(body.model.architecture, "axyron_atomic_moe");
-  assert.equal(body.model.format, "safetensors");
-  assert.equal(body.model.runtime, "transformers-custom-code");
+  assert.equal(body.model.format, "pytorch-native-checkpoint");
+  assert.equal(body.model.runtime, "atomic-native-checkpoint");
   assert.equal(body.model.initialization, "random");
   assert.equal(body.model.training, "checkpoint_verified");
-  assert.equal(body.model.artifact, "verified_hf_artifact");
+  assert.equal(body.model.artifact, "native_checkpoint_integrity_pinned");
   assert.equal(body.model.artifactConfig, "valid");
-  assert.equal(body.model.contextLength, 131072);
-  assert.equal(body.model.maxTokens, 2048);
+  assert.equal(body.model.contextLength, 2048);
+  assert.equal(body.model.maxTokens, 256);
   assert.equal(body.model.pretrainedBase, null);
   assert.equal(body.model.lineage, "independent");
-  assert.match(body.message, /GPU provider adapter/);
+  assert.match(body.message, /fail-closed/);
   assert.doesNotMatch(body.message, /OnlineGPU|Colab|OnlineGPU/i);
 });
 
@@ -288,6 +288,48 @@ test("admin summary writes durable start and completion audit events", async () 
   assert.ok(start, "admin access must be durably recorded before privileged work");
   assert.ok(finish, "admin request outcome must be recorded");
   assert.equal(JSON.parse(finish.metaJson || "{}").state, "completed");
+});
+
+test("admin commercial catalog enforces sellability and offer price guards", async () => {
+  const u = await regLogin("catalog");
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, u.userId)).run();
+  const blocked = await app.request("/api/admin/plans", {
+    method: "POST", headers: u.h,
+    body: JSON.stringify({ name: "No credits", priceCents: 1000, interval: "month", includedCredits: 0, active: true, contractable: true }),
+  });
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json()).error, "plan_contractable_requires_credits");
+
+  const created = await app.request("/api/admin/plans", {
+    method: "POST", headers: u.h,
+    body: JSON.stringify({ name: "Catalog Plan", priceCents: 1000, interval: "month", includedCredits: 10, active: true, contractable: true }),
+  });
+  assert.equal(created.status, 201);
+  const planId = (await created.json()).id as string;
+
+  const now = Date.now();
+  const window = { startsAt: new Date(now).toISOString(), endsAt: new Date(now + 86400_000).toISOString() };
+  const overpriced = await app.request("/api/admin/offers", {
+    method: "POST", headers: u.h, body: JSON.stringify({ planId, label: "Too high", promoPriceCents: 1200, ...window }),
+  });
+  assert.equal(overpriced.status, 409);
+  assert.equal((await overpriced.json()).error, "promo_price_must_be_below_plan_price");
+
+  const offer = await app.request("/api/admin/offers", {
+    method: "POST", headers: u.h, body: JSON.stringify({ planId, label: "Launch", promoPriceCents: 800, ...window }),
+  });
+  assert.equal(offer.status, 201);
+  const offerId = (await offer.json()).id as string;
+
+  const unpublish = await app.request(`/api/admin/plans/${planId}`, {
+    method: "PATCH", headers: u.h, body: JSON.stringify({ active: false }),
+  });
+  assert.equal(unpublish.status, 200);
+  assert.equal((await unpublish.json()).plan.contractable, false, "unpublishing must clear the sell gate");
+  assert.equal(state.db.select().from(plans).where(eq(plans.id, planId)).get()?.contractable, false);
+
+  const offers = await (await app.request("/api/admin/offers", { headers: { authorization: `Bearer ${u.token}` } })).json();
+  assert.ok(offers.offers.some((row: any) => row.id === offerId), "created offer must be listed");
 });
 
 test("user data separation conversations", async () => {
@@ -613,20 +655,20 @@ test("subscription checkout refuses plans with zero included credits", async () 
   const planId = randomUUID();
   state.db.insert(plans).values({
     id: planId, name: "Uncalibrated plan", priceCents: 1900, currency: "USD",
-    interval: "month", includedCredits: 0, active: true, createdAt: new Date(),
+    interval: "month", includedCredits: 0, active: true, contractable: true, createdAt: new Date(),
   }).run();
   const response = await app.request("/api/billing/subscriptions/checkout", {
     method: "POST", headers: u.h, body: JSON.stringify({ planId }),
   });
   assert.equal(response.status, 409);
-  assert.equal((await response.json()).error, "plan_credit_allowance_not_configured");
+  assert.equal((await response.json()).error, "plan_not_contractable");
   assert.equal(state.db.select().from(invoices).where(eq(invoices.userId, u.userId)).all().length, 0);
 });
 
 test("subscription checkout and renewal intents are idempotent before payment", async () => {
   const u = await regLogin("subintent");
   const planId = randomUUID();
-  state.db.insert(plans).values({ id: planId, name: "Pro", priceCents: 2500, currency: "USD", interval: "month", includedCredits: 100, active: true, createdAt: new Date() }).run();
+  state.db.insert(plans).values({ id: planId, name: "Pro", priceCents: 2500, currency: "USD", interval: "month", includedCredits: 100, active: true, contractable: true, createdAt: new Date() }).run();
   const checkoutBody = JSON.stringify({ planId });
   const first = await app.request("/api/billing/subscriptions/checkout", { method: "POST", headers: u.h, body: checkoutBody });
   assert.equal(first.status, 202);
@@ -637,6 +679,9 @@ test("subscription checkout and renewal intents are idempotent before payment", 
   const secondBody = await second.json();
   assert.equal(secondBody.invoiceId, firstBody.invoiceId);
   assert.equal(secondBody.idempotent, true);
+  // Abandon the checkout invoice: a still-pending subscription invoice blocks
+  // any further subscription intent, which is the intended double-charge guard.
+  state.db.update(invoices).set({ status: "canceled" }).where(eq(invoices.id, firstBody.invoiceId)).run();
 
   const subscriptionId = randomUUID();
   state.db.insert(subscriptions).values({ id: subscriptionId, userId: u.userId, planId, status: "active", currentPeriodEnd: new Date(Date.now() + 10 * 86400_000), createdAt: new Date() }).run();
@@ -772,7 +817,7 @@ test("QvaPay reconciliation is admin-only and fails closed without app credentia
 test("subscription checkout rejects non-billable zero-price plans", async () => {
   const u = await regLogin("zeroplan");
   const planId = randomUUID();
-  state.db.insert(plans).values({ id: planId, name: "Invalid Free Plan", priceCents: 0, currency: "USD", interval: "month", includedCredits: 10, active: true, createdAt: new Date() }).run();
+  state.db.insert(plans).values({ id: planId, name: "Invalid Free Plan", priceCents: 0, currency: "USD", interval: "month", includedCredits: 10, active: true, contractable: true, createdAt: new Date() }).run();
   const res = await app.request("/api/billing/subscriptions/checkout", { method: "POST", headers: u.h, body: JSON.stringify({ planId }) });
   assert.equal(res.status, 409);
   assert.equal((await res.json()).error, "plan_not_billable");
