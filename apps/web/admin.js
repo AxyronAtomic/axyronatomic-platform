@@ -124,9 +124,14 @@ V.sistema = async el => {
   if (metrics) el.querySelector('.admin-metrics').textContent = JSON.stringify(metrics, null, 2);
 };
 V['aee-gobernanza'] = async el => {
-  const decisions = await api('aeeGovernance', { method: 'GET', path: '/decisions', query: { limit: 100 } }).catch(() => ({ decisions: [] }));
+  const decisions = await api('aeeGovernance', { method: 'GET', path: '/decisions', query: { limit: 10 } }).catch(() => ({ decisions: [] }));
   const chain = await api('aeeGovernance', { method: 'GET', path: '/decisions/verify' }).catch(() => ({ chain: {} }));
-  const rows = (decisions.decisions || []).map(x => [
+  const latestDecisions = (decisions.decisions || []).slice().sort((a, b) => {
+    const dateA = Date.parse(a.createdAt || a.created_at || '') || 0;
+    const dateB = Date.parse(b.createdAt || b.created_at || '') || 0;
+    return dateB - dateA;
+  }).slice(0, 10);
+  const rows = latestDecisions.map(x => [
     e(x.id || '—'), e(x.action || '—'), e(x.actorId || x.actor_id || '—'),
     e(x.status || x.decision || '—'), e(x.createdAt || x.created_at || '—')
   ]);
@@ -151,7 +156,7 @@ V['aee-gobernanza'] = async el => {
         '<div class="row-actions"><button class="btn btn-primary" type="submit">Registrar evidencia</button></div>' +
       '</form></section>' +
     '</section>' +
-    '<section class="panel"><h3>Decisiones recientes</h3>' + table(['ID','Acción','Actor','Estado','Fecha'], rows) + '</section>' +
+    '<section class="panel aee-recent-decisions"><h3>Decisiones recientes <span class="muted">(últimas 10)</span></h3><div class="aee-decisions-scroll" tabindex="0" aria-label="Desplazamiento vertical de las últimas diez decisiones">' + table(['ID','Acción','Actor','Estado','Fecha'], rows) + '</div></section>' +
     '<section class="grid two aee-governance-grid">' +
       '<section class="panel"><h3>Verificar evidencia</h3><form data-aee-evidence-verify class="form-grid aee-governance-form">' +
         '<label>Evidence ID<input name="id" required maxlength="128"></label>' +
