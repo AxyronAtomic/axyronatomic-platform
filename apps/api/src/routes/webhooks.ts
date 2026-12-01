@@ -222,7 +222,6 @@ webhooks.post("/qvapay", async (c) => {
       const row = owner.rows[0];
       if (row && row.status === "canceled") await notifyInvoiceEvent({ invoiceId: String(row.id), userId: String(row.user_id), providerInvoiceId, kind: String(row.kind), status: "cancelled" });
     }
-    if (result?.error === "annual_credit_allocation_not_implemented") return c.json(result, 409);
     return c.json(result);
   }
 
@@ -283,14 +282,6 @@ webhooks.post("/qvapay", async (c) => {
           (current.kind === "credits" && currentCredits === 0) ||
           (current.kind !== "credits" && current.kind !== "subscription")) {
         throw new Error("invalid_invoice_credit_metadata");
-      }
-      if (current.kind === "subscription" && currentMeta.planId) {
-        const plan = state.db.select().from(plans).where(eq(plans.id, String(currentMeta.planId))).get();
-        if (!plan) throw new Error("subscription_plan_missing");
-        if (annualCreditGrantBlocked(String(plan.interval ?? "month"), currentCredits)) {
-          settlementError = "annual_credit_allocation_not_implemented";
-          return;
-        }
       }
       let currentSubscriptionId: string | null = null;
       const periodDays = Number(currentMeta.periodDays ?? 30);
