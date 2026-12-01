@@ -855,6 +855,44 @@ CREATE INDEX IF NOT EXISTS aee_worker_task_events_task_idx
     )`);
     sqlite.exec("CREATE INDEX IF NOT EXISTS plan_offers_plan_active_idx ON plan_offers(plan_id, active, starts_at, ends_at)");
   } },
+  { id: "0041_core_capability_grants", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS core_capability_grants (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  installation_id TEXT NOT NULL REFERENCES core_installations(id) ON DELETE CASCADE,
+  agent_id TEXT NOT NULL,
+  skill_id TEXT NOT NULL,
+  tool_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  resource TEXT NOT NULL,
+  risk_level TEXT NOT NULL DEFAULT 'read_only' CHECK (risk_level IN ('read_only','proposal','controlled_write')),
+  approval_required INTEGER NOT NULL DEFAULT 0 CHECK (approval_required IN (0,1)),
+  limits_json TEXT NOT NULL DEFAULT '{}',
+  expires_at INTEGER,
+  revoked_at INTEGER,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reason TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS core_capability_grants_installation_idx
+  ON core_capability_grants(installation_id, revoked_at, expires_at);
+CREATE INDEX IF NOT EXISTS core_capability_grants_user_idx
+  ON core_capability_grants(user_id, revoked_at, expires_at);
+CREATE INDEX IF NOT EXISTS core_capability_grants_agent_skill_tool_idx
+  ON core_capability_grants(agent_id, skill_id, tool_id, action);
+CREATE TABLE IF NOT EXISTS core_capability_events (
+  id TEXT PRIMARY KEY,
+  grant_id TEXT REFERENCES core_capability_grants(id) ON DELETE SET NULL,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  installation_id TEXT REFERENCES core_installations(id) ON DELETE SET NULL,
+  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL CHECK (event_type IN ('granted','revoked','expired','consumed')),
+  meta_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS core_capability_events_installation_idx
+  ON core_capability_events(installation_id, created_at DESC);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
