@@ -2,6 +2,6 @@ fastapi==0.115.12
 uvicorn[standard]==0.34.0
 huggingface_hub==1.2.3
 cryptography>=42,<47
---index-url https://download.pytorch.org/whl/cu128
-torch==2.11.0+cu128
+--index-url https://download.pytorch.org/whl/cu129
+torch==2.13.0+cu129
 --extra-index-url https://pypi.org/simple
