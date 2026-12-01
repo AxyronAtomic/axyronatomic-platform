@@ -1,0 +1,85 @@
+# PRODUCTION 100 MASTER — AXYRON ATOMIC PLATFORM
+
+**Scope:** `AxyronAtomic/axyronatomic-platform`  
+**Branch:** `main` only  
+**Rule:** A task is `DONE` only after implementation + tests + integration + verification.  
+**Current certification:** NOT CERTIFIED.
+
+## Status vocabulary
+
+`NOT_STARTED` · `IN_PROGRESS` · `IMPLEMENTED` · `TESTED` · `INTEGRATED` · `VERIFIED` · `BLOCKED_EXTERNAL` · `DONE`
+
+## Evidence rule
+
+Local tests prove code behavior only. Production certification additionally requires authorized staging/production evidence for external PostgreSQL, storage, provider/payment, DNS/TLS, email, observability, backup/restore and E2E.
+
+| ID | Component | Priority | Status | Scope / acceptance | Evidence / blocker |
+|---|---|---:|---|---|---|
+| R01 | Backend + PostgreSQL | P0 | IN_PROGRESS | PostgreSQL runtime, migrations, transactions, locking, pooling, retries, concurrency and idempotency verified | Local PG integration exists; authorized staging/prod verification still required |
+| R02 | Auth + Identity | P0 | IN_PROGRESS | Registration, verification, reset, OAuth, sessions, CSRF/CORS, RBAC and IDOR coverage | Code exists; production email/session and adversarial verification pending |
+| R03 | Security Hardening | P0 | IN_PROGRESS | OWASP controls, rate limiting, headers, SSRF/XSS/CSRF/IDOR, secret/log hygiene | Baseline implemented; distributed/WAF/adversarial verification pending |
+| R04 | Credit Ledger | P0 | IN_PROGRESS | grant/reserve/consume/release/refund/adjustment/deduct, atomicity and concurrency | PostgreSQL ledger exists; full E2E/provider failure verification pending |
+| R05 | Real Inference | P0 | IN_PROGRESS | model auth → reservation → durable job → provider → result → settlement/release | NanoGPT adapter exists; real authorized provider execution still required |
+| R06 | GPU Bridge | P0 | IN_PROGRESS | registration, auth, heartbeat, claim, lease, fencing, execution, recovery and isolation | Durable protocol exists; external worker/provider acceptance pending |
+| R07 | Billing / QvaPay | P0 | IN_PROGRESS | invoice → checkout → signed webhook → reconciliation → subscription/credits | Backend contract exists; real merchant verification/reconciliation pending |
+| R08 | Annual Plans | P0 | IN_PROGRESS | monthly grant scheduling, period idempotency, rollover/expiry, cancel/upgrade/downgrade/refund | Current code fail-closes positive-credit annual plans; implementation required |
+| R09 | Trust Wallet Crypto | P1 | IN_PROGRESS | payment intents, network/token/amount/tx/confirmations/reconciliation | Validation foundation exists; live processor/RPC/receipt persistence incomplete |
+| R10 | Object Storage | P0 | IN_PROGRESS | S3-compatible durable storage, encryption, checksum, lifecycle and recovery | S3 adapter exists; real provider verification pending |
+| R11 | AEE | P1 | IN_PROGRESS | policy/evaluation/evolution/recovery/promotion/rollback/audit with approval boundaries | Governance baseline exists; full production acceptance pending |
+| R12 | Public Frontend | P0 | IN_PROGRESS | landing/pricing/models/FAQ/auth/SEO/accessibility/mobile/performance | React/Vite exists; production E2E/accessibility/performance pending |
+| R13 | User Platform | P0 | IN_PROGRESS | register → verify → login → dashboard → chat → credits → billing → payment → subscription → logout | Real API wiring exists; full E2E pending |
+| R14 | Chat | P0 | IN_PROGRESS | persistence, model selection, streaming/cancel/retry/history, credit lifecycle | Durable chat/job path exists; real provider E2E pending |
+| R15 | Admin | P0 | IN_PROGRESS | users/credits/models/billing/GPU/security/system/audit/metrics | Backend/UI coverage broad; production acceptance pending |
+| R16 | Admin Security | P0 | IN_PROGRESS | backend RBAC, reason, confirmation, actor, audit, idempotency for critical actions | Audit/RBAC implemented; adversarial verification pending |
+| R17 | Observability | P0 | IN_PROGRESS | structured logs, request IDs, metrics, alerts, SLOs, provider/ledger anomalies | Request logging/readiness exists; central production observability pending |
+| R18 | Backup / Restore | P0 | IN_PROGRESS | backup, isolated restore, integrity, migration/startup, RPO/RTO evidence | Runbooks exist; verified restore evidence required |
+| R19 | Deployment | P0 | IN_PROGRESS | Railway + PG + storage + email + payment + inference + smoke/health | Deployment code/config exists; production verification pending |
+| R20 | DNS / OAuth / Domains | P0 | IN_PROGRESS | axyronatomic.com, api, admin; TLS/CORS/cookies/OAuth/payment/email origins | Configured in code/docs; live verification pending |
+| R21 | Email / Resend | P0 | IN_PROGRESS | verification/reset/billing/security delivery, SPF/DKIM/DMARC, bounce/retry | Resend adapter exists; live delivery/domain evidence pending |
+| R22 | Performance | P1 | NOT_STARTED | measured API/DB/frontend latency, N+1, bundle and catalog/admin performance | Benchmark evidence not yet certified |
+| R23 | E2E | P0 | IN_PROGRESS | user/admin happy paths + failure scenarios against real PG/provider boundaries | Test infrastructure exists; complete authorized E2E pending |
+| R24 | Security Testing | P0 | NOT_STARTED | adversarial IDOR/RBAC/replay/CSRF/CORS/XSS/webhook/credit/worker tests | Requires execution and evidence |
+| R25 | Dependencies / Supply Chain | P0 | IN_PROGRESS | npm/Python/Docker/OS dependency and secret/license review | Prior npm audit reported 0 high; current HEAD must be revalidated |
+| R26 | Legal / IP | P1 | BLOCKED_EXTERNAL | licenses, terms, privacy, refunds, model/provider terms and commercial review | Human/legal review required |
+| R27 | Documentation | P1 | IN_PROGRESS | docs reflect real implementation and evidence | Existing docs extensive; master/final docs must stay synchronized |
+| R28 | Release Hardening | P0 | IN_PROGRESS | no critical debug/mock/test endpoints/secrets; startup/shutdown/timeouts/retries | Baseline hardening exists; final release gate pending |
+| R29 | Final Production Gate | P0 | NOT_STARTED | every applicable gate PASS_PRODUCTION with evidence | Blocked until R01–R28 gates close |
+
+## Dependency graph
+
+R01 → R04 → R05 → R14 → R13  
+R02 → R13 → R15  
+R03 → R02/R04/R05/R06/R07/R15  
+R06 → R05 where GPU worker execution is used  
+R07 → R08 → R13  
+R09 → R07  
+R10 → R06/R18  
+R11 → R06/R19  
+R17 → R18/R19/R23  
+R20 → R02/R07/R21/R19  
+R21 → R02/R07/R13  
+R22 → R13/R15/R19  
+R23 → R01–R21  
+R24 → R02/R03/R04/R05/R06/R07/R15  
+R25 → R19/R28  
+R26 → R29  
+R27 → R29  
+R28 → R29
+
+## Current verified facts
+
+- Repository default branch is `main`.
+- Production is explicitly not certified.
+- PostgreSQL adapter/migrations and isolated integration tooling exist.
+- Credit ledger and durable inference/GPU lifecycle code exist but production verification is incomplete.
+- QvaPay signature/idempotency code exists, while provider contract/reconciliation still requires live authorized verification.
+- S3-compatible object storage adapter exists; live provider verification is incomplete.
+- Resend adapter and production configuration gates exist; live delivery/domain evidence is incomplete.
+- Annual positive-credit plans currently fail closed because monthly periodized grants are not yet implemented.
+- Trust Wallet support is a validation foundation, not a complete live payment processor.
+- CI/GitHub Actions is not a dependency for this work.
+
+## Execution rule
+
+For each race: inspect → implement → test → integrate → verify → update this matrix → continue.  
+Do not count documentation-only changes, cosmetic commits or plans as progress.
