@@ -70,7 +70,8 @@ export async function grantDueAnnualCredits(
       continue;
     }
 
-    for (let month = 0; month <= Math.min(currentMonth, maxMonth); month++) {
+    // Month 0 is granted atomically by the payment webhook. Maintenance starts at month 1;
+    for (let month = 1; month <= Math.min(currentMonth, maxMonth); month++) {
       const periodStart = new Date(termStartMs + month * MONTH_DAYS * DAY_MS);
       const key = "annual-sub-grant:" + sub.id + ":" + termIndex + ":" + month;
       const grant = await L.addLedger({
