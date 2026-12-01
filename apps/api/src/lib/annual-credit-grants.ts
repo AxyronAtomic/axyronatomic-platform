@@ -48,8 +48,12 @@ export async function grantDueAnnualCredits(
   let skipped = 0;
 
   for (const sub of result.rows) {
-    const createdMs = new Date(sub.created_at).getTime();
-    const endMs = new Date(sub.current_period_end).getTime();
+    const createdMs = sub.created_at instanceof Date
+      ? sub.created_at.getTime()
+      : Date.parse(String(sub.created_at));
+    const endMs = sub.current_period_end instanceof Date
+      ? sub.current_period_end.getTime()
+      : Date.parse(String(sub.current_period_end));
     const credits = Number(sub.included_credits);
     if (!Number.isSafeInteger(createdMs) || !Number.isSafeInteger(endMs) ||
         !Number.isSafeInteger(credits) || credits <= 0 || endMs <= createdMs) {
