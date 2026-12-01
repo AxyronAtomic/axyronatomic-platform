@@ -98,17 +98,16 @@ export function isPlanPublished(plan: PlanRow): boolean {
 }
 
 /**
- * A plan is sellable only when every safety precondition holds. This mirrors
- * the pre-existing guards: it must be published, explicitly contractable, have
- * a measured positive credit allowance, and cannot be annual until monthly
- * credit grants exist.
+ * A plan is sellable only when every safety precondition holds.
+ * Annual plans are valid when their positive includedCredits value is the
+ * monthly allowance used by the annual credit grant scheduler.
  */
 export function isPlanContractable(plan: PlanRow): boolean {
   return (
     isPlanPublished(plan) &&
     truthy(plan.contractable) &&
     planIncludedCredits(plan) > 0 &&
-    planInterval(plan) !== "year"
+    ["month", "year"].includes(planInterval(plan))
   );
 }
 
