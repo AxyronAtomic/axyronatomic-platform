@@ -131,9 +131,9 @@ V['aee-gobernanza'] = async el => {
     e(x.status || x.decision || '—'), e(x.createdAt || x.created_at || '—')
   ]);
   el.innerHTML = head('Gobernanza AEE', 'Operaciones de evidencia y ciclos conectadas directamente con la API y sujetas a autorización humana.') +
-    '<section class="grid two">' +
+    '<div class="aee-governance-view"><section class="grid two aee-governance-grid">' +
       '<section class="panel"><h3>Cadena de decisiones</h3><p class="muted">Verificación real del historial de autorizaciones.</p><pre data-aee-chain style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto"></pre></section>' +
-      '<section class="panel"><h3>Registrar evidencia</h3><form data-aee-evidence class="form-grid">' +
+      '<section class="panel"><h3>Registrar evidencia</h3><form data-aee-evidence class="form-grid aee-governance-form">' +
         '<label>Artifact ID<input name="artifactId" required maxlength="200"></label>' +
         '<label>Tipo de artifact<input name="artifactType" required maxlength="120"></label>' +
         '<label>Commit SHA<input name="commitSha" required minlength="40" maxlength="40" pattern="[0-9a-fA-F]{40}"></label>' +
@@ -152,17 +152,17 @@ V['aee-gobernanza'] = async el => {
       '</form></section>' +
     '</section>' +
     '<section class="panel"><h3>Decisiones recientes</h3>' + table(['ID','Acción','Actor','Estado','Fecha'], rows) + '</section>' +
-    '<section class="grid two">' +
-      '<section class="panel"><h3>Verificar evidencia</h3><form data-aee-evidence-verify class="form-grid">' +
+    '<section class="grid two aee-governance-grid">' +
+      '<section class="panel"><h3>Verificar evidencia</h3><form data-aee-evidence-verify class="form-grid aee-governance-form">' +
         '<label>Evidence ID<input name="id" required maxlength="128"></label>' +
         '<label>Target artifact ID<input name="targetArtifactId" required maxlength="200"></label>' +
         '<label>Target commit SHA<input name="targetCommitSha" required minlength="40" maxlength="40"></label>' +
         '<label>Clase mínima<select name="minimumClass"><option value="">Cualquiera</option><option>unit</option><option>integration</option><option>production</option></select></label>' +
         '<div class="row-actions"><button class="btn btn-primary" type="submit">Verificar</button></div>' +
       '</form></section>' +
-      '<section class="panel"><h3>Consultar verificaciones</h3><form data-aee-evidence-list class="form-grid"><label>Evidence ID<input name="id" required maxlength="128"></label><div class="row-actions"><button class="btn btn-outline" type="submit">Consultar</button></div></form><pre data-aee-evidence-result style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto"></pre></section>' +
+      '<section class="panel"><h3>Consultar verificaciones</h3><form data-aee-evidence-list class="form-grid aee-governance-form"><label>Evidence ID<input name="id" required maxlength="128"></label><div class="row-actions"><button class="btn btn-outline" type="submit">Consultar</button></div></form><pre data-aee-evidence-result style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto"></pre></section>' +
     '</section>' +
-    '<section class="panel"><h3>Crear ciclo AEE gobernado</h3><form data-aee-cycle-create class="form-grid">' +
+    '<section class="panel"><h3>Crear ciclo AEE gobernado</h3><form data-aee-cycle-create class="form-grid aee-governance-form">' +
       '<label>Idempotency key<input name="idempotencyKey" required minlength="8" maxlength="200"></label>' +
       '<label>Correlation ID<input name="correlationId" minlength="8" maxlength="200"></label>' +
       '<label>Máximo de pasos<input name="maxSteps" type="number" min="1" max="1000" value="10" required></label>' +
@@ -170,13 +170,13 @@ V['aee-gobernanza'] = async el => {
       '<label>Timeout (ms)<input name="timeoutMs" type="number" min="1000" max="86400000" value="3600000" required></label>' +
       '<div class="row-actions"><button class="btn btn-primary" type="submit">Solicitar creación de ciclo</button></div>' +
     '</form><p class="muted">Crear/avanzar/controlar ciclos requiere dos aprobaciones independientes.</p></section>' +
-    '<section class="grid two">' +
-      '<section class="panel"><h3>Consultar ciclo</h3><form data-aee-cycle-get class="form-grid"><label>Cycle ID<input name="id" required maxlength="128"></label><div class="row-actions"><button class="btn btn-outline" type="submit">Consultar</button></div></form><pre data-aee-cycle-result style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>' +
-      '<section class="panel"><h3>Controlar ciclo</h3><form data-aee-cycle-control class="form-grid"><label>Cycle ID<input name="cycleId" required maxlength="128"></label><label>Acción<select name="action"><option value="cycle_pause">Pausar</option><option value="cycle_resume">Reanudar</option><option value="cycle_cancel">Cancelar</option></select></label><label>Motivo<textarea name="reason" required minlength="3" maxlength="500"></textarea></label><div class="row-actions"><button class="btn btn-primary" type="submit">Solicitar control</button></div></form></section>' +
+    '<section class="grid two aee-governance-grid">' +
+      '<section class="panel"><h3>Consultar ciclo</h3><form data-aee-cycle-get class="form-grid aee-governance-form"><label>Cycle ID<input name="id" required maxlength="128"></label><div class="row-actions"><button class="btn btn-outline" type="submit">Consultar</button></div></form><pre data-aee-cycle-result style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>' +
+      '<section class="panel"><h3>Controlar ciclo</h3><form data-aee-cycle-control class="form-grid aee-governance-form"><label>Cycle ID<input name="cycleId" required maxlength="128"></label><label>Acción<select name="action"><option value="cycle_pause">Pausar</option><option value="cycle_resume">Reanudar</option><option value="cycle_cancel">Cancelar</option></select></label><label>Motivo<textarea name="reason" required minlength="3" maxlength="500"></textarea></label><div class="row-actions"><button class="btn btn-primary" type="submit">Solicitar control</button></div></form></section>' +
     '</section>' +
-    '<section class="panel"><h3>Avanzar ciclo</h3><form data-aee-cycle-advance class="form-grid">' +
+    '<section class="panel"><h3>Avanzar ciclo</h3><form data-aee-cycle-advance class="form-grid aee-governance-form">' +
       '<label>Cycle ID<input name="cycleId" required maxlength="128"></label><label>Action<input name="action" required maxlength="120" placeholder="start_research"></label><label>Step key<input name="stepKey" required minlength="8" maxlength="200"></label><label>Coste<input name="cost" type="number" min="0" max="10000" value="1"></label><label>Evidence ID<input name="evidenceId" maxlength="200"></label><label>Artifact ID<input name="artifactId" maxlength="200"></label><label>Commit SHA<input name="commitSha" minlength="40" maxlength="40"></label><label>Clase mínima<select name="minimumEvidenceClass"><option value="">Sin requisito</option><option>unit</option><option>integration</option><option>production</option></select></label>' +
-      '<div class="row-actions"><button class="btn btn-primary" type="submit">Solicitar avance</button></div></form></section>';
+      '<div class="row-actions"><button class="btn btn-primary" type="submit">Solicitar avance</button></div></form></section></div>';
   const chainEl = el.querySelector('[data-aee-chain]');
   if (chainEl) chainEl.textContent = JSON.stringify(chain.chain || chain, null, 2);
 };
