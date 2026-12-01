@@ -862,3 +862,13 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Offline signed-license grace deliberately does **not** preserve Platform capability grants; the capability snapshot is cleared when Platform is unreachable so revocation cannot be bypassed during offline grace.
 - **Tests/CI:** CI/Actions started for the changes; final result pending at the time of this update.
 - **Remaining:** the 400-skill source catalog still derives tool lists from domain defaults instead of carrying explicit per-skill tool declarations; production capability provisioning must therefore grant exact pairs and this catalog metadata should be normalized before enabling broad commercial grants.
+
+
+## 2026-12-01 — AXYRON-CORE capability hardening continuation
+
+- Core now uses a fail-closed 400-entry explicit per-skill tool requirement manifest instead of deriving skill tool lists from domain defaults.
+- Core tool execution now enforces Platform grant risk compatibility, optional human-approval requirement, and `max_calls` grant limits before the handler runs.
+- Core catalog runtime now receives the live Platform capability snapshot through the production `LocalSecurityRuntime -> wire_catalog -> register_catalog_agents` composition path.
+- Fixed Core Platform connection OAuth import to the existing `core.licensing.oauth` implementation.
+- CI review found a pre-existing privileged-cgroup test/environment mismatch and a stale release-doc assertion; those were corrected without weakening production sandbox enforcement.
+- Explicitly not marked complete: per-skill least-privilege narrowing, end-to-end remote revocation acceptance against a live Platform installation, and full production inference/model capability authorization evidence.
