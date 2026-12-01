@@ -1,8 +1,6 @@
 /**
- * Annual subscriptions currently use a single settlement-time credit grant.
- * Positive annual allowances must remain blocked until monthly grants are
- * scheduled with period-level idempotency and cancellation/refund semantics.
+ * Annual subscriptions use includedCredits as the monthly allowance.
+ * Each paid 365-day term receives up to twelve idempotent monthly grants.
  */
-export function annualCreditGrantBlocked(interval: string, includedCredits: number): boolean {
-  return interval.toLowerCase() === "year" && Number.isSafeInteger(includedCredits) && includedCredits > 0;
-}
+export const ANNUAL_GRANT_MONTH_DAYS = 30;
+export const ANNUAL_GRANT_TERM_DAYS = 365;
