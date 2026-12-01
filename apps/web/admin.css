@@ -442,3 +442,52 @@ html[data-theme="light"] body{background:#f2f3ff;color:#171a32}html[data-theme="
 .admin #notif{max-height:min(70vh,560px);overflow:auto}
 html[data-theme="light"] .admin .notification-count{border-color:#fff}
 @media(max-width:560px){.admin #notif{position:fixed;top:72px;right:10px;width:min(360px,calc(100vw - 20px));max-height:calc(100vh - 90px)}}
+
+
+/* AXYRON ATOMIC — ADMIN / GLOBAL DESIGN SYSTEM BRIDGE
+   Fuente visual canónica: apps/web/src/styles.css.
+   El panel conserva su DOM, datos y flujos; esta capa solo alinea tokens y superficies. */
+body.dash.admin{
+  font-family:"Manrope",Inter,system-ui,sans-serif;
+  background:var(--bg)!important;
+  color:var(--text)!important;
+}
+.admin{--aa-bg:var(--bg);--aa-surface:var(--surface);--aa-surface-2:var(--surface-raised);--aa-border:var(--line);--aa-border-strong:rgba(140,232,255,.42);--aa-text:var(--text);--aa-muted:var(--muted);--aa-cyan:var(--accent);--aa-blue:var(--accent-strong);--aa-violet:#7d69dc;--aa-shadow:0 18px 48px rgba(0,0,0,.18)}
+.admin .side{background:linear-gradient(180deg,#0b121d,#070b12 82%);border-right:1px solid var(--line);box-shadow:none}
+.admin .side .brand{font-family:"Manrope",Inter,sans-serif;letter-spacing:.12em}
+.admin .top.admin-topbar{background:rgba(8,14,23,.82);border-bottom:1px solid var(--line);backdrop-filter:blur(18px)}
+.admin .admin-top-kicker,.admin .page-head>div:first-child:before{font-family:var(--mono);color:var(--accent)}
+.admin .admin-top-context strong,.admin .page-head h1{color:var(--text)}
+.admin .panel{border-radius:5px;background:linear-gradient(145deg,rgba(15,23,35,.92),rgba(7,11,18,.98));border-color:var(--line);box-shadow:0 18px 48px rgba(0,0,0,.18)}
+.admin .panel h3{font-family:"Manrope",Inter,sans-serif;color:var(--text)}
+.admin .panel>h3:before{border-radius:0;background:var(--accent)}
+.admin .btn{border-radius:3px;font-family:"Manrope",Inter,sans-serif}
+.admin .btn-primary{background:var(--accent);color:#061018;box-shadow:0 8px 28px rgba(71,200,238,.13)}
+.admin .btn-primary:hover{background:#b1f1ff}
+.admin .btn-outline{border-color:rgba(140,232,255,.3);color:#b8effc;background:rgba(140,232,255,.035)}
+.admin .btn-ghost{background:rgba(255,255,255,.025);border-color:var(--line);color:#d8e1ef}
+.admin .search,.admin .icon-btn,.admin .user-btn{border-radius:5px;background:rgba(255,255,255,.025);border-color:var(--line)}
+.admin .avatar{background:linear-gradient(135deg,#8ce8ff,#47c8ee 65%,#7d69dc)}
+.admin .kpi{border-top-color:rgba(140,232,255,.28)}
+.admin .kpi strong{background:var(--accent);-webkit-background-clip:text;background-clip:text;color:transparent}
+.admin .kpi-ic{border-radius:5px;background:rgba(140,232,255,.07);border-color:rgba(140,232,255,.2);color:var(--accent)}
+.admin .pill-btn,.admin .qa{border-radius:3px;background:rgba(255,255,255,.025);border-color:var(--line)}
+.admin .pill-btn.on{background:rgba(140,232,255,.08);border-color:rgba(140,232,255,.3);color:var(--accent)}
+.admin .qa:hover{border-color:rgba(140,232,255,.38);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.admin .badge{border-radius:3px}
+.admin .tbl-wrap{border-radius:3px;border-color:var(--line)}
+.admin th{background:rgba(255,255,255,.018);font-family:var(--mono);color:#7f90a6}
+.admin td{color:#cbd7e6;border-bottom-color:var(--line)}
+.admin input,.admin select,.admin textarea,.admin .form input:not([type=checkbox]),.admin .form select,.admin .form textarea{border-radius:3px;background:#080e17;border-color:var(--line)}
+.admin input:focus,.admin select:focus,.admin textarea:focus{border-color:rgba(140,232,255,.7);box-shadow:0 0 0 3px rgba(140,232,255,.07)}
+.admin .pop,.admin .toast{border-radius:5px;background:#0b121d;border-color:var(--line)}
+.admin .admin-kicker{font-family:var(--mono);color:var(--accent)}
+.admin .admin-status{font-family:var(--mono);border-radius:3px}
+.admin .admin-card,.admin .admin-diagnostics{border-radius:5px!important;background:linear-gradient(145deg,rgba(15,23,35,.92),rgba(7,11,18,.98))!important;border-color:var(--line)!important;box-shadow:0 18px 48px rgba(0,0,0,.18)!important}
+.admin .admin-card-head h2,.admin .admin-diagnostics-head h2{font-family:"Manrope",Inter,sans-serif;color:var(--text)}
+.admin .admin-actions button,.admin .admin-secondary{border-radius:3px}
+.admin pre{border-radius:3px;background:#05090f;color:#8191a6;font-family:var(--mono)}
+.admin .admin-nav{border-radius:3px;background:rgba(6,11,18,.88);border-color:var(--line)}
+.admin .admin-nav a{font-family:var(--mono);border-radius:3px}
+@media(max-width:900px){.admin .side{background:#070b12}}
+html[data-theme="light"] .admin .panel,html[data-theme="light"] .admin .admin-card,html[data-theme="light"] .admin .admin-diagnostics{background:#fff!important}
