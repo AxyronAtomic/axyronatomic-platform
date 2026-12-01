@@ -44,11 +44,21 @@ function createSqlite(dbPath: string): DbRuntime {
 
 async function createPostgres(databaseUrl: string): Promise<DbRuntime> {
   if (!/^postgres(ql)?:\/\//i.test(databaseUrl)) throw new Error("postgres_database_url_required");
+  const statementTimeoutMs = Math.max(1000, Number(process.env.PG_STATEMENT_TIMEOUT_MS || 30000));
+  const lockTimeoutMs = Math.max(1000, Number(process.env.PG_LOCK_TIMEOUT_MS || 5000));
+  if (!Number.isSafeInteger(statementTimeoutMs) || statementTimeoutMs < 1000 || statementTimeoutMs > 300000) {
+    throw new Error("invalid_pg_statement_timeout");
+  }
+  if (!Number.isSafeInteger(lockTimeoutMs) || lockTimeoutMs < 1000 || lockTimeoutMs > 60000) {
+    throw new Error("invalid_pg_lock_timeout");
+  }
   const pool = new pg.Pool({
     connectionString: databaseUrl,
     max: Math.max(1, Number(process.env.PG_POOL_MAX || 10)),
     connectionTimeoutMillis: Math.max(1000, Number(process.env.PG_CONNECT_TIMEOUT_MS || 10000)),
     idleTimeoutMillis: Math.max(1000, Number(process.env.PG_IDLE_TIMEOUT_MS || 30000)),
+    statement_timeout: statementTimeoutMs,
+    lock_timeout: lockTimeoutMs,
   });
   try {
     await pool.query("SELECT 1");
