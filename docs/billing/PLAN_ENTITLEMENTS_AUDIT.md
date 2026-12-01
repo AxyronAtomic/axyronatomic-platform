@@ -55,4 +55,4 @@ Do not add an empty generic entitlement table or expose arbitrary JSON as if it 
 - No plan limits or feature promises were added.
 - No subscription or customer data was changed.
 - No payment or plan activation was performed.
-- The annual positive-credit grant guard remains in place until monthly annual-period grants and their idempotency/cancellation semantics are implemented.
+- Annual positive-credit plans now use `includedCredits` as the monthly allowance. The payment webhook grants month 0 atomically after verified settlement, and the PostgreSQL maintenance runner grants months 1–11 with durable per-subscription/per-term/per-month idempotency. Production startup fails closed unless `AXYRON_ANNUAL_CREDIT_GRANTS_ENABLED=true`. Cancellation stops future grants because the scheduler only processes active subscriptions.
