@@ -82,6 +82,15 @@ export async function buildProductionReadinessReport(env: Record<string, string 
     isTruthyFlag(env.TRUST_PROXY_HEADERS) ? "Trusted proxy headers are explicitly enabled." : "TRUST_PROXY_HEADERS=true is required for production edge-aware controls.",
   ));
 
+  checks.push(check(
+    "annual_credit_grants",
+    isTruthyFlag(env.AXYRON_ANNUAL_CREDIT_GRANTS_ENABLED) ? "pass" : production ? "fail" : "warn",
+    production,
+    isTruthyFlag(env.AXYRON_ANNUAL_CREDIT_GRANTS_ENABLED)
+      ? "Annual subscription monthly credit-grant maintenance is enabled."
+      : "Annual plans require AXYRON_ANNUAL_CREDIT_GRANTS_ENABLED=true in production.",
+  ));
+
   const emailProvider = String(env.EMAIL_PROVIDER ?? "").trim().toLowerCase();
   const emailConfigured = emailProvider === "resend"
     && !isTruthyFlag(env.EMAIL_DELIVERY_DISABLED)
