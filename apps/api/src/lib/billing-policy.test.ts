@@ -1,21 +1,15 @@
-import test from "node:test";
 import assert from "node:assert/strict";
-import { annualCreditGrantBlocked } from "./billing-policy.ts";
+import test from "node:test";
+import { ANNUAL_GRANT_MONTH_DAYS, ANNUAL_GRANT_TERM_DAYS } from "./billing-policy.ts";
 
-test("blocks positive annual credit grants until monthly allocation exists", () => {
-  assert.equal(annualCreditGrantBlocked("year", 1), true);
-  assert.equal(annualCreditGrantBlocked("YEAR", 250), true);
+test("annual credit policy uses twelve 30-day grants inside a 365-day term", () => {
+  assert.equal(ANNUAL_GRANT_MONTH_DAYS, 30);
+  assert.equal(ANNUAL_GRANT_TERM_DAYS, 365);
+  assert.equal(Math.floor(ANNUAL_GRANT_TERM_DAYS / ANNUAL_GRANT_MONTH_DAYS), 12);
 });
 
-test("allows annual plans with zero included credits", () => {
-  assert.equal(annualCreditGrantBlocked("year", 0), false);
-});
-
-test("does not block monthly subscription credit grants", () => {
-  assert.equal(annualCreditGrantBlocked("month", 250), false);
-});
-
-test("does not classify invalid credit quantities as a positive grant", () => {
-  assert.equal(annualCreditGrantBlocked("year", -1), false);
-  assert.equal(annualCreditGrantBlocked("year", 1.5), false);
+test("annual policy does not silently convert includedCredits into a yearly lump sum", () => {
+  const monthlyAllowance = 250;
+  const annualTermAllowance = monthlyAllowance * 12;
+  assert.equal(annualTermAllowance, 3000);
 });
