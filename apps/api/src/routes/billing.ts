@@ -593,9 +593,6 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || String(plan.currency ?? "USD").toUpperCase() !== "USD" || periodDays === 0) {
     return c.json({ ok: false, error: "plan_not_billable_in_usd" }, 409);
   }
-  if (annualCreditGrantBlocked(interval, Number(plan.included_credits ?? plan.includedCredits ?? 0))) {
-    return c.json({ ok: false, error: "annual_credit_allocation_not_implemented" }, 409);
-  }
   const amount = String(Math.floor(amountCents / 100)) + "." + String(amountCents % 100).padStart(2, "0");
   let amountRaw: string;
   try { amountRaw = parseStablecoinAmount(amount, method.decimals).toString(); }
@@ -973,7 +970,7 @@ billing.post("/subscriptions/checkout", async (c) => {
       return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     if (reason === "pending_subscription_invoice_exists") return c.json({ ok: false, error: reason }, 409);
-    if (reason === "annual_credit_allocation_not_implemented" || reason === "plan_credit_allowance_not_configured" || reason === "plan_not_billable") return c.json({ ok: false, error: reason }, 409);
+    if (reason === "plan_credit_allowance_not_configured" || reason === "plan_not_billable") return c.json({ ok: false, error: reason }, 409);
     return c.json({ ok: false, error: "subscription_invoice_creation_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
   }
 });
@@ -1004,7 +1001,7 @@ billing.post("/subscriptions/:id/renew-intent", async (c) => {
     return c.json({ ok: true, ...invoice, message: "Renewal is manual: the period advances only after verified payment confirmation.", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
-    if (reason === "subscription_renewal_state_changed" || reason === "plan_credit_allowance_not_configured" || reason === "annual_credit_allocation_not_implemented" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_billable") {
+    if (reason === "subscription_renewal_state_changed" || reason === "plan_credit_allowance_not_configured" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_billable") {
       return c.json({ ok: false, error: reason, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     return c.json({ ok: false, error: "subscription_renewal_invoice_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
