@@ -851,3 +851,14 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - **Evidencia:** `packages/db/src/aee/sqlite/worker-queue.ts`, `packages/db/src/aee/postgres/worker-queue.ts`, `packages/db/src/aee/postgres/outbox.ts`, `packages/db/src/aee/postgres/worker-receipts.ts`; pruebas de agotamiento en `packages/db/src/aee/sqlite/worker-queue.test.ts` y `packages/db/src/aee/postgres/worker-queue.test.ts`, además de outbox/receipts.
 - **Cambios de código:** ninguno; este bloque solo documenta la verificación. **Pruebas ejecutadas:** no. **Typecheck/Build:** no requeridos por no haber cambios de código.
 - **Pendiente:** ejecutar las pruebas de agotamiento y concurrencia en SQLite/PostgreSQL autorizados.
+
+### AXYRON-CORE capability boundary — 2026-12-01
+
+- Added explicit installation-bound Core capability grants with agent/skill/tool/action/resource scope, risk level, approval requirement, limits and short expiry.
+- Added customer read endpoint and administrator grant/revoke endpoints protected by the existing account authentication and `billing:manage` permission.
+- Grant and revoke operations write durable capability events and the existing `audit_log` in the same transaction.
+- Added PostgreSQL migration `0041_core_capability_grants.sql` and SQLite migration `0041_core_capability_grants`.
+- Cyber-Core now loads the authenticated installation's active grants and enforces the exact agent → skill → tool → action/resource boundary before the existing local Policy Engine/tool executor.
+- Offline signed-license grace deliberately does **not** preserve Platform capability grants; the capability snapshot is cleared when Platform is unreachable so revocation cannot be bypassed during offline grace.
+- **Tests/CI:** CI/Actions started for the changes; final result pending at the time of this update.
+- **Remaining:** the 400-skill source catalog still derives tool lists from domain defaults instead of carrying explicit per-skill tool declarations; production capability provisioning must therefore grant exact pairs and this catalog metadata should be normalized before enabling broad commercial grants.
