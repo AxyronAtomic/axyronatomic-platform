@@ -16,7 +16,6 @@ import { recoverStaleInferenceJobsPg, recoverStaleInferenceJobsSqlite } from "@a
 import { QvaPayClient, qvapayAuthFromEnv } from "@axyron/payments";
 import { webhooks } from "./webhooks.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
-import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 import { isPlanContractable, num, parseFeatures } from "../lib/pricing.ts";
 import { fetchGpuAiUsage } from "../lib/gpuai-billing.ts";
 import { buildInferenceOverview } from "../lib/inference-observability.ts";
@@ -776,9 +775,6 @@ function planSellabilityError(merged: { active: boolean; contractable: boolean; 
   if (!merged.contractable) return null;
   if (!merged.active) return "plan_contractable_requires_published";
   if (merged.includedCredits <= 0) return "plan_contractable_requires_credits";
-  if (merged.interval === "year" || annualCreditGrantBlocked(merged.interval, merged.includedCredits)) {
-    return "annual_credit_allocation_not_implemented";
-  }
   return null;
 }
 
@@ -842,9 +838,6 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   if (isPg()) {
     const plan = (await pg().query(`SELECT * FROM plans WHERE id=$1 LIMIT 1`, [parsed.data.planId])).rows[0];
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
-    if (annualCreditGrantBlocked(String(plan.interval ?? "month"), Number(plan.included_credits ?? 0))) {
-      return c.json({ ok: false, error: "annual_credit_allocation_not_implemented" }, 409);
-    }
     await tx(async (cx) => {
       await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,$4,$5,$6)`, [id, parsed.data.userId, plan.id, parsed.data.status, new Date(now.getTime() + parsed.data.periodDays * 86400_000), now]);
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.assigned','subscription',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), now]);
