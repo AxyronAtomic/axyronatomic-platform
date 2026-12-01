@@ -571,3 +571,22 @@ html[data-theme="light"] .admin #view .panel>pre{
   .admin #view .aee-governance-view .aee-governance-form select,
   .admin #view .aee-governance-view .aee-governance-form textarea{font-size:16px}
 }
+
+
+/* Gobernanza AEE: historial reciente limitado a diez filas con desplazamiento vertical. */
+.admin #view .aee-recent-decisions{min-width:0}
+.admin #view .aee-decisions-scroll{
+  max-height:560px;
+  overflow-y:auto;
+  overflow-x:auto;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+  -webkit-overflow-scrolling:touch;
+  border-radius:10px;
+}
+.admin #view .aee-decisions-scroll table{width:100%;min-width:620px}
+.admin #view .aee-decisions-scroll thead{position:sticky;top:0;z-index:2}
+.admin #view .aee-decisions-scroll:focus-visible{outline:2px solid var(--accent,#39c7e8);outline-offset:2px}
+@media(max-width:560px){
+  .admin #view .aee-decisions-scroll{max-height:460px}
+}
