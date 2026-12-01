@@ -797,9 +797,6 @@ admin.post("/plans", requirePermission("billing:manage"), async (c) => {
     reason: z.string().trim().min(3).max(500).optional(),
   }).strict().safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...rid }, 400);
-  if (parsed.data.active && annualCreditGrantBlocked(parsed.data.interval, parsed.data.includedCredits)) {
-    return c.json({ ok: false, error: "annual_credit_allocation_not_implemented", ...rid }, 409);
-  }
   const sellability = planSellabilityError(parsed.data);
   if (sellability) return c.json({ ok: false, error: sellability, ...rid }, 409);
   const id = randomUUID(); const now = new Date();
@@ -849,9 +846,6 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   } else {
     const plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
-    if (annualCreditGrantBlocked(String(plan.interval ?? "month"), Number(plan.includedCredits ?? 0))) {
-      return c.json({ ok: false, error: "annual_credit_allocation_not_implemented" }, 409);
-    }
     state.sqlite.transaction(() => {
       state.db.insert(subscriptions).values({ id, userId: parsed.data.userId, planId: plan.id, status: parsed.data.status, currentPeriodEnd: new Date(now.getTime() + parsed.data.periodDays * 86400_000), createdAt: now }).run();
       if (parsed.data.status === "active" && plan.includedCredits > 0) {
@@ -901,9 +895,6 @@ admin.patch("/plans/:id", requirePermission("billing:manage"), async (c) => {
       if (after.features === undefined) after.features = before.features;
       // Unpublishing a plan always removes the sell gate; re-enabling requires an explicit set.
       if (!after.active) after.contractable = false;
-      if (after.active && annualCreditGrantBlocked(after.interval, after.includedCredits)) {
-        throw new Error("annual_credit_allocation_not_implemented");
-      }
       const sellability = planSellabilityError(after);
       if (sellability) throw new Error(sellability);
       changes = planChanges(before, after);
@@ -945,7 +936,7 @@ admin.patch("/plans/:id", requirePermission("billing:manage"), async (c) => {
   } catch (error) {
     const code = String((error as Error)?.message ?? "");
     if (code === "plan_not_found") return c.json({ ok: false, error: code, ...rid }, 404);
-    if (["annual_credit_allocation_not_implemented", "plan_contractable_requires_published", "plan_contractable_requires_credits"].includes(code)) {
+    if (["plan_contractable_requires_published", "plan_contractable_requires_credits"].includes(code)) {
       return c.json({ ok: false, error: code, ...rid }, 409);
     }
     throw error;
