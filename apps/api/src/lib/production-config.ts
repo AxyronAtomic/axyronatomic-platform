@@ -55,6 +55,9 @@ export function assertProductionSecurityConfiguration(env: Record<string, string
   if (!isTruthyFlag(env.TRUST_PROXY_HEADERS)) {
     throw new Error("production_requires_trusted_proxy_headers");
   }
+  if (!isTruthyFlag(env.AXYRON_ANNUAL_CREDIT_GRANTS_ENABLED)) {
+    throw new Error("production_annual_credit_grants_scheduler_required");
+  }
 }
 
 /** Production auth email delivery cannot be silently disabled or half-configured. */
