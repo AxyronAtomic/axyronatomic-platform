@@ -6,7 +6,6 @@ import { state } from "../lib/state.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { readTextBodySafe, resolveMaxJsonBytes } from "../lib/safe-json.ts";
 import { createNotificationOnce } from "../lib/notifications.ts";
-import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 
 async function notifyInvoiceEvent(input: { invoiceId: string; userId: string; providerInvoiceId: string; kind: string; status: "paid" | "cancelled"; credits?: number }) {
   const paid = input.status === "paid";
@@ -123,9 +122,6 @@ webhooks.post("/qvapay", async (c) => {
         if (inv.kind === "subscription" && meta.planId) {
           const plan = (await cx.query("SELECT id,interval FROM plans WHERE id=$1 LIMIT 1", [String(meta.planId)])).rows[0];
           if (!plan) return { ok: false, error: "subscription_plan_missing" };
-          if (annualCreditGrantBlocked(String(plan.interval ?? "month"), credits)) {
-            return { ok: false, error: "annual_credit_allocation_not_implemented" };
-          }
         }
         let subscriptionId: string | null = null;
         const periodDays = Number(meta.periodDays ?? 30);
