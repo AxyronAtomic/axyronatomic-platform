@@ -11,7 +11,6 @@ import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
-import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 import {
   isPlanContractable,
   isPlanPublished,
@@ -131,7 +130,7 @@ billing.get("/plans", async (c) => {
   // Prices are resolved here (including any active offer) and re-validated at checkout.
   const now = Date.now();
   const rows = isPg()
-    ? (await pg().query(`SELECT * FROM plans WHERE active=true AND contractable=true AND included_credits>0 AND interval <> 'year' ORDER BY sort_order ASC, created_at ASC, id ASC`)).rows
+    ? (await pg().query(`SELECT * FROM plans WHERE active=true AND contractable=true AND included_credits>0 AND interval IN ('month','year') ORDER BY sort_order ASC, created_at ASC, id ASC`)).rows
     : state.db.select().from(plans)
       .where(and(eq(plans.active, true), eq(plans.contractable, true)))
       .orderBy(asc(plans.sortOrder), asc(plans.createdAt), asc(plans.id)).all()
@@ -140,7 +139,7 @@ billing.get("/plans", async (c) => {
   return c.json({
     ok: true,
     plans: rows.map((plan: any) => presentPlan(plan, offers, now)),
-    note: "Prices/credits are admin-configurable; annual credit plans remain hidden until periodic allocation is implemented.",
+    note: "Prices/credits are admin-configurable; annual plans use monthly credit grants during each paid annual term.",
   });
 });
 billing.get("/credits", async (c) => c.json({ ok: true, balance: await ledger().getBalance(c.get("user").id) }));
@@ -343,8 +342,6 @@ async function createSubscriptionInvoice(
   if (priceCents === 0) throw new Error("plan_not_billable");
   // Never collect a subscription payment for a plan that grants no usable credits.
   if (includedCredits === 0) throw new Error("plan_credit_allowance_not_configured");
-  // Annual credits are currently settled as one lump sum. Fail closed until monthly grants exist.
-  if (annualCreditGrantBlocked(interval, includedCredits)) throw new Error("annual_credit_allocation_not_implemented");
   const meta = {
     credits: includedCredits,
     planId: String(plan.id),
