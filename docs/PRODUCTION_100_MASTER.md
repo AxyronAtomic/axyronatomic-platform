@@ -22,7 +22,7 @@ Local tests prove code behavior only. Production certification additionally requ
 | R05 | Real Inference | P0 | IN_PROGRESS | model auth → reservation → durable job → provider → result → settlement/release | NanoGPT adapter exists; real authorized provider execution still required |
 | R06 | GPU Bridge | P0 | IN_PROGRESS | registration, auth, heartbeat, claim, lease, fencing, execution, recovery and isolation | Durable protocol exists; external worker/provider acceptance pending |
 | R07 | Billing / QvaPay | P0 | IN_PROGRESS | invoice → checkout → signed webhook → reconciliation → subscription/credits | Backend contract exists; real merchant verification/reconciliation pending |
-| R08 | Annual Plans | P0 | IN_PROGRESS | monthly grant scheduling, period idempotency, rollover/expiry, cancel/upgrade/downgrade/refund | Current code fail-closes positive-credit annual plans; implementation required |
+| R08 | Annual Plans | P0 | INTEGRATED | `includedCredits` is monthly allowance; payment grants month 0; maintenance grants months 1–11 with idempotency; production gate enabled | Code integrated on main; Railway API deployment `aaa0e1fe-df6b-4dab-bebd-ffa71859ce6d` reached SUCCESS. Unit test added but full test suite not executed in this session |
 | R09 | Trust Wallet Crypto | P1 | IN_PROGRESS | payment intents, network/token/amount/tx/confirmations/reconciliation | Validation foundation exists; live processor/RPC/receipt persistence incomplete |
 | R10 | Object Storage | P0 | IN_PROGRESS | S3-compatible durable storage, encryption, checksum, lifecycle and recovery | S3 adapter exists; real provider verification pending |
 | R11 | AEE | P1 | IN_PROGRESS | policy/evaluation/evolution/recovery/promotion/rollback/audit with approval boundaries | Governance baseline exists; full production acceptance pending |
@@ -67,6 +67,9 @@ R27 → R29
 R28 → R29
 
 ## Current verified facts
+
+- 2026-12-01: Annual credit lifecycle was implemented and deployed on Railway production from `main`. Production variable `AXYRON_ANNUAL_CREDIT_GRANTS_ENABLED=true` is configured on the API service.
+- 2026-12-01: Railway production environment currently reports API, web, admin, inference-agent and PostgreSQL deployments as SUCCESS; no staged/pending work remains.
 
 - Repository default branch is `main`.
 - Production is explicitly not certified.
