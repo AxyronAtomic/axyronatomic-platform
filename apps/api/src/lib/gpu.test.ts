@@ -378,7 +378,7 @@ test("NanoGPT adapter fails closed on provider timeout instead of returning a bi
       if (signal.aborted) return reject(signal.reason);
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     });
-    throw new Error("The operation was aborted.");
+    throw Object.assign(new Error("The operation timed out."), { name: "TimeoutError" });
   };
 
   try {
@@ -394,7 +394,7 @@ test("NanoGPT adapter fails closed on provider timeout instead of returning a bi
         prompt: "timeout test",
         maxTokens: 10,
       }),
-      (error: any) => error?.name === "AbortError",
+      (error: any) => error?.name === "TimeoutError",
     );
   } finally {
     globalThis.fetch = previousFetch;
