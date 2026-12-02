@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   assertProductionPersistence,
   assertProductionEmailConfiguration,
+  assertProductionBillingConfiguration,
+  assertProductionInferenceConfiguration,
   assertProductionObjectStorageConfiguration,
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
@@ -108,4 +110,38 @@ test("production requires durable object storage configuration", () => {
     APP_ENV: "development",
     OBJECT_STORAGE_DRIVER: "memory",
   }));
+});
+
+
+test("production billing requires server-side QvaPay configuration", () => {
+  const valid = {
+    APP_ENV: "production",
+    QVPAY_APP_ID: "app-uuid",
+    QVPAY_APP_SECRET: "live-secret",
+    QVPAY_WEBHOOK_CALLBACK_URL: "https://api.axyronatomic.com/api/webhooks/qvapay",
+    CREDITS_PRICE_CENTS_PER_CREDIT: "10",
+  };
+  assert.doesNotThrow(() => assertProductionBillingConfiguration(valid));
+  assert.throws(() => assertProductionBillingConfiguration({ ...valid, QVPAY_APP_SECRET: "replace-with-secret" }), /production_qvapay_app_secret_missing_or_placeholder/);
+  assert.throws(() => assertProductionBillingConfiguration({ ...valid, QVPAY_WEBHOOK_CALLBACK_URL: "http://api.axyronatomic.com/api/webhooks/qvapay" }), /production_qvapay_webhook_callback_must_be_https_origin/);
+  assert.throws(() => assertProductionBillingConfiguration({ ...valid, CREDITS_PRICE_CENTS_PER_CREDIT: "0" }), /production_credit_price_invalid/);
+  assert.doesNotThrow(() => assertProductionBillingConfiguration({ APP_ENV: "development" }));
+});
+
+test("production paid inference requires a complete provider/runtime chain", () => {
+  const valid = {
+    APP_ENV: "production",
+    ALLOW_PAID_GPU_EXECUTION: "true",
+    NANOGPT_API_KEY: "live-key",
+    NANOGPT_MAX_COST_USD_PER_REQUEST: "0.25",
+    INFERENCE_RUNTIME_URL: "http://axyroninference-agent.railway.internal:8090",
+    AXYRON_RUNTIME_BEARER_TOKEN: "x".repeat(40),
+    GPU_BRIDGE_WORKER_SESSION_ID: "worker-session",
+  };
+  assert.doesNotThrow(() => assertProductionInferenceConfiguration(valid));
+  assert.throws(() => assertProductionInferenceConfiguration({ ...valid, NANOGPT_MAX_COST_USD_PER_REQUEST: "0" }), /production_nanogpt_request_cost_cap_invalid/);
+  assert.throws(() => assertProductionInferenceConfiguration({ ...valid, INFERENCE_RUNTIME_URL: "http://public.example.com/runtime" }), /production_inference_runtime_url_must_be_https_or_private_railway/);
+  assert.throws(() => assertProductionInferenceConfiguration({ ...valid, AXYRON_RUNTIME_BEARER_TOKEN: "short" }), /production_inference_runtime_token_missing_or_weak/);
+  assert.throws(() => assertProductionInferenceConfiguration({ ...valid, GPU_BRIDGE_WORKER_SESSION_ID: "" }), /production_gpu_bridge_worker_session_missing/);
+  assert.doesNotThrow(() => assertProductionInferenceConfiguration({ APP_ENV: "production", ALLOW_PAID_GPU_EXECUTION: "false" }));
 });
