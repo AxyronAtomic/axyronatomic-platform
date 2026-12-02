@@ -111,12 +111,15 @@
 
 
 
+
+
+
+
 <script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");</script></div>
       </div>
     </div>
     <div class="adskeeper-carousel-dots" aria-hidden="true"></div>
   </section>
-
   <section class="features" id="planes">
     <article class="card"><svg class="i lg"><use href="#i-cpu"/></svg><h3>IA Avanzada</h3><p>Modelos de última generación para tus proyectos.</p></article>
     <article class="card"><svg class="i lg"><use href="#i-bolt"/></svg><h3>Alto Rendimiento</h3><p>Infraestructura global de alto rendimiento.</p></article>
@@ -274,7 +277,7 @@
       if(carousel.dataset.ready==="1") return;
       var track=carousel.querySelector(".adskeeper-carousel-track");
       var slots=track ? Array.from(track.children) : [];
-      if(!track || slots.length < 4) return;
+      if(!track || slots.length < 1) return;
       carousel.dataset.ready="1";
       var index=0;
       var timer;
