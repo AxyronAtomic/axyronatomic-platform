@@ -608,6 +608,28 @@ img{max-width:100%;height:auto}
 @media(max-width:700px){.legal-page{margin-top:6rem !important;padding-inline:1rem !important}body{overflow-x:clip}}
 
 
+
+/* AdsKeeper · Notificación in-site: mantenerla más abajo del hero */
+.adskeeper-in-site-notification{
+  position: fixed !important;
+  top: clamp(260px, 42vh, 520px) !important;
+  right: 16px !important;
+  left: auto !important;
+  z-index: 9998 !important;
+}
+.adskeeper-in-site-notification iframe{
+  position: static !important;
+  top: auto !important;
+  bottom: auto !important;
+}
+@media (max-width: 700px){
+  .adskeeper-in-site-notification{
+    top: clamp(220px, 38vh, 420px) !important;
+    right: 10px !important;
+    max-width: calc(100vw - 20px);
+  }
+}
+
 /* AdsKeeper: mostrar los cinco widgets simultáneamente, sin carrusel */
 .adskeeper-carousel{
   height:auto;
