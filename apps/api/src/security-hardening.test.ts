@@ -13,7 +13,7 @@ process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 
 const { app } = await import("./app.ts");
 const { state } = await import("./lib/state.ts");
-const { users } = await import("@axyron/db");
+const { users, invoices, creditLedger } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 const { verifyQvaPayWebhookSignature } = await import("./routes/webhooks.ts");
 
@@ -622,7 +622,6 @@ test("QvaPay webhook cannot credit an invoice using another invoice remote_id", 
   const otherInvoiceId = randomUUID();
   const providerId = "tx-" + randomUUID();
 
-  state.db.insert(users).values({ id: other.userId } as any).onConflictDoNothing().run();
   state.db.insert(invoices).values([
     { id: ownerInvoiceId, userId: owner.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: "intent:" + ownerInvoiceId, metaJson: JSON.stringify({ expectedCredits: 25, credits: 25 }), createdAt: new Date() },
     { id: otherInvoiceId, userId: other.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: "other-" + randomUUID(), idempotencyKey: "intent:" + otherInvoiceId, metaJson: JSON.stringify({ expectedCredits: 99, credits: 99 }), createdAt: new Date() },
