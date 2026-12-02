@@ -60,6 +60,17 @@ async function createPostgres(databaseUrl: string): Promise<DbRuntime> {
     statement_timeout: statementTimeoutMs,
     lock_timeout: lockTimeoutMs,
   });
+
+  // node-postgres emits errors from idle clients through the pool. Register the
+  // listener before the first query so a transient server/network error cannot
+  // become an unhandled EventEmitter error that terminates the API process.
+  pool.on("error", (error: any) => {
+    console.error("[postgres] idle client error", {
+      code: typeof error?.code === "string" ? error.code : undefined,
+      name: typeof error?.name === "string" ? error.name : "Error",
+    });
+  });
+
   try {
     await pool.query("SELECT 1");
   } catch (e: any) {
