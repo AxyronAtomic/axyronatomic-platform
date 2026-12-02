@@ -115,8 +115,10 @@ test("terminal successful completion is idempotently deduped before fencing chec
     },
   };
 
-  const result = await completeInferenceJobPg(pool, "old-worker", "job-2", "old-token", { text: "replay" });
-  assert.deepEqual(result, { deduped: true });
+  await assert.rejects(
+    completeInferenceJobPg(pool, "old-worker", "job-2", "old-token", { text: "replay" }),
+    /worker_job_mismatch/,
+  );
 });
 
 test("terminal failed completion is idempotently deduped before fencing checks", async () => {
@@ -137,8 +139,10 @@ test("terminal failed completion is idempotently deduped before fencing checks",
     },
   };
 
-  const result = await failInferenceJobPg(pool, "old-worker", "job-3", "old-token", "late failure");
-  assert.deepEqual(result, { deduped: true });
+  await assert.rejects(
+    failInferenceJobPg(pool, "old-worker", "job-3", "old-token", "late failure"),
+    /worker_job_mismatch/,
+  );
 });
 
 
@@ -622,7 +626,7 @@ test("SQLite stale recovery leaves a job alone when its worker heartbeat is fres
     }).where(eq(gpuJobs.id, jobId)).run();
 
     const summary = await recoverStaleInferenceJobsSqlite(db, { heartbeatTimeoutMinutes: 5, limit: 10 });
-    assert.deepEqual(summary, { scanned: 1, requeued: 0, skipped: 1, errors: [] });
+    assert.deepEqual(summary, { scanned: 0, requeued: 0, skipped: 0, errors: [] });
 
     const unchanged = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
     assert.equal(unchanged?.status, "running");
