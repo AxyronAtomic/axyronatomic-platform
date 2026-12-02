@@ -372,13 +372,21 @@ test("NanoGPT adapter fails closed on provider timeout instead of returning a bi
 
   const previousFetch = globalThis.fetch;
   (globalThis as any).fetch = async (_input: unknown, init?: { signal?: AbortSignal }) => {
+    assert.ok(init?.signal, "adapter must attach an abort signal to provider requests");
     await new Promise<void>((resolve, reject) => {
       const signal = init?.signal;
-      if (!signal) return resolve();
-      if (signal.aborted) return reject(signal.reason);
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      const timer = setTimeout(() => reject(Object.assign(new Error("The operation timed out."), { name: "TimeoutError" })), 10);
+      if (!signal) return;
+      if (signal.aborted) {
+        clearTimeout(timer);
+        reject(signal.reason);
+        return;
+      }
+      signal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      }, { once: true });
     });
-    throw Object.assign(new Error("The operation timed out."), { name: "TimeoutError" });
   };
 
   try {
