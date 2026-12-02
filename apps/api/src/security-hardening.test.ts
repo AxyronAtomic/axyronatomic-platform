@@ -592,3 +592,57 @@ test("session management cannot revoke another user's session", async () => {
   const ownerStillWorks = await app.request("/api/auth/me", { headers: owner.headers });
   assert.equal(ownerStillWorks.status, 200);
 });
+
+
+test("production CORS preflight does not grant access to an untrusted origin", async () => {
+  const previousAppEnv = process.env.APP_ENV;
+  const previousCors = process.env.CORS_ORIGIN;
+  process.env.APP_ENV = "production";
+  process.env.CORS_ORIGIN = "https://axyronatomic.com";
+  try {
+    const response = await app.request("/api/auth/login", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://evil.example",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization,content-type",
+      },
+    });
+    assert.equal(response.headers.get("access-control-allow-origin"), null);
+  } finally {
+    if (previousAppEnv === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = previousAppEnv;
+    if (previousCors === undefined) delete process.env.CORS_ORIGIN; else process.env.CORS_ORIGIN = previousCors;
+  }
+});
+
+test("QvaPay webhook cannot credit an invoice using another invoice remote_id", async () => {
+  const owner = await registerSecurityTestUser("webhook-owner");
+  const other = await registerSecurityTestUser("webhook-other");
+  const ownerInvoiceId = randomUUID();
+  const otherInvoiceId = randomUUID();
+  const providerId = "tx-" + randomUUID();
+
+  state.db.insert(users).values({ id: other.userId } as any).onConflictDoNothing().run();
+  state.db.insert(invoices).values([
+    { id: ownerInvoiceId, userId: owner.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: "intent:" + ownerInvoiceId, metaJson: JSON.stringify({ expectedCredits: 25, credits: 25 }), createdAt: new Date() },
+    { id: otherInvoiceId, userId: other.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: "other-" + randomUUID(), idempotencyKey: "intent:" + otherInvoiceId, metaJson: JSON.stringify({ expectedCredits: 99, credits: 99 }), createdAt: new Date() },
+  ] as any).run();
+
+  const raw = JSON.stringify({ transaction_uuid: providerId, remote_id: otherInvoiceId, status: "paid", amount: 10 });
+  const signature = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
+  const response = await app.request("/api/webhooks/qvapay", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-qvapay-signature": signature,
+      "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)),
+    },
+    body: raw,
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "invoice_correlation_mismatch");
+  assert.equal(state.db.select().from(invoices).where(eq(invoices.id, ownerInvoiceId)).get()?.status, "pending");
+  assert.equal(state.db.select().from(invoices).where(eq(invoices.id, otherInvoiceId)).get()?.status, "pending");
+  assert.equal(state.db.select().from(creditLedger).where(eq(creditLedger.userId, owner.userId)).all().length, 0);
+  assert.equal(state.db.select().from(creditLedger).where(eq(creditLedger.userId, other.userId)).all().length, 0);
+});
