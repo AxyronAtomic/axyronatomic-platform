@@ -8,30 +8,79 @@
   const burger = document.getElementById('burger');
   const nav = document.getElementById('nav');
   const links = [...nav.querySelectorAll(':scope > a')];
-  const faqs = [...document.querySelectorAll('.faq details')];
-
-  // Carrusel de FAQ: tarjetas deslizables y una sola respuesta abierta
+  const faqs = [...document.querySelectorAll('.faq-list details')];
   const faqTrack = document.getElementById('faq-carousel');
-  const faqPrev = document.querySelector('[data-faq-prev]');
-  const faqNext = document.querySelector('[data-faq-next]');
-  const faqCount = document.querySelector('.faq-carousel-count');
-  if (faqTrack && faqs.length) {
-    const faqStep = () => {
-      const first = faqs[0];
-      const gap = parseFloat(getComputedStyle(faqTrack).gap) || 16;
-      return first.getBoundingClientRect().width + gap;
+
+  // Carrusel automático: pausa al pasar el ratón o al abrir una tarjeta.
+  if (faqTrack && faqs.length > 1) {
+    let faqIndex = 0;
+    let faqTimer = null;
+    let faqPaused = false;
+    const faqDelay = 4200;
+
+    const closeFaqCards = (except = null) => {
+      faqs.forEach(card => { if (card !== except) card.open = false; });
     };
-    const updateFaqControls = () => {
-      const index = Math.min(faqs.length, Math.max(1, Math.round(faqTrack.scrollLeft / faqStep()) + 1));
-      if (faqCount) faqCount.textContent = String(index).padStart(2, '0') + ' / ' + String(faqs.length).padStart(2, '0');
-      if (faqPrev) faqPrev.disabled = faqTrack.scrollLeft <= 2;
-      if (faqNext) faqNext.disabled = faqTrack.scrollLeft + faqTrack.clientWidth >= faqTrack.scrollWidth - 2;
+    const pauseFaq = () => {
+      faqPaused = true;
+      if (faqTimer) { clearInterval(faqTimer); faqTimer = null; }
     };
-    faqPrev?.addEventListener('click', () => faqTrack.scrollBy({ left: -faqStep(), behavior: 'smooth' }));
-    faqNext?.addEventListener('click', () => faqTrack.scrollBy({ left: faqStep(), behavior: 'smooth' }));
-    faqTrack.addEventListener('scroll', updateFaqControls, { passive: true });
-    window.addEventListener('resize', updateFaqControls, { passive: true });
-    updateFaqControls();
+    const resumeFaq = () => {
+      faqPaused = false;
+      startFaqAutoplay();
+    };
+    const moveFaq = () => {
+      if (faqPaused || faqs.some(card => card.open)) return;
+      faqIndex = (faqIndex + 1) % faqs.length;
+      const card = faqs[faqIndex];
+      const distance = card.offsetLeft - faqTrack.offsetLeft;
+      faqTrack.scrollTo({ left: distance, behavior: 'smooth' });
+    };
+    function startFaqAutoplay() {
+      if (faqTimer || faqPaused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      faqTimer = setInterval(moveFaq, faqDelay);
+    }
+
+    faqs.forEach(card => {
+      const summary = card.querySelector('summary');
+      card.addEventListener('mouseenter', () => {
+        if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+          pauseFaq();
+          closeFaqCards(card);
+          card.open = true;
+        }
+      });
+      card.addEventListener('mouseleave', () => {
+        if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+          card.open = false;
+          if (!faqs.some(item => item.open)) resumeFaq();
+        }
+      });
+      summary?.addEventListener('click', event => {
+        event.preventDefault();
+        const willOpen = !card.open;
+        closeFaqCards(card);
+        card.open = willOpen;
+        if (willOpen) pauseFaq();
+        else if (!faqs.some(item => item.open)) resumeFaq();
+      });
+      card.addEventListener('focusin', pauseFaq);
+      card.addEventListener('focusout', event => {
+        if (!card.contains(event.relatedTarget) && !card.open) resumeFaq();
+      });
+    });
+
+    faqTrack.addEventListener('touchstart', pauseFaq, { passive: true });
+    faqTrack.addEventListener('touchend', () => {
+      if (!faqs.some(card => card.open)) resumeFaq();
+    }, { passive: true });
+    faqTrack.addEventListener('mouseenter', () => {
+      if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) pauseFaq();
+    });
+    faqTrack.addEventListener('mouseleave', () => {
+      if (!faqs.some(card => card.open)) resumeFaq();
+    });
+    startFaqAutoplay();
   }
 
   // Año del copyright
