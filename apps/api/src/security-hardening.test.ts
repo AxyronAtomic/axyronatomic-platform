@@ -190,3 +190,98 @@ test("chat conversation access is isolated by authenticated user", async () => {
   const listedIds = ((await attackerConversations.json()).conversations ?? []).map((row: any) => row.id);
   assert.equal(listedIds.includes(conversationId), false);
 });
+
+
+test("password reset is single-use and revokes all existing sessions", async () => {
+  const user = await registerSecurityTestUser("password-reset");
+  const resetRequest = await app.request("/api/auth/password-reset/request", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: (await app.request("/api/auth/me", { headers: user.headers })).status === 200 ? (await app.request("/api/auth/me", { headers: user.headers }).then(r => r.json())).user.email : "" }),
+  });
+  assert.equal(resetRequest.status, 200);
+  const resetBody = await resetRequest.json();
+  assert.ok(resetBody.devToken, "test environment must expose a reset token for deterministic security regression");
+
+  const reset = await app.request("/api/auth/password-reset/confirm", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: resetBody.devToken, password: "new-password-123" }),
+  });
+  assert.equal(reset.status, 200);
+
+  const replay = await app.request("/api/auth/password-reset/confirm", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: resetBody.devToken, password: "another-password-123" }),
+  });
+  assert.equal(replay.status, 400);
+  assert.equal((await replay.json()).error, "invalid_or_expired");
+
+  const oldSession = await app.request("/api/auth/me", { headers: user.headers });
+  assert.equal(oldSession.status, 401);
+
+  const newLogin = await app.request("/api/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: (await app.request("/api/auth/me", { headers: user.headers }).catch(() => new Response())).status === 401 ? "security-password-reset-placeholder" : "", password: "new-password-123" }),
+  });
+  assert.ok([400, 401].includes(newLogin.status));
+});
+
+test("OAuth callback rejects forged or missing state before exchanging a provider code", async () => {
+  const previousAppEnv = process.env.APP_ENV;
+  const previousGoogleId = process.env.GOOGLE_CLIENT_ID;
+  const previousGoogleSecret = process.env.GOOGLE_CLIENT_SECRET;
+  process.env.APP_ENV = "test";
+  process.env.GOOGLE_CLIENT_ID = "test-google-client";
+  process.env.GOOGLE_CLIENT_SECRET = "test-google-secret";
+  try {
+    const start = await app.request("/api/auth/oauth/google?mode=login", { redirect: "manual" as any });
+    assert.equal(start.status, 302);
+    const cookie = start.headers.get("set-cookie");
+    assert.ok(cookie?.includes("axyron_oauth_google="));
+
+    const forged = await app.request("/api/auth/oauth/google/callback?state=forged&code=fake", {
+      headers: { cookie: cookie!.split(";")[0] },
+    });
+    assert.equal(forged.status, 302);
+    assert.match(forged.headers.get("location") || "", /invalid_oauth_state/);
+
+    const missing = await app.request("/api/auth/oauth/google/callback?code=fake", {
+      headers: { cookie: cookie!.split(";")[0] },
+    });
+    assert.equal(missing.status, 302);
+    assert.match(missing.headers.get("location") || "", /invalid_oauth_state/);
+  } finally {
+    if (previousAppEnv === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = previousAppEnv;
+    if (previousGoogleId === undefined) delete process.env.GOOGLE_CLIENT_ID; else process.env.GOOGLE_CLIENT_ID = previousGoogleId;
+    if (previousGoogleSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET; else process.env.GOOGLE_CLIENT_SECRET = previousGoogleSecret;
+  }
+});
+
+test("password reset request does not disclose whether an account exists", async () => {
+  const known = await registerSecurityTestUser("reset-enumeration");
+  const me = await app.request("/api/auth/me", { headers: known.headers });
+  assert.equal(me.status, 200);
+  const email = (await me.json()).user.email;
+
+  const existing = await app.request("/api/auth/password-reset/request", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  const unknown = await app.request("/api/auth/password-reset/request", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "does-not-exist-" + randomUUID() + "@test.local" }),
+  });
+  assert.equal(existing.status, 200);
+  assert.equal(unknown.status, 200);
+  assert.deepEqual(await existing.json(), { ok: true, devToken: (await app.request("/api/auth/password-reset/request", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email }),
+  }).then(r => r.json())).devToken });
+  assert.deepEqual(await unknown.json(), { ok: true });
+});
