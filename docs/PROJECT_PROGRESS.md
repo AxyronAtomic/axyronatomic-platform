@@ -872,3 +872,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Fixed Core Platform connection OAuth import to the existing `core.licensing.oauth` implementation.
 - CI review found a pre-existing privileged-cgroup test/environment mismatch and a stale release-doc assertion; those were corrected without weakening production sandbox enforcement.
 - Explicitly not marked complete: per-skill least-privilege narrowing, end-to-end remote revocation acceptance against a live Platform installation, and full production inference/model capability authorization evidence.
+
+
+### Security hardening boundary tests — 2026-12-02
+
+- Added `apps/api/src/security-hardening.test.ts` with executable tests for production CORS wildcard rejection, security headers, trusted-proxy rate-limit fail-closed behavior, API body-size rejection, and QvaPay timestamp/signature replay boundaries.
+- The tests are designed to run as part of the end-of-career repository gate; they are not counted as verified until GitHub Actions executes them successfully.
+- No production bypass, mock provider, or simulated payment/inference path was introduced.
