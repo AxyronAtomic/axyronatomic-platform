@@ -148,7 +148,7 @@ h2{font-size:clamp(1.8rem,4.5vw,2.6rem);line-height:1.05;font-weight:700;letter-
 .logo-nvidia{color:#76b900;font-weight:800}
 .logo-aws{font-weight:700}
 
-/* ---------- FAQ: tarjetas en carrusel ---------- */
+/* ---------- FAQ: carrusel automático interactivo ---------- */
 .faq{
   display:grid;grid-template-columns:minmax(0,1fr);gap:1.2rem;
   padding:clamp(2.5rem,5vw,4.5rem) var(--pad);
@@ -157,38 +157,23 @@ h2{font-size:clamp(1.8rem,4.5vw,2.6rem);line-height:1.05;font-weight:700;letter-
 .faq-intro{width:100%;max-width:1180px;margin:0 auto}
 .faq-intro h2{margin:0 0 .7rem}
 .faq-intro p{max-width:48rem;margin:.6rem 0 0}
-.faq-carousel-controls{
-  width:100%;max-width:1180px;margin:0 auto -.35rem;
-  display:flex;align-items:center;justify-content:space-between;gap:1rem
-}
-.faq-carousel-count{color:var(--muted);font:600 .72rem/1 "DM Mono",monospace;letter-spacing:.12em}
-.faq-carousel-buttons{display:flex;gap:.55rem}
-.faq-carousel-btn{
-  width:42px;height:42px;display:grid;place-items:center;
-  border:1px solid var(--line);border-radius:11px;
-  color:var(--cyan);background:rgba(10,20,55,.8);
-  font-size:1.25rem;cursor:pointer;transition:background .2s,border-color .2s,transform .2s
-}
-.faq-carousel-btn:hover{background:rgba(34,224,245,.12);border-color:var(--cyan);transform:translateY(-1px)}
-.faq-carousel-btn:disabled{opacity:.35;cursor:not-allowed;transform:none}
 .faq-list{
   display:flex;gap:1rem;width:100%;max-width:1180px;margin:0 auto;
-  overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;
-  scroll-behavior:smooth;overscroll-behavior-inline:contain;
-  scrollbar-width:none;padding:.25rem 1px .8rem;align-items:stretch
+  overflow:hidden;touch-action:pan-y;align-items:stretch;
+  padding:.25rem 1px .8rem
 }
-.faq-list::-webkit-scrollbar{display:none}
 .faq-list details{
   flex:0 0 calc((100% - 1rem)/2);min-width:0;min-height:220px;
-  display:flex;flex-direction:column;scroll-snap-align:start;
+  display:flex;flex-direction:column;
   border:1px solid var(--line);border-radius:15px;
-  background:linear-gradient(145deg,rgba(13,27,65,.92),rgba(7,13,38,.96));
+  background:linear-gradient(145deg,rgba(13,27,65,.94),rgba(7,13,38,.98));
   box-shadow:0 12px 30px rgba(0,0,0,.16);font-size:.94rem;overflow:hidden;
-  transition:border-color .2s,box-shadow .2s
+  transition:border-color .25s,box-shadow .25s,transform .25s;
 }
 .faq-list details[open]{
-  border-color:rgba(34,224,245,.55);
-  box-shadow:0 12px 34px rgba(0,0,0,.2),0 0 24px rgba(34,224,245,.08)
+  border-color:rgba(34,224,245,.58);
+  box-shadow:0 12px 34px rgba(0,0,0,.2),0 0 24px rgba(34,224,245,.1);
+  transform:translateY(-2px)
 }
 .faq-list summary{
   min-height:94px;flex:1;gap:1rem;list-style:none;cursor:pointer;
@@ -196,9 +181,6 @@ h2{font-size:clamp(1.8rem,4.5vw,2.6rem);line-height:1.05;font-weight:700;letter-
   padding:1.2rem;font-weight:700;line-height:1.55
 }
 .faq-list summary::-webkit-details-marker{display:none}
-.faq-list summary::before{
-  content:"FAQ";display:block;position:absolute;opacity:0;pointer-events:none
-}
 .faq-list summary::after{
   content:"+";flex:0 0 auto;color:var(--cyan);font-size:1.45rem;
   font-weight:400;transition:transform .2s
@@ -210,12 +192,13 @@ h2{font-size:clamp(1.8rem,4.5vw,2.6rem);line-height:1.05;font-weight:700;letter-
 }
 @media(max-width:700px){
   .faq{gap:1rem;padding:2.5rem 20px}
-  .faq-list details{flex-basis:100%;min-height:200px}
-  .faq-list summary{min-height:90px;padding:1.05rem;font-size:.92rem}
+  .faq-list details{flex-basis:100%;min-height:190px}
+  .faq-list summary{min-height:82px;padding:1.05rem;font-size:.92rem}
   .faq-list details p{padding:0 1.05rem 1.05rem;font-size:.86rem}
 }
-@media(prefers-reduced-motion:reduce){.faq-list{scroll-behavior:auto}.faq-carousel-btn{transition:none}}
-
+@media(prefers-reduced-motion:reduce){
+  .faq-list details{transition:none}
+}
 /* ---------- CTA final ---------- */
 .final-cta{
   display:flex;align-items:center;justify-content:space-between;gap:1.5rem;flex-wrap:wrap;
