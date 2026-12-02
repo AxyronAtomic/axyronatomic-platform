@@ -135,12 +135,6 @@ function AdsKeeperLoading() {
     <section className="client-loading" aria-label="Verificando sesión segura">
       <div className="adskeeper-loading-inner">
         <div className="client-loading-status"><span className="client-pulse" /> Verificando sesión segura…</div>
-        <div className="adskeeper-loading-widgets" aria-label="Contenido patrocinado">
-          <div className="adskeeper-loading-slot">
-            <div data-type="_mgwidget" data-widget-id="2139906" />
-            <script dangerouslySetInnerHTML={{__html: '(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");'}} />
-          </div>
-        </div>
       </div>
     </section>
   );
