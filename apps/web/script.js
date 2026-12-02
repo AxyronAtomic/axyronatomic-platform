@@ -10,6 +10,30 @@
   const links = [...nav.querySelectorAll(':scope > a')];
   const faqs = [...document.querySelectorAll('.faq details')];
 
+  // Carrusel de FAQ: tarjetas deslizables y una sola respuesta abierta
+  const faqTrack = document.getElementById('faq-carousel');
+  const faqPrev = document.querySelector('[data-faq-prev]');
+  const faqNext = document.querySelector('[data-faq-next]');
+  const faqCount = document.querySelector('.faq-carousel-count');
+  if (faqTrack && faqs.length) {
+    const faqStep = () => {
+      const first = faqs[0];
+      const gap = parseFloat(getComputedStyle(faqTrack).gap) || 16;
+      return first.getBoundingClientRect().width + gap;
+    };
+    const updateFaqControls = () => {
+      const index = Math.min(faqs.length, Math.max(1, Math.round(faqTrack.scrollLeft / faqStep()) + 1));
+      if (faqCount) faqCount.textContent = String(index).padStart(2, '0') + ' / ' + String(faqs.length).padStart(2, '0');
+      if (faqPrev) faqPrev.disabled = faqTrack.scrollLeft <= 2;
+      if (faqNext) faqNext.disabled = faqTrack.scrollLeft + faqTrack.clientWidth >= faqTrack.scrollWidth - 2;
+    };
+    faqPrev?.addEventListener('click', () => faqTrack.scrollBy({ left: -faqStep(), behavior: 'smooth' }));
+    faqNext?.addEventListener('click', () => faqTrack.scrollBy({ left: faqStep(), behavior: 'smooth' }));
+    faqTrack.addEventListener('scroll', updateFaqControls, { passive: true });
+    window.addEventListener('resize', updateFaqControls, { passive: true });
+    updateFaqControls();
+  }
+
   // Año del copyright
   document.getElementById('year').textContent = new Date().getFullYear();
 
