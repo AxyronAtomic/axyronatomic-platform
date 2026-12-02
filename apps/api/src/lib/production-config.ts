@@ -135,6 +135,14 @@ export function assertProductionInferenceConfiguration(
   if (!isTruthyFlag(env.ALLOW_PAID_GPU_EXECUTION)) return;
   const nanoKey = String(env.NANOGPT_API_KEY ?? "").trim();
   if (!nanoKey || /^(replace|changeme|<)/i.test(nanoKey)) throw new Error("production_nanogpt_api_key_missing_or_placeholder");
+  const nanoBase = String(env.NANOGPT_API_BASE ?? "").trim();
+  if (nanoBase) {
+    let nanoUrl: URL;
+    try { nanoUrl = new URL(nanoBase); } catch { throw new Error("production_nanogpt_api_base_invalid"); }
+    if (nanoUrl.protocol !== "https:" || nanoUrl.username || nanoUrl.password || nanoUrl.search || nanoUrl.hash) {
+      throw new Error("production_nanogpt_api_base_must_be_secure_origin");
+    }
+  }
   const maxCost = Number(env.NANOGPT_MAX_COST_USD_PER_REQUEST ?? 0);
   if (!Number.isFinite(maxCost) || maxCost <= 0) throw new Error("production_nanogpt_request_cost_cap_invalid");
   const runtimeUrl = String(env.INFERENCE_RUNTIME_URL ?? "").trim();
