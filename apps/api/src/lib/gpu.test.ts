@@ -298,7 +298,7 @@ test("NanoGPT adapter reports provider cost above the reservation ceiling withou
       providerModelId: "openai/gpt-6.1-sol",
       prompt: "hello",
       maxTokens: 8,
-    } as any, 3);
+    } as any, 2);
 
     assert.equal(result.status, "submitted");
     assert.equal(result.completed, true);
