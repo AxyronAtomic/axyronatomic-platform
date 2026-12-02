@@ -87,7 +87,7 @@ test("PostgreSQL ledger rejects unsafe amounts before opening a transaction", as
   const fake = fakePool();
   await assert.rejects(
     addPostgresLedger(fake.pool, { userId: "user-1", type: "grant_purchase", source: "purchase", amount: 1.5 }),
-    /amount_must_be_non_negative_safe_integer/,
+    /invalid_ledger_amount/,
   );
   assert.equal(fake.calls.length, 0);
 });
