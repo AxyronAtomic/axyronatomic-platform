@@ -31,7 +31,7 @@ async function runLedgerContract(L: ContractLedger, ctx: ContractContext) {
   );
   await assert.rejects(
     L.addLedger({ userId: ctx.userId, type: "grant_purchase", source: "purchase", amount: Number.MAX_SAFE_INTEGER + 1 }),
-    /amount_must_be_non_negative_safe_integer/,
+    /invalid_ledger_amount/,
   );
   for (const type of ["reserve", "consume", "release"] as const) {
     await assert.rejects(
