@@ -15,7 +15,7 @@ Local tests prove code behavior only. Production certification additionally requ
 
 | ID | Component | Priority | Status | Scope / acceptance | Evidence / blocker |
 |---|---|---:|---|---|---|
-| R01 | Backend + PostgreSQL | P0 | IN_PROGRESS | PostgreSQL runtime, migrations, transactions, locking, pooling, timeouts, transient retry, concurrency and idempotency verified | PostgreSQL runtime, migrations, pool timeouts and transient transaction retry are implemented; production deployment has succeeded from `main`; distributed concurrency/serialization evidence remains pending |
+| R01 | Backend + PostgreSQL | P0 | IN_PROGRESS | PostgreSQL runtime, migrations, transactions, locking, pooling, timeouts, transient retry, concurrency and idempotency verified | PostgreSQL runtime, migrations, pool timeouts and transient transaction retry are implemented; the PostgreSQL pool now handles idle-client error events without exposing secrets; latest API deployment `4458a05a-25bc-4561-ab92-d306ccda1a46` reached SUCCESS; distributed concurrency/serialization evidence remains pending |
 | R02 | Auth + Identity | P0 | IN_PROGRESS | Registration, verification, reset, OAuth, sessions, CSRF/CORS, RBAC and IDOR coverage | Code exists; production email/session and adversarial verification pending |
 | R03 | Security Hardening | P0 | IN_PROGRESS | OWASP controls, rate limiting, headers, SSRF/XSS/CSRF/IDOR, secret/log hygiene | Baseline implemented; distributed/WAF/adversarial verification pending |
 | R04 | Credit Ledger | P0 | IN_PROGRESS | grant/reserve/consume/release/refund/adjustment/deduct, atomicity and concurrency | PostgreSQL ledger exists; full E2E/provider failure verification pending |
