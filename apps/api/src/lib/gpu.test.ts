@@ -330,12 +330,14 @@ test("NanoGPT adapter preserves provider HTTP failures without creating a billab
   process.env.AXYRON_INFERENCE_MARGIN_PERCENT = "30";
 
   const previousFetch = globalThis.fetch;
-  (globalThis as any).fetch = async () => new Response(JSON.stringify({
-    error: { message: "rate limited" },
-  }), {
-    status: 429,
-    headers: { "content-type": "application/json", "x-request-id": "req_rate_limited" },
-  });
+  (globalThis as any).fetch = async () => {
+    return new Response(JSON.stringify({
+      error: { message: "rate limited" },
+    }), {
+      status: 429,
+      headers: { "content-type": "application/json", "x-request-id": "req_rate_limited" },
+    });
+  };
 
   try {
     delete (globalThis as any).__axyronTestGpuAdapter;
@@ -376,7 +378,7 @@ test("NanoGPT adapter fails closed on provider timeout instead of returning a bi
       if (signal.aborted) return reject(signal.reason);
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     });
-    throw new DOMException("The operation was aborted.", "AbortError");
+    throw new Error("The operation was aborted.");
   };
 
   try {
