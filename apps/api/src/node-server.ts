@@ -8,6 +8,7 @@ import { createSupportNotificationOutboxRunner } from "./lib/support-notificatio
 import { createAnnualCreditGrantRunner } from "./lib/annual-credit-grants.ts";
 import {
   assertProductionEmailConfiguration,
+  assertProductionOAuthConfiguration,
   assertProductionObjectStorageConfiguration,
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
