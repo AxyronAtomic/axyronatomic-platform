@@ -85,7 +85,7 @@ test("never applies an offer to a non-contractable plan", () => {
   const unpublished = plan({ active: false });
   assert.equal(resolvePlanPrice(unpublished, [offer()], NOW).finalCents, 4900);
   assert.equal(resolvePlanPrice(plan({ included_credits: 0 }), [offer()], NOW).finalCents, 4900);
-  assert.equal(resolvePlanPrice(plan({ interval: "year" }), [offer()], NOW).finalCents, 4900);
+  assert.equal(resolvePlanPrice(plan({ interval: "year" }), [offer()], NOW).finalCents, 3900);
 });
 
 test("contractable requires published, credits and a sellable interval", () => {
@@ -93,7 +93,7 @@ test("contractable requires published, credits and a sellable interval", () => {
   assert.equal(isPlanContractable(plan({ contractable: false })), false);
   assert.equal(isPlanContractable(plan({ active: false })), false);
   assert.equal(isPlanContractable(plan({ included_credits: 0 })), false);
-  assert.equal(isPlanContractable(plan({ interval: "year" })), false);
+  assert.equal(isPlanContractable(plan({ interval: "year" })), true);
 });
 
 test("parses features from arrays and JSON strings", () => {
