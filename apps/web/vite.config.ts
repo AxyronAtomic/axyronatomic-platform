@@ -112,7 +112,7 @@ function securityHeadersPlugin() {
         res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
         res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
         res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-        res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://jsc.mgid.com https://*.adskeeper.com https://*.mgid.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://api.axyronatomic.com https://*.adskeeper.com https://*.mgid.com; frame-src 'self' https://*.adskeeper.com https://*.mgid.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' https://api.axyronatomic.com; upgrade-insecure-requests");
+        res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://jsc.mgid.com https://jsc.adskeeper.com https://*.adskeeper.com https://*.mgid.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://api.axyronatomic.com https://*.adskeeper.com https://*.mgid.com; frame-src 'self' https://*.adskeeper.com https://*.mgid.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' https://api.axyronatomic.com; upgrade-insecure-requests");
         next();
       };
       stack.unshift({ route: "", handle: headers });
