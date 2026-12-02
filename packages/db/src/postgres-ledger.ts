@@ -548,4 +548,117 @@ export async function listStalePostgresReservations(
   }));
 }
 
+
+export interface CreateReservedInferenceJobInput {
+  jobId: string;
+  userId: string;
+  provider: string;
+  estimatedCredits: number;
+  requestJson: string;
+  idempotencyKey?: string | null;
+  requestHash?: string | null;
+}
+
+/**
+ * Atomically creates an inference job and its credit reservation.
+ *
+ * The job row and reserve ledger entry are committed by the same PostgreSQL
+ * transaction. A concurrent request for the same user/idempotency key is
+ * serialized on the user row and returns the already committed job instead of
+ * creating a second reservation.
+ */
+export async function createReservedInferenceJob(
+  pool: Pool,
+  input: CreateReservedInferenceJobInput,
+): Promise<{ jobId: string; deduped: boolean; balance: number }> {
+  if (!input.jobId.trim() || !input.userId.trim()) throw new Error("job_identity_required");
+  if (!input.provider.trim()) throw new Error("job_provider_required");
+  if (!input.requestJson.trim()) throw new Error("job_request_required");
+  assertAmount(input.estimatedCredits, false);
+
+  return inTransaction(pool, async client => {
+    await lockUser(client, input.userId);
+
+    if (input.idempotencyKey) {
+      const existing = await client.query<{
+        id: string;
+        user_id: string;
+        request_hash: string | null;
+        provider: string | null;
+        reserved_credits: string | number;
+        status: PgInferenceJobStatus;
+      }>(
+        `SELECT id,user_id,request_hash,provider,reserved_credits,status
+           FROM gpu_jobs
+          WHERE user_id=$1 AND idempotency_key=$2
+          LIMIT 1
+          FOR UPDATE`,
+        [input.userId, input.idempotencyKey],
+      );
+      const row = existing.rows[0];
+      if (row) {
+        if (row.user_id !== input.userId
+          || (input.requestHash ?? null) !== (row.request_hash ?? null)
+          || row.provider !== input.provider
+          || Number(row.reserved_credits) !== input.estimatedCredits) {
+          throw new Error("idempotency_key_conflict");
+        }
+        const reservation = await client.query<{
+          id: string;
+          user_id: string;
+          type: PgLedgerType;
+          source: PgLedgerSource;
+          amount: string | number;
+          ref_type: string | null;
+          ref_id: string | null;
+        }>(
+          "SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 FOR UPDATE",
+          [`reserve:${row.id}`],
+        );
+        const r = reservation.rows[0];
+        if (!r || r.user_id !== input.userId || r.type !== "reserve" || r.source !== "system"
+          || Number(r.amount) !== input.estimatedCredits || r.ref_type !== "gpu_job" || r.ref_id !== row.id) {
+          throw new Error("job_reservation_invariant_failed");
+        }
+        return { jobId: row.id, deduped: true, balance: await readBalance(client, input.userId) };
+      }
+    }
+
+    await client.query(
+      `INSERT INTO gpu_jobs(
+         id,user_id,status,provider,estimated_cost_credits,reserved_credits,
+         request_json,idempotency_key,request_hash,created_at,updated_at
+       ) VALUES($1,$2,'reserved',$3,$4,$4,$5::jsonb,$6,$7,NOW(),NOW())`,
+      [
+        input.jobId,
+        input.userId,
+        input.provider,
+        input.estimatedCredits,
+        input.requestJson,
+        input.idempotencyKey ?? null,
+        input.requestHash ?? null,
+      ],
+    );
+
+    const balance = await readBalance(client, input.userId);
+    if (balance < input.estimatedCredits) throw new Error("insufficient_credits");
+
+    await addLedgerLocked(client, {
+      userId: input.userId,
+      type: "reserve",
+      source: "system",
+      amount: input.estimatedCredits,
+      refType: "gpu_job",
+      refId: input.jobId,
+      idempotencyKey: `reserve:${input.jobId}`,
+    });
+
+    return {
+      jobId: input.jobId,
+      deduped: false,
+      balance: await readBalance(client, input.userId),
+    };
+  });
+}
+
 export const postgresLedgerInternals = { inTransaction, readBalance, lockUser, lockJob, CREDIT_TYPES };
