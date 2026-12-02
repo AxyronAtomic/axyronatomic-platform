@@ -95,3 +95,57 @@ test("QvaPay webhook verification rejects stale timestamps and accepts only the 
     false,
   );
 });
+
+async function registerSecurityTestUser(label: string) {
+  const email = `security-${label}-${randomUUID()}@test.local`;
+  const registration = await app.request("/api/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "password123", acceptTerms: true }),
+  });
+  assert.equal(registration.status, 201);
+  const registrationBody = await registration.json();
+  const verification = await app.request("/api/auth/verify-email", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: registrationBody.emailVerification?.devToken }),
+  });
+  assert.equal(verification.status, 200);
+  const login = await app.request("/api/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "password123" }),
+  });
+  assert.equal(login.status, 200);
+  const body = await login.json();
+  return {
+    userId: body.user.id as string,
+    headers: { authorization: `Bearer ${body.token}`, "content-type": "application/json" },
+  };
+}
+
+test("authenticated non-admin cannot access admin-only readiness", async () => {
+  const user = await registerSecurityTestUser("rbac");
+  const response = await app.request("/api/system/readiness", { headers: user.headers });
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "forbidden");
+});
+
+test("chat conversation access is isolated by authenticated user", async () => {
+  const owner = await registerSecurityTestUser("owner");
+  const attacker = await registerSecurityTestUser("attacker");
+
+  const created = await app.request("/api/chat/conversations", {
+    method: "POST",
+    headers: owner.headers,
+    body: JSON.stringify({ title: "Private conversation" }),
+  });
+  assert.equal(created.status, 201);
+  const conversationId = (await created.json()).conversation.id as string;
+
+  const crossUserRead = await app.request(`/api/chat/conversations/${conversationId}/messages`, {
+    headers: attacker.headers,
+  });
+  assert.equal(crossUserRead.status, 404);
+  assert.equal((await crossUserRead.json()).error, "not_found");
+});
