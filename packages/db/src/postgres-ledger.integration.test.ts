@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
   addPostgresLedger,
+  createReservedInferenceJob,
   getPostgresBalance,
   reservePostgresCredits,
   settlePostgresReservation,
@@ -228,6 +229,68 @@ test("runtime PostgreSQL adapter never double-settles or double-releases under c
     }
     const stale = await listStalePostgresReservations(pool, new Date(Date.now() + 60_000));
     assert.equal(stale.some(r => r.refId === jobId), false);
+  });
+});
+
+test("PostgreSQL inference job creation and credit reservation are one atomic transaction", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withDatabase(async pool => {
+    const userId = await createUser(pool);
+    await addPostgresLedger(pool, {
+      userId, type: "grant_purchase", source: "purchase", amount: 5, idempotencyKey: `atomic-grant:${userId}`,
+    });
+
+    await assert.rejects(
+      createReservedInferenceJob(pool, {
+        jobId: randomUUID(),
+        userId,
+        provider: "gpu.ai",
+        estimatedCredits: 6,
+        requestJson: JSON.stringify({ prompt: "should rollback" }),
+        idempotencyKey: `atomic-insufficient:${userId}`,
+        requestHash: "hash-insufficient",
+      }),
+      /insufficient_credits/,
+    );
+    assert.equal(await getPostgresBalance(pool, userId), 5);
+    assert.equal(
+      Number((await pool.query("SELECT count(*)::int AS n FROM gpu_jobs WHERE user_id=$1", [userId])).rows[0].n),
+      0,
+      "failed reservation must not leave an orphaned job",
+    );
+  });
+});
+
+test("PostgreSQL atomic inference creation deduplicates concurrent submissions", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withDatabase(async pool => {
+    const userId = await createUser(pool);
+    await addPostgresLedger(pool, {
+      userId, type: "grant_purchase", source: "purchase", amount: 5, idempotencyKey: `atomic-race-grant:${userId}`,
+    });
+
+    const key = `atomic-race:${userId}`;
+    const results = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => createReservedInferenceJob(pool, {
+        jobId: randomUUID(),
+        userId,
+        provider: "gpu.ai",
+        estimatedCredits: 5,
+        requestJson: JSON.stringify({ prompt: "same request" }),
+        idempotencyKey: key,
+        requestHash: "same-hash",
+      })),
+    );
+    assert.equal(results.filter(r => !r.deduped).length, 1);
+    assert.equal(results.filter(r => r.deduped).length, 5);
+    assert.equal(new Set(results.map(r => r.jobId)).size, 1);
+    assert.equal(await getPostgresBalance(pool, userId), 0);
+    assert.equal(
+      Number((await pool.query("SELECT count(*)::int AS n FROM gpu_jobs WHERE user_id=$1", [userId])).rows[0].n),
+      1,
+    );
+    assert.equal(
+      Number((await pool.query("SELECT count(*)::int AS n FROM credit_ledger WHERE user_id=$1 AND type='reserve'", [userId])).rows[0].n),
+      1,
+    );
   });
 });
 
