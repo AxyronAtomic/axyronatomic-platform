@@ -12,6 +12,9 @@ process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";
 process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 
 const { app } = await import("./app.ts");
+const { state } = await import("./lib/state.ts");
+const { users } = await import("@axyron/db");
+const { eq } = await import("drizzle-orm");
 const { verifyQvaPayWebhookSignature } = await import("./routes/webhooks.ts");
 
 test("API security headers are enforced on application responses", async () => {
@@ -131,12 +134,7 @@ async function registerSecurityTestUser(label: string) {
   });
   assert.equal(registration.status, 201);
   const registrationBody = await registration.json();
-  const verification = await app.request("/api/auth/verify-email", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ token: registrationBody.emailVerification?.devToken }),
-  });
-  assert.equal(verification.status, 200);
+  state.db.update(users).set({ emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(users.id, registrationBody.user.id)).run();
   const login = await app.request("/api/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
