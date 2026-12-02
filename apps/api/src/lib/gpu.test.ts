@@ -252,10 +252,60 @@ test("NanoGPT adapter sends authenticated Chat Completions request and settles r
     assert.equal(result.completed, true);
     assert.equal((result.output as any).text, "respuesta NanoGPT");
     assert.equal((result.output as any).costUsd, 0.001);
-    assert.equal(result.consumedCredits, 2);
+    assert.equal(result.consumedCredits, 1);
     assert.equal(request?.url, "https://api.nano-gpt.com/api/v1/chat/completions");
     assert.equal((request?.init?.headers as Record<string, string>).Authorization, "Bearer test-nanogpt-key");
     assert.equal(JSON.parse(String(request?.init?.body)).model, "openai/gpt-6.1-sol");
+  } finally {
+    globalThis.fetch = previousFetch;
+    restore();
+  }
+});
+
+test("NanoGPT adapter reports provider cost above the reservation ceiling without capping the real cost", async () => {
+  process.env.APP_ENV = "test";
+  process.env.NODE_ENV = "test";
+  process.env.AXYRON_MODEL_REVISION = "b".repeat(40);
+  process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
+  process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
+  process.env.ALLOW_PAID_GPU_EXECUTION = "true";
+  process.env.NANOGPT_API_KEY = "test-nanogpt-key";
+  process.env.NANOGPT_API_BASE = "https://api.nano-gpt.com/api/v1";
+  process.env.NANOGPT_MODEL = "openai/gpt-6.1-sol";
+  process.env.NANOGPT_MAX_COST_USD_PER_REQUEST = "0.25";
+  process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
+
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    id: "ngpt_test_over_ceiling",
+    model: "openai/gpt-6.1-sol",
+    choices: [{ message: { content: "respuesta cara" } }],
+    usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 },
+    x_nanogpt_pricing: { cost: 0.2, currency: "USD" },
+  }), {
+    status: 200,
+    headers: { "content-type": "application/json", "x-request-id": "req_over_ceiling" },
+  })) as typeof fetch;
+
+  try {
+    delete (globalThis as any).__axyronTestGpuAdapter;
+    const o = makeOrchestrator();
+    const result = await o.run({
+      userId: "u",
+      modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF,
+      modelRevision: "b".repeat(40),
+      modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256,
+      providerModelId: "openai/gpt-6.1-sol",
+      prompt: "hello",
+      maxTokens: 8,
+    } as any, 3);
+
+    assert.equal(result.status, "submitted");
+    assert.equal(result.completed, true);
+    assert.equal(result.consumedCredits, 3);
+    assert.equal((result.output as any).costUsd, 0.2);
+    assert.equal((result.output as any).axyronChargeUsd, 0.2 / 0.7);
+    assert.equal(result.providerJobId, "ngpt_test_over_ceiling");
   } finally {
     globalThis.fetch = previousFetch;
     restore();
