@@ -198,9 +198,13 @@ html[data-theme="light"] .cyber-console{background:linear-gradient(145deg,#101f4
       </div>
       <span class="adskeeper-sponsored">Patrocinado</span>
     </div>
-    <div class="adskeeper-carousel">
+    <div class="adskeeper-carousel" data-ads-carousel>
       <div class="adskeeper-carousel-track">
         <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139906"></div>
+
+
+
+
 
 
 
@@ -209,49 +213,6 @@ html[data-theme="light"] .cyber-console{background:linear-gradient(145deg,#101f4
     </div>
     <div class="adskeeper-carousel-dots" aria-hidden="true"></div>
   </section>
-
-  <section class="cyber-core" id="cyber-core" aria-labelledby="cyber-core-title">
-    <div class="cyber-core-visual" aria-label="Vista conceptual de la consola local de AXYRON-CYBER-CORE">
-      <div class="cyber-console">
-        <div class="cyber-console-top">
-          <div class="cyber-console-brand"><span class="cyber-console-mark">A</span><span><strong>AXYRON</strong><small>CYBER CORE</small></span></div>
-          <span class="cyber-console-local"><i></i> MOTOR LOCAL</span>
-        </div>
-        <div class="cyber-console-heading"><div><small>SECURITY OVERVIEW</small><h3>Centro de protección</h3></div><span class="cyber-console-live"><i></i> ACTIVO</span></div>
-        <div class="cyber-console-status">
-          <div class="cyber-console-shield"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 40 10v12c0 10-6.8 17.5-16 22C14.8 39.5 8 32 8 22V10z"/><path d="m16 24 5 5 11-12"/></svg></div>
-          <div><strong>Protección supervisada</strong><small>Políticas y permisos aplicados antes de ejecutar acciones</small></div>
-        </div>
-        <div class="cyber-console-metrics">
-          <div><small>AGENTES</small><strong>Modular</strong><span>Especializados</span></div>
-          <div><small>CONTROL</small><strong>Políticas</strong><span>Identidad y permisos</span></div>
-          <div><small>AUDITORÍA</small><strong>Registro</strong><span>Actividad trazable</span></div>
-        </div>
-        <div class="cyber-console-bottom">
-          <div class="cyber-console-activity"><small>CAPACIDADES DEL MOTOR</small><span><i></i> Análisis de amenazas</span><span><i></i> Threat hunting</span><span><i></i> Respuesta a incidentes</span></div>
-          <div class="cyber-console-visualizer" aria-hidden="true"><div class="cyber-console-ring"></div><div class="cyber-console-core">CORE</div></div>
-        </div>
-        <div class="cyber-console-foot"><span>ENTORNO DE EJECUCIÓN LOCAL</span><span>AXYRON SECURITY SYSTEMS</span></div>
-      </div>
-    </div>
-    <div class="cyber-core-copy">
-      <small class="eyebrow">CIBERSEGURIDAD · PRODUCTO AXYRON</small>
-      <h2 id="cyber-core-title">Conoce <span class="grad">AXYRON-CYBER-CORE</span></h2>
-      <p>Un producto de ciberseguridad diseñado para ejecutarse localmente en tu propio equipo. Coordina agentes especializados y aplica políticas de identidad y permisos antes de ejecutar acciones, con registro y auditoría de operaciones.</p>
-      <ul class="cyber-core-points">
-        <li>Motor local con controles de identidad, permisos y políticas de seguridad.</li>
-        <li>Capacidades de análisis, threat hunting y respuesta a incidentes.</li>
-        <li>Conexión con AXYRON ATOMIC para acceder a modelos de IA mediante tu cuenta y licencia.</li>
-        <li>Los datos no se envían automáticamente a entrenamiento: requieren revisión y autorización.</li>
-      </ul>
-      <div class="cyber-core-actions">
-        <a class="btn btn-primary" href="https://github.com/AxyronAtomic/Axyron-Cyber-Core" target="_blank" rel="noopener noreferrer">Explorar el proyecto →</a>
-        <a class="btn btn-outline" href="documentacion.html">Consultar documentación</a>
-      </div>
-      <p class="cyber-core-status">Producto en desarrollo. El instalador para usuarios se publicará cuando el paquete y las plataformas compatibles estén validados.</p>
-    </div>
-  </section>
-
   <section class="features" id="planes">
     <article class="card"><svg class="i lg"><use href="#i-cpu"/></svg><h3>Catálogo de IA</h3><p>Accede a los modelos publicados y revisa sus condiciones.</p></article>
     <article class="card"><svg class="i lg"><use href="#i-bolt"/></svg><h3>Herramientas integradas</h3><p>Accede a herramientas y modelos desde una misma cuenta.</p></article>
@@ -429,7 +390,7 @@ html[data-theme="light"] .cyber-console{background:linear-gradient(145deg,#101f4
       if(carousel.dataset.ready==="1") return;
       var track=carousel.querySelector(".adskeeper-carousel-track");
       var slots=track ? Array.from(track.children) : [];
-      if(!track || slots.length < 4) return;
+      if(!track || slots.length < 1) return;
       carousel.dataset.ready="1";
       var index=0;
       var timer;
