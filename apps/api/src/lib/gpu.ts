@@ -82,6 +82,15 @@ export async function getNanoGptModelCatalog() {
   return models;
 }
 
+export function isNanoGptDefinitiveRejection(errorCode: string | undefined) {
+  // These HTTP failures are explicit provider rejections: no completion/result
+  // was returned and the provider did not supply a billable result. Do not
+  // automatically retry paid POSTs; release the reservation once the rejection
+  // is persisted by the route. 408/409/5xx remain ambiguous and require
+  // reconciliation because the provider may have accepted the request.
+  return /^nanogpt_http_(400|401|403|404|422)$/.test(String(errorCode || ""));
+}
+
 class NanoGptRequestError extends Error {
   readonly requestId?: string;
   readonly providerJobId?: string;
