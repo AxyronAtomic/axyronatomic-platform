@@ -879,3 +879,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Added `apps/api/src/security-hardening.test.ts` with executable tests for production CORS wildcard rejection, security headers, trusted-proxy rate-limit fail-closed behavior, API body-size rejection, and QvaPay timestamp/signature replay boundaries.
 - The tests are designed to run as part of the end-of-career repository gate; they are not counted as verified until GitHub Actions executes them successfully.
 - No production bypass, mock provider, or simulated payment/inference path was introduced.
+
+
+### Credit ledger career — 2026-12-02
+
+- Added an API-level admin credit-adjustment test covering positive grant, idempotent replay, payload conflict, negative debit, and audit linkage.
+- Corrected the SQLite/PostgreSQL admin-adjustment replay invariant so a stable idempotency key is validated against the request identity without requiring `refId === ledger.id` on replay.
+- GitHub Actions CI on `main` passed the full typecheck/test/build/Cloudflare dry-run/PostgreSQL integration gate after the correction.
+- Remaining R04 evidence is explicitly external: live provider-failure reconciliation and production distributed execution behavior are not claimed as verified by local/CI tests.
