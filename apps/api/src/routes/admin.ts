@@ -1241,7 +1241,7 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
           const oldMeta = typeof existing.meta_json === "string" ? JSON.parse(existing.meta_json) : existing.meta_json ?? {};
           if (String(existing.user_id) !== parsed.data.userId || existing.type !== "adjust_admin"
             || existing.source !== "admin" || Number(existing.amount) !== parsed.data.amount
-            || existing.ref_type !== "admin_adjustment" || String(existing.ref_id) !== String(existing.id) || oldMeta.actor !== actorId
+            || existing.ref_type !== "admin_adjustment" || oldMeta.actor !== actorId
             || oldMeta.reason !== parsed.data.reason || oldMeta.direction !== metadata.direction) throw new Error("idempotency_key_payload_mismatch");
           deduped = true;
           return;
@@ -1274,7 +1274,7 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
           const oldMeta = existing.metaJson ? JSON.parse(existing.metaJson) : {};
           if (existing.userId !== parsed.data.userId || existing.type !== "adjust_admin"
             || existing.source !== "admin" || existing.amount !== parsed.data.amount
-            || existing.refType !== "admin_adjustment" || existing.refId !== existing.id || oldMeta.actor !== actorId
+            || existing.refType !== "admin_adjustment" || oldMeta.actor !== actorId
             || oldMeta.reason !== parsed.data.reason) throw new Error("idempotency_key_payload_mismatch");
           deduped = true;
           return;
