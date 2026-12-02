@@ -285,7 +285,7 @@ test("admin credit adjustments are atomic, idempotent, bounded and audited", asy
   });
   assert.equal(grant.status, 200);
   const grantBody = await grant.json();
-  assert.equal(grantBody.deduped, false);
+  assert.equal(grantBody.idempotent, false);
   assert.equal(getBalance(state.db, u.userId), 50);
 
   const replay = await app.request("/api/admin/credits/adjust", {
@@ -293,7 +293,7 @@ test("admin credit adjustments are atomic, idempotent, bounded and audited", asy
     body: JSON.stringify({ userId: u.userId, amount: 50, reason: "production ledger test grant" }),
   });
   assert.equal(replay.status, 200);
-  assert.equal((await replay.json()).deduped, true);
+  assert.equal((await replay.json()).idempotent, true);
   assert.equal(getBalance(state.db, u.userId), 50);
 
   const conflict = await app.request("/api/admin/credits/adjust", {
