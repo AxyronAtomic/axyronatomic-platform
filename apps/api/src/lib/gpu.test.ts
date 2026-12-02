@@ -294,7 +294,7 @@ test("NanoGPT adapter reports provider cost above the reservation ceiling withou
   }), {
     status: 200,
     headers: { "content-type": "application/json", "x-request-id": "req_over_ceiling" },
-  }));
+  });
 
   try {
     delete (globalThis as any).__axyronTestGpuAdapter;
@@ -423,7 +423,7 @@ test("NanoGPT adapter fails closed when a successful response has no billable US
   }), {
     status: 200,
     headers: { "content-type": "application/json", "x-request-id": "req_missing_receipt" },
-  }));
+  });
 
   try {
     delete (globalThis as any).__axyronTestGpuAdapter;
