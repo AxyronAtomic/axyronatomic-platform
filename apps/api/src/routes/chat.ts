@@ -389,18 +389,26 @@ chat.post("/conversations/:id/messages", async (c) => {
         if (replay) return c.json(replay.body, replay.status as any);
       }
     } else {
-      state.sqlite.transaction(() => {
-        state.db.insert(gpuJobs).values({
-          id: jobId, userId, status: "reserved", provider: quote.provider,
-          estimatedCostCredits: estimated, reservedCredits: estimated, requestJson,
-          idempotencyKey: idempotencyKey ?? null, requestHash,
-          createdAt: now, updatedAt: now,
-        }).run();
-        const current = Number(L.getBalance(userId));
-        if (current < estimated) throw new Error("insufficient_credits");
-        L.reserveCredits(userId, estimated, jobId);
-      })();
-      reservationBalance = await L.getBalance(userId);
+      state.db.insert(gpuJobs).values({
+        id: jobId, userId, status: "reserved", provider: quote.provider,
+        estimatedCostCredits: estimated, reservedCredits: estimated, requestJson,
+        idempotencyKey: idempotencyKey ?? null, requestHash,
+        createdAt: now, updatedAt: now,
+      }).run();
+      try {
+        await L.reserveCredits(userId, estimated, jobId);
+        reservationBalance = await L.getBalance(userId);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        if (reason === "insufficient_credits") {
+          state.db.update(gpuJobs).set({ status: "failed", error: "reserve_failed", updatedAt: new Date() })
+            .where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+          throw error;
+        }
+        state.db.update(gpuJobs).set({ error: "credit_reservation_outcome_unknown", updatedAt: new Date() })
+          .where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+        throw error;
+      }
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
