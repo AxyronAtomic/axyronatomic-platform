@@ -34,7 +34,7 @@ Local tests prove code behavior only. Production certification additionally requ
 | R17 | Observability | P0 | IN_PROGRESS | structured logs, request IDs, metrics, alerts, SLOs, provider/ledger anomalies | Request logging/readiness exists; central production observability pending |
 | R18 | Backup / Restore | P0 | IN_PROGRESS | backup, isolated restore, integrity, migration/startup, RPO/RTO evidence | Runbooks exist; verified restore evidence required |
 | R19 | Deployment | P0 | IN_PROGRESS | Railway + PG + storage + email + payment + inference + smoke/health | Railway production services are live on `main`; API latest successful deployment is verified; PostgreSQL and S3-compatible bucket are provisioned, but full provider/database smoke evidence is not yet certified |
-| R20 | DNS / OAuth / Domains | P0 | IN_PROGRESS | axyronatomic.com, api, admin; TLS/CORS/cookies/OAuth/payment/email origins | Railway reports `axyronatomic.com`, `api.axyronatomic.com`, and `admin.axyronatomic.com` verified with valid certificates; OAuth/payment/email callback end-to-end validation remains pending |
+| R20 | DNS / OAuth / Domains | P0 | IN_PROGRESS | axyronatomic.com, api, admin; TLS/CORS/cookies/OAuth/payment/email origins | Railway reports `axyronatomic.com`, `api.axyronatomic.com`, and `admin.axyronatomic.com` verified with valid certificates. Production startup now fails closed if Google/GitHub OAuth credentials or secure WEB_APP_URL/API_PUBLIC_URL origins are incomplete. Live provider callback/consent E2E validation remains pending |
 | R21 | Email / Resend | P0 | INTEGRATED | verification/reset/billing/security delivery, SPF/DKIM/DMARC, bounce/retry | Production startup requires Resend configuration; adapter uses provider idempotency; live delivery/SPF/DKIM/DMARC evidence remains external |
 | R22 | Performance | P1 | NOT_STARTED | measured API/DB/frontend latency, N+1, bundle and catalog/admin performance | Benchmark evidence not yet certified |
 | R23 | E2E | P0 | IN_PROGRESS | user/admin happy paths + failure scenarios against real PG/provider boundaries | Test infrastructure exists; complete authorized E2E pending |
@@ -95,3 +95,5 @@ Do not count documentation-only changes, cosmetic commits or plans as progress.
 - 2026-12-02: R10 object-storage evidence was reconciled with the implementation. The previous matrix wording understated the existing S3-compatible adapter and recovery/checksum tests; live provider reconciliation remains the external boundary.
 
 - 2026-12-02: R08 annual-plan test evidence reconciled after the full CI gate passed on main. The earlier matrix note saying the full suite had not been executed was stale.
+
+- 2026-12-02: Added a production OAuth startup gate requiring Google and GitHub client credentials and HTTPS origin validation for the web/API callback surfaces. The first CI run exposed a missing import; it was fixed immediately, and the subsequent full CI gate passed on main.
