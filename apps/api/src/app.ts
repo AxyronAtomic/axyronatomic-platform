@@ -84,23 +84,33 @@ app.onError((err, c) => {
   return c.json({ ok: false, error: "internal_error", ...(requestId ? { requestId } : {}) }, 500);
 });
 const production = isProductionEnvironment();
-const configuredCorsOrigins = (process.env.CORS_ORIGIN || (production ? "https://axyronatomic.com" : "*"))
-  .split(",").map((origin) => origin.trim()).filter(Boolean);
-const corsOrigins = production
-  ? Array.from(new Set([
-      ...configuredCorsOrigins.filter((origin) =>
-        origin !== "*" &&
-        /^https:\/\//i.test(origin) &&
-        !/[\\s\\n\\r]/.test(origin),
-      ),
-      "https://axyronatomic.com",
-      "https://admin.axyronatomic.com",
-    ]))
-  : configuredCorsOrigins.includes("*")
-    ? "*"
-    : Array.from(new Set([...configuredCorsOrigins, "https://admin.axyronatomic.com"]));
+function configuredCorsOriginList(env: Record<string, string | undefined> = process.env) {
+  const productionNow = isProductionEnvironment(env);
+  const configured = (env.CORS_ORIGIN || (productionNow ? "https://axyronatomic.com" : "*"))
+    .split(",").map((origin) => origin.trim()).filter(Boolean);
+  return productionNow
+    ? Array.from(new Set([
+        ...configured.filter((origin) =>
+          origin !== "*" &&
+          /^https:\/\//i.test(origin) &&
+          !/[\\s\\n\\r]/.test(origin),
+        ),
+        "https://axyronatomic.com",
+        "https://admin.axyronatomic.com",
+      ]))
+    : configured.includes("*")
+      ? "*"
+      : Array.from(new Set([...configured, "https://admin.axyronatomic.com"]));
+}
 app.use("/api/*", cors({
-  origin: corsOrigins,
+  // Resolve the origin at request time so production policy cannot be bypassed
+  // by stale module-load environment state and security regressions can exercise
+  // the same policy in-process.
+  origin: (origin) => {
+    const allowed = configuredCorsOriginList();
+    if (allowed === "*" || allowed.includes(origin)) return origin;
+    return undefined;
+  },
   allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp", "x-request-id", "idempotency-key"],
   allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
   exposeHeaders: ["x-request-id", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-window", "retry-after"],
