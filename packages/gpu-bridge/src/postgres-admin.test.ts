@@ -379,3 +379,43 @@ test("PostgreSQL heartbeat preserves previously stored metrics when metrics are 
   assert.equal(values[0], "worker-a");
   assert.equal(values[2], null);
 });
+
+
+const pgUrl = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
+const pgEnabled = !!pgUrl && /^postgres(ql)?:\/\//i.test(pgUrl);
+
+test("PostgreSQL worker revocation is terminal across registration and heartbeat", { skip: !pgEnabled && "isolated PostgreSQL is not configured" }, async () => {
+  const { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } = await import("@axyron/db");
+  const pool = await createIsolatedPgPool(pgUrl);
+  try {
+    await migratePostgresPool(pool, loadCorePgMigrations());
+    const workerId = (await import("node:crypto")).randomUUID();
+    const now = new Date();
+    await pool.query(
+      `INSERT INTO worker_sessions(id,provider,label,status,readiness,token_hash,token_expires_at,created_at,updated_at)
+       VALUES($1,'gpu.ai','revocation integration worker','active','connected',$2,$3,$4,$4)`,
+      [workerId, "a".repeat(64), new Date(now.getTime() + 60_000), now],
+    );
+
+    const { revokePgWorkerSession } = await import("./persistence/postgres-admin.ts");
+    await revokePgWorkerSession(pool, "admin-integration", workerId);
+
+    const row = await pool.query("SELECT status, token_revoked_at FROM worker_sessions WHERE id=$1", [workerId]);
+    assert.equal(row.rows[0].status, "revoked");
+    assert.ok(row.rows[0].token_revoked_at);
+
+    await assert.rejects(
+      () => registerPgWorkerSession(pool, workerId, {}, "b".repeat(64)),
+      /worker_not_found_or_revoked/,
+    );
+
+    const afterRegister = await pool.query("SELECT status, token_revoked_at FROM worker_sessions WHERE id=$1", [workerId]);
+    assert.equal(afterRegister.rows[0].status, "revoked");
+    assert.ok(afterRegister.rows[0].token_revoked_at);
+
+    const { heartbeatPgWorker } = await import("./persistence/postgres-workers.ts");
+    await assert.rejects(() => heartbeatPgWorker(pool, workerId), /worker_not_authorized/);
+  } finally {
+    await pool.end();
+  }
+});
