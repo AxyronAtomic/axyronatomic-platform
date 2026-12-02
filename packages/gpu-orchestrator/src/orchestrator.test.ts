@@ -102,8 +102,8 @@ test("fails closed when provider quote throws", async () => {
 test("fails closed when provider submission throws", async () => {
   const o = new GpuOrchestrator([fakeAdapter({ start: async () => { throw new Error("provider down"); } })], { operationalCreditBudget: 100, allowPaidExecution: true, ...modelPolicy });
   const r = await o.run(req, 10);
-  assert.equal(r.status, "blocked");
-  assert.equal(r.reason, "provider_submission_failed");
+  assert.equal(r.status, "unknown");
+  assert.equal(r.reason, "provider_submission_outcome_unknown");
 });
 
 test("never reports submitted without a provider job reference", async () => {
