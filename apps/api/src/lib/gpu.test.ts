@@ -262,9 +262,9 @@ test("NanoGPT adapter sends authenticated Chat Completions request and settles r
     assert.equal((result.output as any).text, "respuesta NanoGPT");
     assert.equal((result.output as any).costUsd, 0.001);
     assert.equal(result.consumedCredits, 1);
-    assert.equal(request?.url, "https://api.nano-gpt.com/api/v1/chat/completions");
-    assert.equal((request?.init?.headers as Record<string, string>).Authorization, "Bearer test-nanogpt-key");
-    assert.equal(JSON.parse(String(request?.init?.body)).model, "openai/gpt-6.1-sol");
+    assert.equal((request as any)?.url, "https://api.nano-gpt.com/api/v1/chat/completions");
+    assert.equal(((request as any)?.init?.headers as Record<string, string>).Authorization, "Bearer test-nanogpt-key");
+    assert.equal(JSON.parse(String((request as any)?.init?.body)).model, "openai/gpt-6.1-sol");
   } finally {
     globalThis.fetch = previousFetch;
     restore();
