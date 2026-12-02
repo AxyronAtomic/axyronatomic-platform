@@ -140,6 +140,9 @@ test("production paid inference requires a complete provider/runtime chain", () 
   };
   assert.doesNotThrow(() => assertProductionInferenceConfiguration(valid));
   assert.throws(() => assertProductionInferenceConfiguration({ ...valid, NANOGPT_MAX_COST_USD_PER_REQUEST: "0" }), /production_nanogpt_request_cost_cap_invalid/);
+  assert.throws(() => assertProductionInferenceConfiguration({ ...valid, NANOGPT_API_BASE: "http://api.nano-gpt.example/api/v1" }), /production_nanogpt_api_base_must_be_secure_origin/);
+  assert.throws(() => assertProductionInferenceConfiguration({ ...valid, NANOGPT_API_BASE: "https://user:pass@api.nano-gpt.example/api/v1" }), /production_nanogpt_api_base_must_be_secure_origin/);
+  assert.doesNotThrow(() => assertProductionInferenceConfiguration({ ...valid, NANOGPT_API_BASE: "https://api.nano-gpt.example/api/v1" }));
   assert.throws(() => assertProductionInferenceConfiguration({ ...valid, INFERENCE_RUNTIME_URL: "http://public.example.com/runtime" }), /production_inference_runtime_url_must_be_https_or_private_railway/);
   assert.throws(() => assertProductionInferenceConfiguration({ ...valid, AXYRON_RUNTIME_BEARER_TOKEN: "short" }), /production_inference_runtime_token_missing_or_weak/);
   assert.throws(() => assertProductionInferenceConfiguration({ ...valid, GPU_BRIDGE_WORKER_SESSION_ID: "" }), /production_gpu_bridge_worker_session_missing/);
