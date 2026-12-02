@@ -12,7 +12,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="stylesheet" href="styles.css">
-  <script src="https://jsc.adskeeper.com/site/1122904.js" async></script>
 </head>
 <body>
 
@@ -95,28 +94,6 @@
       <img class="rock r2" src="/rock2.png" alt="" width="50" height="50">
     </div>
   </section>
-
-  <section class="adskeeper-home" id="contenido-recomendado" aria-label="Contenido recomendado">
-    <div class="adskeeper-home-heading">
-      <div>
-        <small class="eyebrow">CONTENIDO RECOMENDADO</small>
-        <h2>Descubre contenido para inspirarte</h2>
-        <p>Contenido patrocinado y recomendaciones seleccionadas para complementar tu experiencia en AXYRON ATOMIC.</p>
-      </div>
-      <span class="adskeeper-sponsored">Patrocinado</span>
-    </div>
-    <div class="adskeeper-carousel" data-ads-carousel>
-      <div class="adskeeper-carousel-track">
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139906"></div></div>
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139909"></div></div>
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139910"></div></div>
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139911"></div></div>
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139912"></div></div>
-      </div>
-    </div>
-    <div class="adskeeper-carousel-dots" aria-hidden="true"></div>
-  </section>
-
   <section class="features" id="planes">
     <article class="card"><svg class="i lg"><use href="#i-cpu"/></svg><h3>IA Avanzada</h3><p>Modelos de última generación para tus proyectos.</p></article>
     <article class="card"><svg class="i lg"><use href="#i-bolt"/></svg><h3>Alto Rendimiento</h3><p>Infraestructura global de alto rendimiento.</p></article>
@@ -267,50 +244,6 @@
   <small>© <span id="year">2026</span> AXYRON ATOMIC. Todos los derechos reservados.</small>
 </footer>
 
-<script id="adskeeper-home-init">
-(function(){
-  function initAdsKeeper(){
-    var q=window._mgq=window._mgq||[];
-    q.push(["_mgc.load"]);
-  }
-  function initAdsCarousel(){
-    document.querySelectorAll("[data-ads-carousel]").forEach(function(carousel){
-      if(carousel.dataset.ready==="1") return;
-      var track=carousel.querySelector(".adskeeper-carousel-track");
-      var slots=track ? Array.from(track.children) : [];
-      if(!track || slots.length < 4) return;
-      carousel.dataset.ready="1";
-      var index=0;
-      var timer;
-      function visibleCount(){ return window.matchMedia("(max-width:700px)").matches ? 1 : 3; }
-      function move(){
-        var count=visibleCount();
-        var max=Math.max(0,slots.length-count);
-        if(index>max) index=0;
-        var gap=parseFloat(getComputedStyle(track).gap)||16;
-        var width=slots[0].getBoundingClientRect().width;
-        track.style.transform="translate3d(-"+((width+gap)*index)+"px,0,0)";
-      }
-      function advance(){
-        var max=Math.max(0,slots.length-visibleCount());
-        index=index>=max ? 0 : index+1;
-        move();
-      }
-      move();
-      timer=window.setInterval(advance,6000);
-      window.addEventListener("resize",move,{passive:true});
-      carousel.addEventListener("mouseenter",function(){window.clearInterval(timer);});
-      carousel.addEventListener("mouseleave",function(){timer=window.setInterval(advance,6000);});
-    });
-  }
-  function start(){
-    initAdsKeeper();
-    window.setTimeout(initAdsCarousel,1200);
-  }
-  if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",start,{once:true});}
-  else{start();}
-})();
-</script>
 <script type="module" src="/script.js"></script>
 </body>
 </html>
