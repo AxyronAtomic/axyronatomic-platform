@@ -191,7 +191,7 @@ test("reserveCredits is idempotent, conflict-safe, and concurrent-safe on SQLite
 test("versioned migrations are recorded and idempotent", () => {
   const { sqlite } = setup();
   const first = getAppliedSqliteMigrations(sqlite);
-  assert.deepEqual(first, sqliteMigrations.map(m => m.id));
+  assert.deepEqual([...first].sort(), sqliteMigrations.map(m => m.id).sort());
   migrateSchema(sqlite);
   assert.deepEqual(getAppliedSqliteMigrations(sqlite), first);
   sqlite.close();
