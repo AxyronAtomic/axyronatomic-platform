@@ -279,6 +279,8 @@ test("password reset request does not disclose whether an account exists", async
   assert.deepEqual(Object.keys(existingBody).sort(), ["devToken", "ok"]);
   assert.equal(existingBody.ok, true);
   assert.equal(typeof existingBody.devToken, "string");
+});
+
 test("production CORS preflight does not grant access to an untrusted origin", async () => {
   const previousAppEnv = process.env.APP_ENV;
   const previousCors = process.env.CORS_ORIGIN;
