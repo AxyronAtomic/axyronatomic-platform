@@ -448,3 +448,13 @@ test("NanoGPT adapter fails closed when a successful response has no billable US
     restore();
   }
 });
+
+test("NanoGPT definitive rejection classifier only releases unambiguous provider rejections", async () => {
+  const { isNanoGptDefinitiveRejection } = await import("./gpu.ts");
+  for (const code of ["nanogpt_http_400", "nanogpt_http_401", "nanogpt_http_403", "nanogpt_http_404", "nanogpt_http_422"]) {
+    assert.equal(isNanoGptDefinitiveRejection(code), true, code);
+  }
+  for (const code of ["nanogpt_http_408", "nanogpt_http_409", "nanogpt_http_429", "nanogpt_http_500", "nanogpt_http_502", "nanogpt_cost_receipt_missing", undefined]) {
+    assert.equal(isNanoGptDefinitiveRejection(code), false, String(code));
+  }
+});
