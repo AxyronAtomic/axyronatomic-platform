@@ -40,6 +40,8 @@ Stablecoin amounts are denominated 1:1 against USD only as an invoice quote; set
 
 ## Current implementation boundary
 
-`packages/payments/src/trust-wallet.ts` currently provides the allowlisted token registry, fail-closed environment configuration parsing, decimal-safe amount parsing, EVM Transfer-log matching, transaction-hash format validation, and deterministic invoice references.
+`packages/payments/src/trust-wallet.ts` provides the allowlisted token registry, fail-closed environment configuration parsing, decimal-safe amount parsing, EVM/TRON Transfer-log matching, transaction-hash validation, chain-id verification, confirmation-depth verification and deterministic invoice references.
 
-This is a payment-validation foundation, not an end-to-end payment processor. It does not yet create crypto invoices, poll RPC endpoints, verify confirmation depth, persist transaction receipts, renew subscriptions, or issue CORE leases. Do not enable live crypto checkout until those pieces and their integration tests are implemented and deployed.
+`apps/api/src/routes/billing.ts` now creates/settles Trust Wallet invoices through PostgreSQL, persists `crypto_payment_receipts`, enforces transaction-hash uniqueness and idempotent ledger grants, renews eligible subscriptions, and refuses settlement after invoice expiry except for the same previously recorded pending receipt. Settlement is server-side and does not trust browser redirects or screenshots.
+
+Live crypto checkout still requires operator-provided RPC endpoints and at least one configured receiving network. CI tests use mocked RPC responses; they prove protocol and accounting behavior but do not prove connectivity to the operator's chosen RPC providers or a real on-chain transaction. Do not mark live crypto as externally validated until a controlled real transaction is reconciled end-to-end. Never configure seed phrases or private keys.
