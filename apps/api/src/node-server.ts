@@ -25,6 +25,7 @@ async function main() {
   assertProductionPersistenceConfiguration(process.env);
   assertProductionSecurityConfiguration(process.env);
   assertProductionEmailConfiguration(process.env);
+  assertProductionOAuthConfiguration(process.env);
   assertProductionBillingConfiguration(process.env);
   assertProductionInferenceConfiguration(process.env);
   assertProductionObjectStorageConfiguration(process.env);
