@@ -164,6 +164,15 @@ test("NanoGPT model catalog exposes customer pricing using the configured gross 
   restore();
 });
 
+test("NanoGPT catalog rejects non-USD pricing instead of exposing it as customer USD", async () => {
+  const { normalizeNanoGptModelCatalog } = await import("./gpu.ts");
+  const models = normalizeNanoGptModelCatalog([
+    { id: "eur-model", available: true, output_modalities: ["text"], pricing: { prompt: 0.2, completion: 0.8, currency: "EUR" } },
+  ]);
+  assert.equal(models[0].pricing, null);
+  assert.equal(models[0].customerPricing, null);
+});
+
 test("NanoGPT model catalog normalization keeps all available text models and does not invent pricing", async () => {
   const { normalizeNanoGptModelCatalog } = await import("./gpu.ts");
   const models = normalizeNanoGptModelCatalog([
