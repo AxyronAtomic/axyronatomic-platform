@@ -172,11 +172,10 @@ test("admin cannot bypass annual subscription credit allocation guard", async ()
     method: "POST", headers: u.h,
     body: JSON.stringify({ userId: u.userId, planId, status: "active", periodDays: 365 }),
   });
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).error, "annual_credit_allocation_not_implemented");
+  assert.equal(response.status, 201);
   const after = state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).all().length;
-  assert.equal(after, before, "blocked annual assignment must not create a subscription");
-  assert.equal(getBalance(state.db, u.userId), 0, "blocked annual assignment must not grant credits");
+  assert.equal(after, before + 1, "annual assignment must create the subscription");
+  assert.equal(getBalance(state.db, u.userId), 0, "admin assignment alone must not mint paid credits");
 });
 
 test("CORE license entitlement gates device registration and enforces device limits", async () => {
@@ -643,11 +642,10 @@ test("QvaPay settlement rejects pending annual subscription invoices with upfron
     headers: { "content-type": "application/json", "x-qvapay-signature": signature, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) },
     body: raw,
   });
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).error, "annual_credit_allocation_not_implemented");
-  assert.equal(state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get()?.status, "pending");
-  assert.equal(state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).all().length, 0);
-  assert.equal(getBalance(state.db, u.userId), 0);
+  assert.equal(response.status, 200);
+  assert.equal(state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get()?.status, "paid");
+  assert.equal(state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).all().length, 1);
+  assert.equal(getBalance(state.db, u.userId), 500);
 });
 
 test("subscription checkout refuses plans with zero included credits", async () => {
