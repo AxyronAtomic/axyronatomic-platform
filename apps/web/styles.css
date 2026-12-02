@@ -609,24 +609,14 @@ img{max-width:100%;height:auto}
 
 
 
-/* AdsKeeper · Notificación in-site: mantenerla más abajo del hero */
+/* AdsKeeper · Notificación in-site: desplazarla hacia abajo sin alterar su posicionamiento nativo */
 .adskeeper-in-site-notification{
-  position: fixed !important;
-  top: clamp(260px, 42vh, 520px) !important;
-  right: 16px !important;
-  left: auto !important;
+  transform: translateY(clamp(220px, 30vh, 360px)) !important;
   z-index: 9998 !important;
-}
-.adskeeper-in-site-notification iframe{
-  position: static !important;
-  top: auto !important;
-  bottom: auto !important;
 }
 @media (max-width: 700px){
   .adskeeper-in-site-notification{
-    top: clamp(220px, 38vh, 420px) !important;
-    right: 10px !important;
-    max-width: calc(100vw - 20px);
+    transform: translateY(clamp(180px, 26vh, 300px)) !important;
   }
 }
 
