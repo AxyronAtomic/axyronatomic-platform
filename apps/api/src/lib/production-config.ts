@@ -61,6 +61,32 @@ export function assertProductionSecurityConfiguration(env: Record<string, string
 }
 
 /** Production auth email delivery cannot be silently disabled or half-configured. */
+export function assertProductionOAuthConfiguration(env: Record<string, string | undefined>) {
+  if (!isProductionEnvironment(env)) return;
+  for (const [name, value] of [
+    ["GOOGLE_CLIENT_ID", env.GOOGLE_CLIENT_ID],
+    ["GOOGLE_CLIENT_SECRET", env.GOOGLE_CLIENT_SECRET],
+    ["AXYRON_GITHUB_CLIENT_ID", env.AXYRON_GITHUB_CLIENT_ID],
+    ["AXYRON_GITHUB_CLIENT_SECRET", env.AXYRON_GITHUB_CLIENT_SECRET],
+  ] as const) {
+    const normalized = String(value ?? "").trim();
+    if (!normalized || /^(replace|changeme|<)/i.test(normalized)) {
+      throw new Error(`production_oauth_${name.toLowerCase()}_missing_or_placeholder`);
+    }
+  }
+  for (const [name, fallback] of [
+    ["WEB_APP_URL", "https://axyronatomic.com"],
+    ["API_PUBLIC_URL", "https://api.axyronatomic.com"],
+  ] as const) {
+    const raw = String(env[name] ?? fallback).trim();
+    let url: URL;
+    try { url = new URL(raw); } catch { throw new Error(`production_oauth_${name.toLowerCase()}_invalid`); }
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+      throw new Error(`production_oauth_${name.toLowerCase()}_must_be_https_origin`);
+    }
+  }
+}
+
 export function assertProductionEmailConfiguration(env: Record<string, string | undefined>) {
   if (!isProductionEnvironment(env)) return;
   const provider = String(env.EMAIL_PROVIDER ?? "").trim().toLowerCase();
