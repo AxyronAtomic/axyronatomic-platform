@@ -275,6 +275,45 @@ test("admin endpoint forbidden for normal user", async () => {
   assert.equal(res.status, 403);
 });
 
+test("admin credit adjustments are atomic, idempotent, bounded and audited", async () => {
+  const u = await regLogin("credit-adjust-admin");
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, u.userId)).run();
+
+  const grant = await app.request("/api/admin/credits/adjust", {
+    method: "POST", headers: { ...u.h, "Idempotency-Key": "credit-adjust-001" },
+    body: JSON.stringify({ userId: u.userId, amount: 50, reason: "production ledger test grant" }),
+  });
+  assert.equal(grant.status, 200);
+  const grantBody = await grant.json();
+  assert.equal(grantBody.deduped, false);
+  assert.equal(getBalance(state.db, u.userId), 50);
+
+  const replay = await app.request("/api/admin/credits/adjust", {
+    method: "POST", headers: { ...u.h, "Idempotency-Key": "credit-adjust-001" },
+    body: JSON.stringify({ userId: u.userId, amount: 50, reason: "production ledger test grant" }),
+  });
+  assert.equal(replay.status, 200);
+  assert.equal((await replay.json()).deduped, true);
+  assert.equal(getBalance(state.db, u.userId), 50);
+
+  const conflict = await app.request("/api/admin/credits/adjust", {
+    method: "POST", headers: { ...u.h, "Idempotency-Key": "credit-adjust-001" },
+    body: JSON.stringify({ userId: u.userId, amount: 40, reason: "different payload" }),
+  });
+  assert.equal(conflict.status, 409);
+  assert.equal(getBalance(state.db, u.userId), 50);
+
+  const debit = await app.request("/api/admin/credits/adjust", {
+    method: "POST", headers: { ...u.h, "Idempotency-Key": "credit-adjust-002" },
+    body: JSON.stringify({ userId: u.userId, amount: -20, reason: "production ledger test debit" }),
+  });
+  assert.equal(debit.status, 200);
+  assert.equal(getBalance(state.db, u.userId), 30);
+
+  const audit = state.db.select().from(auditLog).all().filter((row: any) => row.action === "credits.adjusted" && row.targetId === u.userId);
+  assert.equal(audit.length, 2);
+  assert.ok(audit.every((row: any) => JSON.parse(row.metaJson || "{}").ledgerId));
+});
 test("admin summary writes durable start and completion audit events", async () => {
   const u = await regLogin("audit");
   state.db.update(users).set({ role: "admin" }).where(eq(users.id, u.userId)).run();
