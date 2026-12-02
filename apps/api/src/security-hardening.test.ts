@@ -5,7 +5,7 @@ import { randomUUID, createHmac } from "node:crypto";
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-security-${randomUUID()}.sqlite`;
 process.env.APP_ENV = "test";
 process.env.NODE_ENV = "test";
-process.env.EXPOSE_DEV_AUTH_TOKENS = "false";
+process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
 process.env.ALLOW_PAID_GPU_EXECUTION = "false";
 process.env.QVPAY_APP_SECRET = "test-webhook-secret";
 process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";
