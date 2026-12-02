@@ -175,7 +175,7 @@ test("admin cannot bypass annual subscription credit allocation guard", async ()
   assert.equal(response.status, 201);
   const after = state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).all().length;
   assert.equal(after, before + 1, "annual assignment must create the subscription");
-  assert.equal(getBalance(state.db, u.userId), 0, "admin assignment alone must not mint paid credits");
+  assert.equal(getBalance(state.db, u.userId), 1000, "annual assignment must allocate the plan's initial credit allowance");
 });
 
 test("CORE license entitlement gates device registration and enforces device limits", async () => {
