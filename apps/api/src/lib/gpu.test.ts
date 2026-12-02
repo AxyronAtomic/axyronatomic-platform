@@ -227,7 +227,7 @@ test("NanoGPT adapter sends authenticated Chat Completions request and settles r
 
   const previousFetch = globalThis.fetch;
   let request: { url: string; init?: RequestInit } | null = null;
-  globalThis.fetch = (async (input: URL | RequestInfo, init?: RequestInit) => {
+  (globalThis as any).fetch = async (input: unknown, init?: RequestInit) => {
     request = { url: String(input), init };
     return new Response(JSON.stringify({
       id: "ngpt_test_1",
@@ -239,7 +239,7 @@ test("NanoGPT adapter sends authenticated Chat Completions request and settles r
       status: 200,
       headers: { "content-type": "application/json", "x-request-id": "req_test_1" },
     });
-  }) as typeof fetch;
+  };
 
   try {
     delete (globalThis as any).__axyronTestGpuAdapter;
@@ -285,7 +285,7 @@ test("NanoGPT adapter reports provider cost above the reservation ceiling withou
   process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 
   const previousFetch = globalThis.fetch;
-  globalThis.fetch = (async () => new Response(JSON.stringify({
+  (globalThis as any).fetch = async () => new Response(JSON.stringify({
     id: "ngpt_test_over_ceiling",
     model: "openai/gpt-6.1-sol",
     choices: [{ message: { content: "respuesta cara" } }],
@@ -294,7 +294,7 @@ test("NanoGPT adapter reports provider cost above the reservation ceiling withou
   }), {
     status: 200,
     headers: { "content-type": "application/json", "x-request-id": "req_over_ceiling" },
-  })) as typeof fetch;
+  }));
 
   try {
     delete (globalThis as any).__axyronTestGpuAdapter;
