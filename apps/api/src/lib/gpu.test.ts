@@ -321,6 +321,85 @@ test("NanoGPT adapter reports provider cost above the reservation ceiling withou
   }
 });
 
+test("NanoGPT adapter preserves provider HTTP failures without creating a billable result", async () => {
+  process.env.APP_ENV = "test";
+  process.env.NANOGPT_API_KEY = "test-key";
+  process.env.NANOGPT_API_BASE = "https://api.nano-gpt.com/api/v1";
+  process.env.NANOGPT_MAX_COST_USD_PER_REQUEST = "0.10";
+  process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
+  process.env.AXYRON_INFERENCE_MARGIN_PERCENT = "30";
+
+  const previousFetch = globalThis.fetch;
+  (globalThis as any).fetch = async () => new Response(JSON.stringify({
+    error: { message: "rate limited" },
+  }), {
+    status: 429,
+    headers: { "content-type": "application/json", "x-request-id": "req_rate_limited" },
+  });
+
+  try {
+    delete (globalThis as any).__axyronTestGpuAdapter;
+    const o = makeOrchestrator();
+    const adapter = o.getAdapter("nanogpt") as any;
+    await assert.rejects(
+      adapter.start({
+        userId: "u",
+        modelRef: "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+        modelRevision: "b".repeat(40),
+        modelSha256: "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578",
+        prompt: "rate limit test",
+        maxTokens: 10,
+      }),
+      (error: any) => error?.code === "nanogpt_http_429"
+        && error?.requestId === "req_rate_limited"
+        && error?.costUsd === undefined,
+    );
+  } finally {
+    globalThis.fetch = previousFetch;
+    restore();
+  }
+});
+
+test("NanoGPT adapter fails closed on provider timeout instead of returning a billable success", async () => {
+  process.env.APP_ENV = "test";
+  process.env.NANOGPT_API_KEY = "test-key";
+  process.env.NANOGPT_API_BASE = "https://api.nano-gpt.com/api/v1";
+  process.env.NANOGPT_MAX_COST_USD_PER_REQUEST = "0.10";
+  process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
+  process.env.AXYRON_INFERENCE_MARGIN_PERCENT = "30";
+
+  const previousFetch = globalThis.fetch;
+  (globalThis as any).fetch = async (_input: unknown, init?: { signal?: AbortSignal }) => {
+    await new Promise<void>((resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) return resolve();
+      if (signal.aborted) return reject(signal.reason);
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    throw new DOMException("The operation was aborted.", "AbortError");
+  };
+
+  try {
+    delete (globalThis as any).__axyronTestGpuAdapter;
+    const o = makeOrchestrator();
+    const adapter = o.getAdapter("nanogpt") as any;
+    await assert.rejects(
+      adapter.start({
+        userId: "u",
+        modelRef: "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+        modelRevision: "b".repeat(40),
+        modelSha256: "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578",
+        prompt: "timeout test",
+        maxTokens: 10,
+      }),
+      (error: any) => error?.name === "AbortError",
+    );
+  } finally {
+    globalThis.fetch = previousFetch;
+    restore();
+  }
+});
+
 test("NanoGPT adapter fails closed when a successful response has no billable USD receipt", async () => {
   process.env.APP_ENV = "test";
   process.env.NODE_ENV = "test";
