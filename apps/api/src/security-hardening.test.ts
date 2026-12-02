@@ -148,4 +148,19 @@ test("chat conversation access is isolated by authenticated user", async () => {
   });
   assert.equal(crossUserRead.status, 404);
   assert.equal((await crossUserRead.json()).error, "not_found");
+
+  const crossUserWrite = await app.request(`/api/chat/conversations/${conversationId}/messages`, {
+    method: "POST",
+    headers: attacker.headers,
+    body: JSON.stringify({ content: "attempted cross-user write" }),
+  });
+  assert.equal(crossUserWrite.status, 404);
+  assert.equal((await crossUserWrite.json()).error, "not_found");
+
+  const attackerConversations = await app.request("/api/chat/conversations", {
+    headers: attacker.headers,
+  });
+  assert.equal(attackerConversations.status, 200);
+  const listedIds = ((await attackerConversations.json()).conversations ?? []).map((row: any) => row.id);
+  assert.equal(listedIds.includes(conversationId), false);
 });
