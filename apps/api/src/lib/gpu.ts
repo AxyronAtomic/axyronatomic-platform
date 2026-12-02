@@ -27,7 +27,10 @@ export function normalizeNanoGptPricing(p: any) {
     highContextThresholdTokens: nonNegative(p.highContextThresholdTokens),
   };
   const hasPrice = pricing.inputPerMillion != null || pricing.outputPerMillion != null
-    || pricing.cacheReadPer1k != null || pricing.cacheWritePer1k != null || pricing.cacheWritePer1k1h != null;
+    || pricing.cacheReadPer1k != null || pricing.cacheWritePer1k != null || pricing.cacheWritePer1h != null;
+  // Axyron billing is denominated in USD. Never reinterpret another currency
+  // as USD when calculating customer prices or credit reservations.
+  if (pricing.currency !== "USD") return null;
   return hasPrice ? pricing : null;
 }
 
