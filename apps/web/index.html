@@ -429,10 +429,6 @@ html[data-theme="light"] .cyber-console{background:linear-gradient(145deg,#101f4
 
 <script id="adskeeper-home-init">
 (function(){
-  function initAdsKeeper(){
-    var q=window._mgq=window._mgq||[];
-    q.push(["_mgc.load"]);
-  }
   function initAdsCarousel(){
     document.querySelectorAll("[data-ads-carousel]").forEach(function(carousel){
       if(carousel.dataset.ready==="1") return;
@@ -464,7 +460,6 @@ html[data-theme="light"] .cyber-console{background:linear-gradient(145deg,#101f4
     });
   }
   function start(){
-    initAdsKeeper();
     window.setTimeout(initAdsCarousel,1200);
   }
   if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",start,{once:true});}
