@@ -5,6 +5,7 @@ import {
   assertProductionEmailConfiguration,
   assertProductionBillingConfiguration,
   assertProductionInferenceConfiguration,
+  assertProductionOAuthConfiguration,
   assertProductionObjectStorageConfiguration,
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
@@ -66,6 +67,21 @@ test("production rejects wildcard or invalid CORS origin", () => {
   assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production" }), /production_requires_trusted_proxy_headers/);
   assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production", TRUST_PROXY_HEADERS: "false" }), /production_requires_trusted_proxy_headers/);
   assert.throws(() => assertProductionSecurityConfiguration({ NODE_ENV: "production" }), /production_requires_trusted_proxy_headers/);
+});
+
+test("production OAuth configuration requires both providers and secure callback origins", () => {
+  const valid = {
+    APP_ENV: "production",
+    GOOGLE_CLIENT_ID: "google-client",
+    GOOGLE_CLIENT_SECRET: "google-secret",
+    AXYRON_GITHUB_CLIENT_ID: "github-client",
+    AXYRON_GITHUB_CLIENT_SECRET: "github-secret",
+  };
+  assert.doesNotThrow(() => assertProductionOAuthConfiguration(valid));
+  assert.throws(() => assertProductionOAuthConfiguration({ ...valid, GOOGLE_CLIENT_SECRET: "" }), /production_oauth_google_client_secret_missing_or_placeholder/);
+  assert.throws(() => assertProductionOAuthConfiguration({ ...valid, AXYRON_GITHUB_CLIENT_ID: "replace-me" }), /production_oauth_axyron_github_client_id_missing_or_placeholder/);
+  assert.throws(() => assertProductionOAuthConfiguration({ ...valid, API_PUBLIC_URL: "http://api.example.com" }), /production_oauth_api_public_url_must_be_https_origin/);
+  assert.throws(() => assertProductionOAuthConfiguration({ ...valid, WEB_APP_URL: "https://user:pass@axyronatomic.com" }), /production_oauth_web_app_url_must_be_https_origin/);
 });
 
 test("production rejects missing, placeholder or insecure email delivery", () => {
