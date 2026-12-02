@@ -335,14 +335,14 @@ test("NanoGPT adapter fails closed when a successful response has no billable US
   process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 
   const previousFetch = globalThis.fetch;
-  globalThis.fetch = (async () => new Response(JSON.stringify({
+  (globalThis as any).fetch = async () => new Response(JSON.stringify({
     id: "ngpt_test_missing_receipt",
     choices: [{ message: { content: "respuesta sin recibo" } }],
     usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 },
   }), {
     status: 200,
     headers: { "content-type": "application/json", "x-request-id": "req_missing_receipt" },
-  })) as typeof fetch;
+  }));
 
   try {
     delete (globalThis as any).__axyronTestGpuAdapter;
