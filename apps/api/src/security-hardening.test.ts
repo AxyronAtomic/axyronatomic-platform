@@ -567,3 +567,28 @@ test("password reset request does not disclose whether an account exists", async
   }).then(r => r.json())).devToken });
   assert.deepEqual(await unknown.json(), { ok: true });
 });
+
+
+test("session management cannot revoke another user's session", async () => {
+  const owner = await registerSecurityTestUser("session-owner");
+  const attacker = await registerSecurityTestUser("session-attacker");
+
+  const ownerSessions = await app.request("/api/auth/sessions", { headers: owner.headers });
+  assert.equal(ownerSessions.status, 200);
+  const ownerSessionId = (await ownerSessions.json()).sessions?.[0]?.id;
+  assert.ok(ownerSessionId);
+
+  const attackerSessions = await app.request("/api/auth/sessions", { headers: attacker.headers });
+  assert.equal(attackerSessions.status, 200);
+  const attackerSessionIds = ((await attackerSessions.json()).sessions ?? []).map((row: any) => row.id);
+  assert.equal(attackerSessionIds.includes(ownerSessionId), false);
+
+  const crossUserRevoke = await app.request("/api/auth/sessions/" + encodeURIComponent(ownerSessionId), {
+    method: "DELETE",
+    headers: attacker.headers,
+  });
+  assert.equal(crossUserRevoke.status, 404);
+
+  const ownerStillWorks = await app.request("/api/auth/me", { headers: owner.headers });
+  assert.equal(ownerStillWorks.status, 200);
+});
