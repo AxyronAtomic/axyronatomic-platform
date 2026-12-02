@@ -5,7 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
-import { getNanoGptModelCatalog, makeOrchestrator } from "../lib/gpu.ts";
+import { getNanoGptModelCatalog, isNanoGptDefinitiveRejection, makeOrchestrator } from "../lib/gpu.ts";
 import { getAuthorizedModelConfig } from "../lib/model.ts";
 import { filterEnabledModels, getDisabledModelIds, isModelEnabled } from "../lib/model-overrides.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
@@ -473,6 +473,44 @@ chat.post("/conversations/:id/messages", async (c) => {
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
     return c.json({ ok: false, error: "provider_submission_outcome_unknown", inference: "pending_reconciliation", jobId, messageId: assistantId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 502);
   }
+  if (run.status === "unknown" && isNanoGptDefinitiveRejection(run.errorCode)) {
+    // A definitive provider rejection (for example HTTP 400/401/403/404/422)
+    // means no billable completion was returned. Persist the rejection first,
+    // then release exactly the reserved credits. Never retry the paid POST
+    // automatically because transport ambiguity can otherwise double-charge.
+    const rejectionRecord = {
+      provider: run.provider,
+      providerJobId: run.providerJobId,
+      requestId: run.requestId,
+      errorCode: run.errorCode,
+      usage: run.usage,
+      billableResultConfirmed: false,
+    };
+    if (isPg()) await pg().query(
+      `UPDATE gpu_jobs SET status='failed', error=$1, result_json=$2::jsonb,
+       last_provider_status='provider_rejected', updated_at=NOW()
+       WHERE id=$3 AND user_id=$4 AND status='reserved'`,
+      [run.errorCode || "provider_rejected", JSON.stringify(rejectionRecord), jobId, userId],
+    );
+    else state.db.update(gpuJobs).set({
+      status: "failed",
+      error: run.errorCode || "provider_rejected",
+      resultJson: JSON.stringify(rejectionRecord),
+      lastProviderStatus: "provider_rejected",
+      updatedAt: new Date(),
+    }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+    await L.releaseInference(userId, jobId, estimated, "failed", run.errorCode || "provider_rejected");
+    await recordInferenceEvent({
+      action: "inference.released", jobId, userId,
+      meta: { provider: run.provider, reason: run.errorCode || "provider_rejected", definitiveProviderRejection: true, estimatedCredits: estimated },
+    });
+    return c.json({
+      ok: false, error: run.errorCode || "provider_rejected", inference: "failed", jobId,
+      balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta,
+      ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}),
+    }, 502);
+  }
+
   if (run.status === "unknown") {
     const reconciliationRecord = {
       provider: run.provider,
