@@ -107,11 +107,16 @@
     </div>
     <div class="adskeeper-carousel" data-ads-carousel>
       <div class="adskeeper-carousel-track">
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139906"></div></div>
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139909"></div></div>
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139910"></div></div>
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139911"></div></div>
-        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139912"></div></div>
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139906"></div>
+          <script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");</script></div>
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139909"></div>
+          <script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");</script></div>
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139910"></div>
+          <script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");</script></div>
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139911"></div>
+          <script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");</script></div>
+        <div class="adskeeper-home-slot"><div data-type="_mgwidget" data-widget-id="2139912"></div>
+          <script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");</script></div>
       </div>
     </div>
     <div class="adskeeper-carousel-dots" aria-hidden="true"></div>
@@ -269,10 +274,6 @@
 
 <script id="adskeeper-home-init">
 (function(){
-  function initAdsKeeper(){
-    var q=window._mgq=window._mgq||[];
-    q.push(["_mgc.load"]);
-  }
   function initAdsCarousel(){
     document.querySelectorAll("[data-ads-carousel]").forEach(function(carousel){
       if(carousel.dataset.ready==="1") return;
@@ -304,7 +305,6 @@
     });
   }
   function start(){
-    initAdsKeeper();
     window.setTimeout(initAdsCarousel,1200);
   }
   if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",start,{once:true});}
