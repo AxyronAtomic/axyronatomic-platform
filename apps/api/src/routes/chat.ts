@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, asc, desc, eq, isNull, or } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
+import { createReservedInferenceJob } from "@axyron/db/postgres-ledger.ts";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { getNanoGptModelCatalog, isNanoGptDefinitiveRejection, makeOrchestrator } from "../lib/gpu.ts";
@@ -370,34 +371,48 @@ chat.post("/conversations/:id/messages", async (c) => {
 
   const jobId = randomUUID();
   const requestJson = JSON.stringify({ conversationId: convId, messageId: msgId, req, traceId: prepared.traceId, layers: { route: prepared.routeTarget, ragGrounded: prepared.ragGrounded, cacheHit: prepared.cacheHit } });
+  let reservationBalance = balance;
   try {
     if (isPg()) {
-      await pg().query(`INSERT INTO gpu_jobs(id,user_id,status,provider,estimated_cost_credits,reserved_credits,request_json,idempotency_key,request_hash,created_at,updated_at) VALUES($1,$2,'reserved',$3,$4,$4,$5::jsonb,$6,$7,$8,$8)`,
-        [jobId, userId, quote.provider, estimated, requestJson, idempotencyKey ?? null, requestHash, now]);
+      const created = await createReservedInferenceJob(pg(), {
+        jobId,
+        userId,
+        provider: quote.provider,
+        estimatedCredits: estimated,
+        requestJson,
+        idempotencyKey: idempotencyKey ?? null,
+        requestHash,
+      });
+      reservationBalance = created.balance;
+      if (created.deduped && idempotencyKey && requestHash) {
+        const replay = await replayChatSubmission(userId, convId, idempotencyKey, requestHash);
+        if (replay) return c.json(replay.body, replay.status as any);
+      }
     } else {
-      state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson, idempotencyKey: idempotencyKey ?? null, requestHash, createdAt: now, updatedAt: now }).run();
+      state.sqlite.transaction(() => {
+        state.db.insert(gpuJobs).values({
+          id: jobId, userId, status: "reserved", provider: quote.provider,
+          estimatedCostCredits: estimated, reservedCredits: estimated, requestJson,
+          idempotencyKey: idempotencyKey ?? null, requestHash,
+          createdAt: now, updatedAt: now,
+        }).run();
+        const current = Number(L.getBalance(userId));
+        if (current < estimated) throw new Error("insufficient_credits");
+        L.reserveCredits(userId, estimated, jobId);
+      })();
+      reservationBalance = await L.getBalance(userId);
     }
   } catch (error) {
-    // A concurrent retry can win the unique user/key constraint after our initial lookup.
-    // Re-read the winning job; never create a second reservation or provider submission.
-    if (idempotencyKey && requestHash) {
-      const replay = await replayChatSubmission(userId, convId, idempotencyKey, requestHash);
-      if (replay) return c.json(replay.body, replay.status as any);
-    }
-    throw error;
-  }
-  try { await L.reserveCredits(userId, estimated, jobId); } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     if (reason === "insufficient_credits") {
-      if (isPg()) await pg().query(`UPDATE gpu_jobs SET status='failed', error='reserve_failed', updated_at=$1 WHERE id=$2 AND user_id=$3 AND status='reserved'`, [new Date(), jobId, userId]);
-      else state.db.update(gpuJobs).set({ status: "failed", error: "reserve_failed", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
       return c.json({ ok: false, error: "insufficient_credits", inference: "not_started", traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 402);
     }
-    // A storage/connection error can occur after the reservation transaction committed.
-    // Keep the job non-terminal: reconciliation must inspect the ledger before releasing anything.
-    if (isPg()) await pg().query(`UPDATE gpu_jobs SET error='credit_reservation_outcome_unknown', updated_at=$1 WHERE id=$2 AND user_id=$3 AND status='reserved'`, [new Date(), jobId, userId]);
-    else state.db.update(gpuJobs).set({ error: "credit_reservation_outcome_unknown", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
-    return c.json({ ok: false, error: "credit_reservation_outcome_unknown", inference: "pending_reconciliation", jobId, traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
+    if (isPg()) {
+      // PostgreSQL job creation + credit reservation are one ACID transaction.
+      // Do not attempt a compensating write after an unknown commit outcome.
+      return c.json({ ok: false, error: "credit_reservation_outcome_unknown", inference: "pending_reconciliation", jobId, traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
+    }
+    return c.json({ ok: false, error: "credit_reservation_failed", inference: "not_started", traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
 
   // Persist only after validation and reservation succeed; rejected attempts must not create orphan history.
