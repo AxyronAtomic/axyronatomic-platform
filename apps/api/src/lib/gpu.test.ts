@@ -201,3 +201,110 @@ test("NanoGPT billing parser reads non-stream pricing receipt and rejects non-US
   const headers = new Headers({ "x_nanogpt_pricing": JSON.stringify({ cost: 0.002, currency: "USD" }) });
   assert.equal(extractNanoGptCost(headers, {}), 0.002);
 });
+
+
+test("NanoGPT adapter sends authenticated Chat Completions request and settles reported USD receipt", async () => {
+  process.env.APP_ENV = "test";
+  process.env.NODE_ENV = "test";
+  process.env.AXYRON_MODEL_REVISION = "b".repeat(40);
+  process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
+  process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
+  process.env.ALLOW_PAID_GPU_EXECUTION = "true";
+  process.env.NANOGPT_API_KEY = "test-nanogpt-key";
+  process.env.NANOGPT_API_BASE = "https://api.nano-gpt.com/api/v1";
+  process.env.NANOGPT_MODEL = "openai/gpt-6.1-sol";
+  process.env.NANOGPT_MAX_COST_USD_PER_REQUEST = "0.25";
+  process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
+
+  const previousFetch = globalThis.fetch;
+  let request: { url: string; init?: RequestInit } | null = null;
+  globalThis.fetch = (async (input: URL | RequestInfo, init?: RequestInit) => {
+    request = { url: String(input), init };
+    return new Response(JSON.stringify({
+      id: "ngpt_test_1",
+      model: "openai/gpt-6.1-sol",
+      choices: [{ message: { content: "respuesta NanoGPT" } }],
+      usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 },
+      x_nanogpt_pricing: { cost: 0.001, currency: "USD" },
+    }), {
+      status: 200,
+      headers: { "content-type": "application/json", "x-request-id": "req_test_1" },
+    });
+  }) as typeof fetch;
+
+  try {
+    delete (globalThis as any).__axyronTestGpuAdapter;
+    const o = makeOrchestrator();
+    const result = await o.run({
+      userId: "u",
+      modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF,
+      modelRevision: "b".repeat(40),
+      modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256,
+      providerModelId: "openai/gpt-6.1-sol",
+      prompt: "hello",
+      maxTokens: 8,
+      temperature: 0.2,
+    } as any, 25);
+
+    assert.equal(result.status, "submitted");
+    assert.equal(result.provider, "nanogpt");
+    assert.equal(result.providerJobId, "ngpt_test_1");
+    assert.equal(result.completed, true);
+    assert.equal((result.output as any).text, "respuesta NanoGPT");
+    assert.equal((result.output as any).costUsd, 0.001);
+    assert.equal(result.consumedCredits, 2);
+    assert.equal(request?.url, "https://api.nano-gpt.com/api/v1/chat/completions");
+    assert.equal((request?.init?.headers as Record<string, string>).Authorization, "Bearer test-nanogpt-key");
+    assert.equal(JSON.parse(String(request?.init?.body)).model, "openai/gpt-6.1-sol");
+  } finally {
+    globalThis.fetch = previousFetch;
+    restore();
+  }
+});
+
+test("NanoGPT adapter fails closed when a successful response has no billable USD receipt", async () => {
+  process.env.APP_ENV = "test";
+  process.env.NODE_ENV = "test";
+  process.env.AXYRON_MODEL_REVISION = "b".repeat(40);
+  process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
+  process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
+  process.env.ALLOW_PAID_GPU_EXECUTION = "true";
+  process.env.NANOGPT_API_KEY = "test-nanogpt-key";
+  process.env.NANOGPT_API_BASE = "https://api.nano-gpt.com/api/v1";
+  process.env.NANOGPT_MODEL = "openai/gpt-6.1-sol";
+  process.env.NANOGPT_MAX_COST_USD_PER_REQUEST = "0.25";
+  process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
+
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    id: "ngpt_test_missing_receipt",
+    choices: [{ message: { content: "respuesta sin recibo" } }],
+    usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 },
+  }), {
+    status: 200,
+    headers: { "content-type": "application/json", "x-request-id": "req_missing_receipt" },
+  })) as typeof fetch;
+
+  try {
+    delete (globalThis as any).__axyronTestGpuAdapter;
+    const o = makeOrchestrator();
+    const result = await o.run({
+      userId: "u",
+      modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF,
+      modelRevision: "b".repeat(40),
+      modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256,
+      providerModelId: "openai/gpt-6.1-sol",
+      prompt: "hello",
+      maxTokens: 8,
+    } as any, 25);
+
+    assert.equal(result.status, "unknown");
+    assert.equal(result.provider, "nanogpt");
+    assert.equal(result.requestId, "req_missing_receipt");
+    assert.equal(result.errorCode, "nanogpt_cost_receipt_missing");
+    assert.equal(result.providerJobId, "ngpt_test_missing_receipt");
+  } finally {
+    globalThis.fetch = previousFetch;
+    restore();
+  }
+});
