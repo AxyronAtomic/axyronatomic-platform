@@ -13,6 +13,8 @@ import {
   assertProductionPersistenceRuntime,
   assertProductionSecrets,
   assertProductionSecurityConfiguration,
+  assertProductionBillingConfiguration,
+  assertProductionInferenceConfiguration,
 } from "./lib/production-config.ts";
 
 const port = Number(process.env.PORT || 8787);
@@ -23,6 +25,8 @@ async function main() {
   assertProductionPersistenceConfiguration(process.env);
   assertProductionSecurityConfiguration(process.env);
   assertProductionEmailConfiguration(process.env);
+  assertProductionBillingConfiguration(process.env);
+  assertProductionInferenceConfiguration(process.env);
   assertProductionObjectStorageConfiguration(process.env);
   const objectStorageReadiness = await checkObjectStorageReadiness(process.env);
   if (!objectStorageReadiness.ok) {
