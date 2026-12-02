@@ -83,11 +83,22 @@ app.onError((err, c) => {
   }));
   return c.json({ ok: false, error: "internal_error", ...(requestId ? { requestId } : {}) }, 500);
 });
-const configuredCorsOrigins = (process.env.CORS_ORIGIN || (isProductionEnvironment() ? "https://axyronatomic.com" : "*"))
+const production = isProductionEnvironment();
+const configuredCorsOrigins = (process.env.CORS_ORIGIN || (production ? "https://axyronatomic.com" : "*"))
   .split(",").map((origin) => origin.trim()).filter(Boolean);
-const corsOrigins = configuredCorsOrigins.includes("*")
-  ? "*"
-  : Array.from(new Set([...configuredCorsOrigins, "https://admin.axyronatomic.com"]));
+const corsOrigins = production
+  ? Array.from(new Set([
+      ...configuredCorsOrigins.filter((origin) =>
+        origin !== "*" &&
+        /^https:\/\//i.test(origin) &&
+        !/[\\s\\n\\r]/.test(origin),
+      ),
+      "https://axyronatomic.com",
+      "https://admin.axyronatomic.com",
+    ]))
+  : configuredCorsOrigins.includes("*")
+    ? "*"
+    : Array.from(new Set([...configuredCorsOrigins, "https://admin.axyronatomic.com"]));
 app.use("/api/*", cors({
   origin: corsOrigins,
   allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp", "x-request-id", "idempotency-key"],
