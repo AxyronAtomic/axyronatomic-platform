@@ -37,6 +37,32 @@ test("API security headers are enforced on application responses", async () => {
   }
 });
 
+test("production CORS rejects untrusted browser origins", async () => {
+  const previousAppEnv = process.env.APP_ENV;
+  const previousCors = process.env.CORS_ORIGIN;
+  const previousTrust = process.env.TRUST_PROXY_HEADERS;
+  process.env.APP_ENV = "production";
+  process.env.CORS_ORIGIN = "https://axyronatomic.com";
+  process.env.TRUST_PROXY_HEADERS = "true";
+  try {
+    const allowed = await app.request("/api/health", {
+      headers: { origin: "https://axyronatomic.com" },
+    });
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://axyronatomic.com");
+
+    const hostile = await app.request("/api/health", {
+      headers: { origin: "https://evil.example" },
+    });
+    assert.equal(hostile.status, 200);
+    assert.equal(hostile.headers.get("access-control-allow-origin"), null);
+  } finally {
+    if (previousAppEnv === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = previousAppEnv;
+    if (previousCors === undefined) delete process.env.CORS_ORIGIN; else process.env.CORS_ORIGIN = previousCors;
+    if (previousTrust === undefined) delete process.env.TRUST_PROXY_HEADERS; else process.env.TRUST_PROXY_HEADERS = previousTrust;
+  }
+});
+
 test("production rate limiting fails closed when trusted client identity is unavailable", async () => {
   const previousAppEnv = process.env.APP_ENV;
   const previousTrust = process.env.TRUST_PROXY_HEADERS;
