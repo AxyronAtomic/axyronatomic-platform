@@ -106,6 +106,48 @@ export const assertProductionPersistence = (env: Record<string, string | undefin
 
 
 /** Production artifact storage must be an explicitly configured durable provider. */
+/** Production billing must have a real server-side QvaPay merchant configuration. */
+export function assertProductionBillingConfiguration(
+  env: Record<string, string | undefined>,
+) {
+  if (!isProductionEnvironment(env)) return;
+  const appId = String(env.QVPAY_APP_ID ?? "").trim();
+  const appSecret = String(env.QVPAY_APP_SECRET ?? "").trim();
+  if (!appId || /^(replace|changeme|<)/i.test(appId)) throw new Error("production_qvapay_app_id_missing_or_placeholder");
+  if (!appSecret || /^(replace|changeme|<)/i.test(appSecret)) throw new Error("production_qvapay_app_secret_missing_or_placeholder");
+  const callback = String(env.QVPAY_WEBHOOK_CALLBACK_URL ?? "").trim();
+  let url: URL;
+  try { url = new URL(callback); } catch { throw new Error("production_qvapay_webhook_callback_invalid"); }
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+    throw new Error("production_qvapay_webhook_callback_must_be_https_origin");
+  }
+  const cents = Number(env.CREDITS_PRICE_CENTS_PER_CREDIT ?? 0);
+  if (!Number.isFinite(cents) || cents <= 0 || cents > 100000) {
+    throw new Error("production_credit_price_invalid");
+  }
+}
+
+/** Paid inference must have a complete provider/runtime chain before startup. */
+export function assertProductionInferenceConfiguration(
+  env: Record<string, string | undefined>,
+) {
+  if (!isProductionEnvironment(env)) return;
+  if (!isTruthyFlag(env.ALLOW_PAID_GPU_EXECUTION)) return;
+  const nanoKey = String(env.NANOGPT_API_KEY ?? "").trim();
+  if (!nanoKey || /^(replace|changeme|<)/i.test(nanoKey)) throw new Error("production_nanogpt_api_key_missing_or_placeholder");
+  const maxCost = Number(env.NANOGPT_MAX_COST_USD_PER_REQUEST ?? 0);
+  if (!Number.isFinite(maxCost) || maxCost <= 0) throw new Error("production_nanogpt_request_cost_cap_invalid");
+  const runtimeUrl = String(env.INFERENCE_RUNTIME_URL ?? "").trim();
+  let url: URL;
+  try { url = new URL(runtimeUrl); } catch { throw new Error("production_inference_runtime_url_invalid"); }
+  const privateRailwayHttp = url.protocol === "http:" && url.hostname.endsWith(".railway.internal");
+  if (url.protocol !== "https:" && !privateRailwayHttp) throw new Error("production_inference_runtime_url_must_be_https_or_private_railway");
+  if (url.username || url.password || url.search || url.hash) throw new Error("production_inference_runtime_url_must_not_contain_credentials_query_or_fragment");
+  const runtimeToken = String(env.AXYRON_RUNTIME_BEARER_TOKEN ?? "").trim();
+  if (runtimeToken.length < 32 || /^(replace|changeme|<)/i.test(runtimeToken)) throw new Error("production_inference_runtime_token_missing_or_weak");
+  if (!String(env.GPU_BRIDGE_WORKER_SESSION_ID ?? "").trim()) throw new Error("production_gpu_bridge_worker_session_missing");
+}
+
 export function assertProductionObjectStorageConfiguration(
   env: Record<string, string | undefined>,
 ) {
