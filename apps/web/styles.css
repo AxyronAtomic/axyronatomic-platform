@@ -609,17 +609,6 @@ img{max-width:100%;height:auto}
 
 
 
-/* AdsKeeper · Notificación in-site: desplazarla hacia abajo sin alterar su posicionamiento nativo */
-.adskeeper-in-site-notification{
-  transform: translateY(clamp(220px, 30vh, 360px)) !important;
-  z-index: 9998 !important;
-}
-@media (max-width: 700px){
-  .adskeeper-in-site-notification{
-    transform: translateY(clamp(180px, 26vh, 300px)) !important;
-  }
-}
-
 /* AdsKeeper: mostrar los cinco widgets simultáneamente, sin carrusel */
 .adskeeper-carousel{
   height:auto;
