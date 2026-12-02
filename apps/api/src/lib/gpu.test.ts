@@ -213,7 +213,7 @@ test("NanoGPT adapter sends authenticated Chat Completions request and settles r
   process.env.NANOGPT_API_KEY = "test-nanogpt-key";
   process.env.NANOGPT_API_BASE = "https://api.nano-gpt.com/api/v1";
   process.env.NANOGPT_MODEL = "openai/gpt-6.1-sol";
-  process.env.NANOGPT_MAX_COST_USD_PER_REQUEST = "0.1";
+  process.env.NANOGPT_MAX_COST_USD_PER_REQUEST = "0.25";
   process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 
   const previousFetch = globalThis.fetch;
@@ -272,7 +272,7 @@ test("NanoGPT adapter reports provider cost above the reservation ceiling withou
   process.env.NANOGPT_API_KEY = "test-nanogpt-key";
   process.env.NANOGPT_API_BASE = "https://api.nano-gpt.com/api/v1";
   process.env.NANOGPT_MODEL = "openai/gpt-6.1-sol";
-  process.env.NANOGPT_MAX_COST_USD_PER_REQUEST = "0.25";
+  process.env.NANOGPT_MAX_COST_USD_PER_REQUEST = "0.1";
   process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 
   const previousFetch = globalThis.fetch;
