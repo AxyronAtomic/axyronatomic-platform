@@ -23,7 +23,7 @@ Local tests prove code behavior only. Production certification additionally requ
 | R06 | GPU Bridge | P0 | IN_PROGRESS | registration, auth, heartbeat, claim, lease, fencing, execution, recovery and isolation | Durable protocol exists; external worker/provider acceptance pending |
 | R07 | Billing / QvaPay | P0 | TESTED | invoice → checkout → signed webhook → reconciliation → subscription/credits | Server-side QvaPay configuration is now a mandatory production startup gate; signed webhook/idempotency code exists; live merchant transaction/reconciliation evidence remains external |
 | R08 | Annual Plans | P0 | INTEGRATED | `includedCredits` is monthly allowance; payment grants month 0; maintenance grants months 1–11 with idempotency; production gate enabled | Code integrated on main; Railway API deployment `aaa0e1fe-df6b-4dab-bebd-ffa71859ce6d` reached SUCCESS. Unit test added but full test suite not executed in this session |
-| R09 | Trust Wallet Crypto | P1 | IN_PROGRESS | payment intents, network/token/amount/tx/confirmations/reconciliation | Validation foundation exists; live processor/RPC/receipt persistence incomplete |
+| R09 | Trust Wallet Crypto | P1 | TESTED | payment intents, network/token/amount/tx/confirmations/reconciliation | EVM/TRON verification, confirmation depth, PostgreSQL receipt persistence, replay/idempotent settlement, subscription renewal and credit grant paths are implemented and covered by tests. Live on-chain/RPC reconciliation remains external and is not claimed verified |
 | R10 | Object Storage | P0 | IN_PROGRESS | S3-compatible durable storage, encryption, checksum, lifecycle and recovery | S3 adapter exists; real provider verification pending |
 | R11 | AEE | P1 | IN_PROGRESS | policy/evaluation/evolution/recovery/promotion/rollback/audit with approval boundaries | Governance baseline exists; full production acceptance pending |
 | R12 | Public Frontend | P0 | IN_PROGRESS | landing/pricing/models/FAQ/auth/SEO/accessibility/mobile/performance | React/Vite exists; production E2E/accessibility/performance pending |
@@ -88,3 +88,5 @@ R28 → R29
 
 For each race: inspect → implement → test → integrate → verify → update this matrix → continue.  
 Do not count documentation-only changes, cosmetic commits or plans as progress.
+
+- 2026-12-02: R09 Trust Wallet crypto settlement was re-reviewed end-to-end. The previous documentation saying that RPC confirmation, receipt persistence and subscription renewal were unimplemented was stale and has been corrected. CI tests cover the verifier and settlement primitives; live chain reconciliation remains the only external validation boundary.
