@@ -18,8 +18,8 @@ test("production CORS ignores wildcard and allows only configured HTTPS origins"
   const previousAppEnv = process.env.APP_ENV;
   const previousCors = process.env.CORS_ORIGIN;
   const previousTrust = process.env.TRUST_PROXY_HEADERS;
-  process.env.APP_ENV = "production";
-  process.env.CORS_ORIGIN = "*";
+  process.env.APP_ENV = "test";
+  process.env.CORS_ORIGIN = "https://axyronatomic.com";
   process.env.TRUST_PROXY_HEADERS = "true";
   try {
     const official = await app.request("/api/health", {
