@@ -128,6 +128,57 @@ coreAdmin.put("/plan-entitlements/:planId", async (c) => {
 });
 
 
+type CoreCatalogSubject = {
+  subject_type: string; subject_id: string; name: string; parent_agent_id: string | null;
+  domain: string | null; risk_level: string | null; allowed_tools_json: unknown; review_required: boolean | number;
+};
+async function loadCoreCatalog(): Promise<Map<string, CoreCatalogSubject>> {
+  const rows: CoreCatalogSubject[] = isPg()
+    ? (await pg().query(`SELECT subject_type,subject_id,name,parent_agent_id,domain,risk_level,
+        allowed_tools_json,review_required FROM core_catalog_subjects`)).rows
+    : state.sqlite.prepare(`SELECT subject_type,subject_id,name,parent_agent_id,domain,risk_level,
+        allowed_tools_json,review_required FROM core_catalog_subjects`).all() as CoreCatalogSubject[];
+  return new Map(rows.map(row => [row.subject_type + ":" + row.subject_id, row]));
+}
+function validateCoreCatalogRules(
+  rules: Array<{ subjectType: string; subjectId: string; accessLevel: string; enabled: boolean }>,
+  catalog: Map<string, CoreCatalogSubject>,
+): string | null {
+  for (const rule of rules) {
+    const subject = catalog.get(rule.subjectType + ":" + rule.subjectId);
+    if (!subject) return "unknown_catalog_subject";
+    if (!rule.enabled || rule.accessLevel === "none") continue;
+    if (rule.subjectType === "skill" && Boolean(subject.review_required)) return "skill_tool_mapping_requires_review";
+    if (rule.subjectType !== "tool") continue;
+    if (subject.risk_level === "unknown") return "catalog_tool_risk_unclassified";
+    if (subject.risk_level === "read_only" && rule.accessLevel === "controlled") return "catalog_tool_risk_ceiling_exceeded";
+  }
+  return null;
+}
+
+coreAdmin.get("/catalog", async (c) => {
+  const subjectType = c.req.query("type")?.trim() || null;
+  const parentAgentId = c.req.query("agentId")?.trim() || null;
+  const query = c.req.query("q")?.trim().toLowerCase() || null;
+  if (subjectType && !["agent", "skill", "tool"].includes(subjectType)) return c.json({ ok: false, error: "invalid_catalog_type" }, 400);
+  const catalog = await loadCoreCatalog();
+  const items = [...catalog.values()].filter(row =>
+    (!subjectType || row.subject_type === subjectType) &&
+    (!parentAgentId || row.parent_agent_id === parentAgentId) &&
+    (!query || row.subject_id.toLowerCase().includes(query) || row.name.toLowerCase().includes(query))
+  ).sort((a,b) => a.subject_type.localeCompare(b.subject_type) || a.subject_id.localeCompare(b.subject_id));
+  return c.json({ ok: true, sourceVersion: items[0]?.source_version ?? null, counts: {
+    agents: [...catalog.values()].filter(x => x.subject_type === "agent").length,
+    skills: [...catalog.values()].filter(x => x.subject_type === "skill").length,
+    tools: [...catalog.values()].filter(x => x.subject_type === "tool").length,
+  }, items: items.slice(0, 1000).map(row => ({
+    subjectType: row.subject_type, subjectId: row.subject_id, name: row.name,
+    parentAgentId: row.parent_agent_id, domain: row.domain, riskLevel: row.risk_level,
+    allowedTools: typeof row.allowed_tools_json === "string" ? JSON.parse(row.allowed_tools_json) : row.allowed_tools_json,
+    reviewRequired: Boolean(row.review_required),
+  })) });
+});
+
 const corePolicyAccessLevel = z.enum(["none", "read", "execute", "controlled"]);
 const corePolicyCapabilitySchema = z.object({
   subjectType: z.enum(["agent", "tool", "skill"]),
@@ -194,6 +245,9 @@ coreAdmin.put("/plan-policies/:planId", async (c) => {
   }).strict().safeParse(body.data);
   if (!parsed.success || !planId || planId.length > 128) return c.json({ ok: false, error: "invalid_input" }, 400);
   if (planId === FREE_PLAN_ID && parsed.data.capabilities.length > 0) return c.json({ ok: false, error: "free_plan_core_forbidden" }, 409);
+  const catalog = await loadCoreCatalog();
+  const catalogError = validateCoreCatalogRules(parsed.data.capabilities, catalog);
+  if (catalogError) return c.json({ ok: false, error: catalogError }, 400);
   const seen = new Set<string>();
   for (const rule of parsed.data.capabilities) {
     const key = rule.subjectType + ":" + rule.subjectId;
@@ -323,6 +377,9 @@ coreAdmin.put("/user-policies/:userId", async (c) => {
     reason: z.string().trim().min(1).max(500),
   }).strict().safeParse(body.data);
   if (!parsed.success || !userId || userId.length > 128) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const catalog = await loadCoreCatalog();
+  const catalogError = validateCoreCatalogRules(parsed.data.capabilities, catalog);
+  if (catalogError) return c.json({ ok: false, error: catalogError }, 400);
   const now = new Date();
   const actor = c.get("user").id;
   const seen = new Set<string>();
