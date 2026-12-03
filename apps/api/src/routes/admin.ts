@@ -712,6 +712,34 @@ admin.post("/qvapay/reconcile-page", requirePermission("billing:manage"), async 
   return c.json({ ok: true, page: parsed.data.page, received: rows.length, matched, applied, mismatched, ignored, nextPage: rows.length === parsed.data.take ? parsed.data.page + 1 : null, details });
 });
 
+admin.get("/qvapay/reconciliation-state", requirePermission("billing:manage"), async (c) => {
+  const enabled = /^(1|true|yes)$/i.test(process.env.AXYRON_QVAPAY_RECONCILIATION_ENABLED ?? "");
+  const configured = Boolean(process.env.QVPAY_APP_ID?.trim() && process.env.QVPAY_APP_SECRET?.trim());
+  if (isPg()) {
+    const summary = (await pg().query(
+      "SELECT status,COUNT(*)::int AS count FROM qvapay_reconciliation_state GROUP BY status ORDER BY status",
+    )).rows;
+    const items = (await pg().query(
+      `SELECT s.invoice_id AS "invoiceId",s.status,s.provider_status AS "providerStatus",
+              s.attempts,s.next_attempt_at AS "nextAttemptAt",s.last_checked_at AS "lastCheckedAt",
+              s.reconciled_at AS "reconciledAt",s.last_error AS "lastError",s.updated_at AS "updatedAt"
+       FROM qvapay_reconciliation_state s
+       ORDER BY s.updated_at DESC,s.invoice_id ASC LIMIT 100`,
+    )).rows;
+    return c.json({ ok: true, enabled, credentialsConfigured: configured, summary, items });
+  }
+  const summary = state.sqlite.prepare(
+    "SELECT status,COUNT(*) AS count FROM qvapay_reconciliation_state GROUP BY status ORDER BY status",
+  ).all();
+  const items = state.sqlite.prepare(
+    `SELECT invoice_id AS invoiceId,status,provider_status AS providerStatus,
+            attempts,next_attempt_at AS nextAttemptAt,last_checked_at AS lastCheckedAt,
+            reconciled_at AS reconciledAt,last_error AS lastError,updated_at AS updatedAt
+     FROM qvapay_reconciliation_state ORDER BY updated_at DESC,invoice_id ASC LIMIT 100`,
+  ).all();
+  return c.json({ ok: true, enabled, credentialsConfigured: configured, summary, items });
+});
+
 admin.post("/inference/recover", requirePermission("inference:recover"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
