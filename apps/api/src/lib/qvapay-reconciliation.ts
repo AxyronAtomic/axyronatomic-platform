@@ -131,7 +131,7 @@ export function createQvaPayReconciliationRunner(
       return { checked: 1, reconciled: 0, attention: 0, pending: 1, failed: 1 };
     }
 
-    const transaction = response.data?.transaction;
+    const transaction = response.data?.transaction as Record<string, unknown> | undefined;
     const providerStatus = typeof transaction?.status === "string" ? transaction.status.trim().toLowerCase() : "";
     const amount = Number(transaction?.amount);
     const identityMatches = transaction
