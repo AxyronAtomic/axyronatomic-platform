@@ -75,6 +75,48 @@ async function computeExhaustedOffers(offers: any[]): Promise<Set<string>> {
   return exhausted;
 }
 
+/**
+ * Revalidate a selected promotion while holding its row lock and in the same
+ * transaction that inserts the invoice/debits the wallet. Pending invoices
+ * count as redemptions, matching computeExhaustedOffers, so concurrent buyers
+ * cannot both consume the final slot.
+ */
+async function assertOfferAvailableInTransaction(
+  cx: any,
+  plan: any,
+  resolved: any,
+  now: Date,
+  code?: string,
+): Promise<void> {
+  if (!resolved?.promo || !resolved.offerId) return;
+  const id = String(resolved.offerId);
+  let offer: any;
+  let used = 0;
+  if (isPg()) {
+    const locked = await cx.query("SELECT * FROM plan_offers WHERE id=$1 FOR UPDATE", [id]);
+    offer = locked.rows[0];
+    if (!offer) throw new Error("offer_no_longer_available");
+    const count = await cx.query(
+      "SELECT COUNT(*)::int AS n FROM invoices WHERE status NOT IN ('failed','canceled') AND meta_json->>'offerId'=$1",
+      [id],
+    );
+    used = Number(count.rows[0]?.n ?? 0);
+  } else {
+    offer = state.sqlite.prepare("SELECT * FROM plan_offers WHERE id=?").get(id);
+    if (!offer) throw new Error("offer_no_longer_available");
+    const count = state.sqlite.prepare(
+      "SELECT COUNT(*) AS n FROM invoices WHERE status NOT IN ('failed','canceled') AND json_extract(meta_json,'$.offerId')=?",
+    ).get(id) as { n?: number } | undefined;
+    used = Number(count?.n ?? 0);
+  }
+  const max = offerMaxRedemptions(offer);
+  if (max !== null && used >= max) throw new Error("offer_no_longer_available");
+  const current = resolvePlanPrice(plan, [offer], now.getTime(), { code });
+  if (!current.promo || current.offerId !== id || current.finalCents !== resolved.finalCents) {
+    throw new Error("offer_no_longer_available");
+  }
+}
+
 /** Shape a plan for the API. Prices are resolved server-side; never computed by clients. */
 function presentPlan(plan: any, offers: any[], now: number, code?: string | null) {
   const resolved = resolvePlanPrice(plan, offers, now, { code });
@@ -345,6 +387,8 @@ async function createSubscriptionInvoice(
   plan: any,
   renewalSubscriptionId?: string,
   promoCode?: string,
+  expectedOfferId?: string | null,
+  expectedPriceCents?: number,
 ) {
   const localId = randomUUID();
   const now = new Date();
@@ -355,6 +399,8 @@ async function createSubscriptionInvoice(
   const offers = await loadOffers([String(plan.id)]);
   const exhausted = await computeExhaustedOffers(offers);
   const resolved = resolvePlanPrice(plan, offers, now.getTime(), { code: promoCode, exhaustedOfferIds: exhausted });
+  if (expectedOfferId !== undefined && (resolved.offerId ?? null) !== expectedOfferId) throw new Error("offer_no_longer_available");
+  if (expectedPriceCents !== undefined && resolved.finalCents !== expectedPriceCents) throw new Error("offer_no_longer_available");
   const priceCents = resolved.finalCents;
   if (!Number.isSafeInteger(priceCents) || priceCents < 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0 || periodDays === 0) {
     throw new Error("invalid_plan_billing_values");
@@ -435,6 +481,7 @@ async function createSubscriptionInvoice(
             throw new Error("subscription_renewal_state_changed");
           }
         }
+        await assertOfferAvailableInTransaction(cx, plan, resolved, now, promoCode);
         await cx.query(
           `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
            VALUES($1,$2,'subscription',$3,'USD','pending','qvapay',$4,$5::jsonb,$6)`,
@@ -474,6 +521,7 @@ async function createSubscriptionInvoice(
             throw new Error("subscription_renewal_state_changed");
           }
         }
+        await assertOfferAvailableInTransaction(null, plan, resolved, now, promoCode);
         state.db.insert(invoices).values({
           id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
           status: "pending", provider: "qvapay", idempotencyKey,
@@ -568,6 +616,8 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
     asset: z.enum(["USDT", "USDC"]),
     subscriptionId: z.string().uuid().optional(),
     promoCode: z.string().trim().min(1).max(64).optional(),
+    expectedOfferId: z.string().min(1).max(128).nullable().optional(),
+    expectedPriceCents: z.number().int().nonnegative().optional(),
   }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
 
@@ -609,6 +659,12 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   const offers = await loadOffers([String(plan.id)]);
   const exhausted = await computeExhaustedOffers(offers);
   const resolved = resolvePlanPrice(plan, offers, Date.now(), { code: parsed.data.promoCode, exhaustedOfferIds: exhausted });
+  if (parsed.data.expectedOfferId !== undefined && (resolved.offerId ?? null) !== parsed.data.expectedOfferId) {
+    return c.json({ ok: false, error: "offer_no_longer_available" }, 409);
+  }
+  if (parsed.data.expectedPriceCents !== undefined && resolved.finalCents !== parsed.data.expectedPriceCents) {
+    return c.json({ ok: false, error: "offer_no_longer_available" }, 409);
+  }
   const amountCents = resolved.finalCents;
   const interval = String(plan.interval ?? "month").toLowerCase();
   const periodDays = interval === "year" ? 365 : interval === "month" ? 30 : 0;
@@ -685,6 +741,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
           [userId],
         );
         if (pendingInvoice.rowCount) throw new Error("pending_subscription_invoice_exists");
+        await assertOfferAvailableInTransaction(cx, plan, resolved, now, parsed.data.promoCode);
         if (!renewalSubscription) {
           const active = await cx.query(
             "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') AND plan_id<>'00000000-0000-4000-8000-000000000011' AND current_period_end>NOW() LIMIT 1", [userId],
@@ -709,6 +766,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
             .find((item: any) => (item.status === "active" || item.status === "past_due") && item.planId !== FREE_PLAN_ID && new Date(item.currentPeriodEnd).getTime() > Date.now());
           if (active) throw new Error("active_subscription_exists");
         }
+        await assertOfferAvailableInTransaction(null, plan, resolved, now, parsed.data.promoCode);
         state.db.insert(invoices).values({
           id: invoiceId, userId, kind: "subscription", amountCents, currency: "USD",
           status: "pending", provider: "trust_wallet", idempotencyKey, metaJson: meta, createdAt: now,
@@ -725,6 +783,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
     if (reason === "active_subscription_exists") return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support" }, 409);
     if (reason === "pending_subscription_invoice_exists") return c.json({ ok: false, error: "pending_subscription_invoice_exists" }, 409);
     if (reason === "renewable_subscription_not_found") return c.json({ ok: false, error: "renewable_subscription_not_found" }, 409);
+    if (reason === "offer_no_longer_available") return c.json({ ok: false, error: reason }, 409);
     const code = String((error as any)?.code ?? (error as any)?.cause?.code ?? "");
     if (code === "23505" || code === "SQLITE_CONSTRAINT_UNIQUE") {
       const raced = await findExisting();
@@ -969,7 +1028,12 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
 billing.post("/subscriptions/wallet-checkout", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
-  const parsed = z.object({ planId: z.string().min(1).max(128), promoCode: z.string().trim().min(1).max(64).optional() }).safeParse(bodyRes.data);
+  const parsed = z.object({
+    planId: z.string().min(1).max(128),
+    promoCode: z.string().trim().min(1).max(64).optional(),
+    expectedOfferId: z.string().min(1).max(128).nullable().optional(),
+    expectedPriceCents: z.number().int().nonnegative().optional(),
+  }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const userId = c.get("user").id;
   const suppliedKey = c.req.header("Idempotency-Key")?.trim();
@@ -987,6 +1051,12 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
   const offers = await loadOffers([String(plan.id)]);
   const exhausted = await computeExhaustedOffers(offers);
   const resolved = resolvePlanPrice(plan, offers, Date.now(), { code: parsed.data.promoCode, exhaustedOfferIds: exhausted });
+  if (parsed.data.expectedOfferId !== undefined && (resolved.offerId ?? null) !== parsed.data.expectedOfferId) {
+    return c.json({ ok: false, error: "offer_no_longer_available" }, 409);
+  }
+  if (parsed.data.expectedPriceCents !== undefined && resolved.finalCents !== parsed.data.expectedPriceCents) {
+    return c.json({ ok: false, error: "offer_no_longer_available" }, 409);
+  }
   const priceCents = Number(resolved.finalCents);
   const includedCredits = Number(plan.included_credits ?? plan.includedCredits ?? 0);
   const interval = String(plan.interval ?? "month").toLowerCase();
@@ -1033,6 +1103,7 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
           || String(locked.currency).toUpperCase() !== String(plan.currency ?? "USD").toUpperCase()
           || String(locked.interval).toLowerCase() !== interval
           || Number(locked.included_credits) !== includedCredits) throw new Error("plan_pricing_changed");
+        await assertOfferAvailableInTransaction(cx, plan, resolved, now, parsed.data.promoCode);
         await cx.query("UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id<>$2 AND status IN ('active','past_due') AND current_period_end<=NOW()", [userId, FREE_PLAN_ID]);
         const pending = await cx.query("SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','') IS NULL OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1", [userId]);
         if (pending.rowCount) throw new Error("pending_subscription_invoice_exists");
@@ -1074,6 +1145,7 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
           || String(lockedPlan.currency).toUpperCase() !== String(plan.currency ?? "USD").toUpperCase()
           || String(lockedPlan.interval).toLowerCase() !== interval
           || Number(lockedPlan.included_credits) !== includedCredits) throw new Error("plan_pricing_changed");
+        await assertOfferAvailableInTransaction(null, plan, resolved, now, parsed.data.promoCode);
         state.sqlite.prepare("UPDATE subscriptions SET status='expired' WHERE user_id=? AND plan_id<>? AND status IN ('active','past_due') AND current_period_end<=?")
           .run(userId, FREE_PLAN_ID, now.getTime());
         const pending = state.sqlite.prepare("SELECT id,provider,meta_json FROM invoices WHERE user_id=? AND kind='subscription' AND status='pending'").all(userId) as any[];
@@ -1110,7 +1182,7 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
     if (reason === "insufficient_credits") return c.json({ ok: false, error: reason }, 402);
-    if (reason === "active_subscription_exists" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_contractable" || reason === "plan_pricing_changed" || reason === "wallet_idempotency_conflict") return c.json({ ok: false, error: reason }, 409);
+    if (reason === "active_subscription_exists" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_contractable" || reason === "plan_pricing_changed" || reason === "wallet_idempotency_conflict" || reason === "offer_no_longer_available") return c.json({ ok: false, error: reason }, 409);
     return c.json({ ok: false, error: "wallet_subscription_purchase_failed" }, 500);
   }
 });
@@ -1121,6 +1193,8 @@ billing.post("/subscriptions/checkout", async (c) => {
   const parsed = z.object({
     planId: z.string().min(1).max(128),
     promoCode: z.string().trim().min(1).max(64).optional(),
+    expectedOfferId: z.string().min(1).max(128).nullable().optional(),
+    expectedPriceCents: z.number().int().nonnegative().optional(),
   }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   let plan: any;
@@ -1138,14 +1212,17 @@ billing.post("/subscriptions/checkout", async (c) => {
     : state.db.select().from(subscriptions).where(eq(subscriptions.userId, c.get("user").id)).all().find((sub: any) => (sub.status === "active" || sub.status === "past_due") && sub.planId !== FREE_PLAN_ID && new Date(sub.currentPeriodEnd).getTime() > Date.now());
   if (activeSubscription) return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   try {
-    const invoice = await createSubscriptionInvoice(c.get("user").id, plan, undefined, parsed.data.promoCode);
+    const invoice = await createSubscriptionInvoice(
+      c.get("user").id, plan, undefined, parsed.data.promoCode,
+      parsed.data.expectedOfferId, parsed.data.expectedPriceCents,
+    );
     return c.json({ ok: true, ...invoice, message: "Subscription activates and credits are granted only after verified payment confirmation.", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
     if (reason === "active_subscription_exists") {
       return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
-    if (reason === "pending_subscription_invoice_exists") return c.json({ ok: false, error: reason }, 409);
+    if (reason === "pending_subscription_invoice_exists" || reason === "offer_no_longer_available") return c.json({ ok: false, error: reason }, 409);
     if (reason === "plan_credit_allowance_not_configured" || reason === "plan_not_billable") return c.json({ ok: false, error: reason }, 409);
     return c.json({ ok: false, error: "subscription_invoice_creation_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
   }
