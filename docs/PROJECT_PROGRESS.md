@@ -1088,7 +1088,17 @@ Still unverified: concurrent promotional-offer redemption across every payment r
 - Revierte el total de créditos otorgados mediante un movimiento negativo `adjust_admin` enlazado a la factura, conserva el ledger original, calcula el saldo resultante y rechaza la operación si el saldo disponible no cubre el débito. No crea saldo negativo ni borra movimientos.
 - La clave de idempotencia es única por factura; una repetición con el mismo actor, referencia y motivo devuelve el resultado previo. Un payload diferente se rechaza. La actualización de metadatos de factura, el movimiento de ledger y el evento `invoice.refund_recorded` se confirman o revierten juntos.
 - El panel Pagos expone la acción únicamente en facturas pagadas de compra de créditos QvaPay que aún no tengan reembolso registrado. Pide motivo y referencia externa y exige confirmar que la devolución de dinero ya ocurrió fuera de AXYRON ATOMIC.
-- Límite funcional conocido: si los créditos ya se gastaron o reservaron y el saldo actual no alcanza para revertir la totalidad, el endpoint bloquea el registro. Ese caso necesita revisión y resolución administrativa específica; no se fuerza una deuda ni se altera el historial.
+- Si el saldo disponible no cubre la reversión completa, la devolución externa queda registrada como `pending_credit_review`, con referencia, motivo, actor y auditoría. No se crea todavía el débito. Un administrador puede repetir la misma operación (misma referencia y motivo) cuando el saldo sea suficiente; entonces se aplica el débito idempotente y queda auditada la finalización. No se fuerza una deuda ni se altera el historial.
 - No se implementó todavía el registro de contracargos, reembolsos de suscripciones, reembolsos parciales ni un proceso de revisión/aprobación de saldo insuficiente. Por tanto, la facturación aún no puede declararse cerrada.
 - Cambios de código: `aec595400405d03c8305f0c29871a19eeaaa85c7`, `0e94003ce77ec4b6fdd0d171f2970a3d0cd0c680`, `38a091ad2347c9238b4064eaa466aeaea3449226`, `705dd57c36163922ec6235e239822535112dc47f`, `91caa2ed84bed2004d8bd99d6b48091042d93dc1` y `b01961b58186f6b5dc9c2747d5087f4255fe6c6b`.
 - No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions, llamadas a proveedores, reembolsos reales ni operaciones manuales de base de datos. El despliegue automático de Railway queda pendiente de comprobar.
+
+
+## Reembolsos con saldo insuficiente — seguimiento 2026-12-03
+
+- Ampliado el flujo para no perder la trazabilidad cuando el reembolso externo ya ocurrió, pero los créditos gastados/reservados impiden revertir todo el otorgamiento.
+- En ese caso la factura conserva un caso `pending_credit_review` con referencia externa, motivo, créditos requeridos/disponibles y auditoría. No se crea débito ni saldo negativo.
+- La vista Pagos distingue el caso pendiente y ofrece completar la reversión usando la misma referencia y motivo una vez que el saldo sea suficiente. La finalización crea un único movimiento negativo enlazado a la factura.
+- La operación continúa limitada a facturas USD pagadas de compra de créditos QvaPay. No incluye reembolsos de suscripción, reembolsos parciales ni contracargos.
+- Commits: `773125ec37a56c675e8b91b414430e02b2fca2a8`, `3c0aab4a217c72f1faf68d2e3c9f5e97b24cd9a1`, `65b1a75a7bf7725ed0382c6064030a1b93ecbc83`, `f91b0a9dbb5c3b27051350d2d024d1b9b5facba7`.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni operaciones reales con proveedores.
