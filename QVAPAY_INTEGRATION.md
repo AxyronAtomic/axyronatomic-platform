@@ -28,8 +28,8 @@ Referencia: https://www.qvapay.com/docs/merchants/topup-webhook
 ## Estado del código en este repositorio
 
 - `packages/payments/src/qvapay.ts`: cliente con app headers, `POST /v2/create_invoice` y consulta por UUID.
-- `apps/api/src/routes/webhooks.ts`: HMAC del raw body, timestamp y transición de factura + ledger + audit en una transacción; idempotencia básica por estado/ledger.
-- El handler requiere endurecimiento antes de aceptar tráfico real: exigir estrictamente `x-qvapay-signature` y `x-qvapay-timestamp`, validar `transaction_uuid` y `remote_id` contra la factura local, detectar conflicto de payload para el mismo UUID, registrar receipt durable y probar concurrencia PostgreSQL/SQLite.
+- `apps/api/src/routes/webhooks.ts`: HMAC del raw body, timestamp anti-replay, validación de `transaction_uuid` y `remote_id`, y transición de factura + ledger + audit en una transacción. Los reintentos de un pago ya liquidado ahora vuelven a validar el importe y, cuando ambos eventos incluyen `tx_id`, rechazan discrepancias; el conflicto queda auditado.
+- Antes de aceptar tráfico real aún faltan: receipt durable por evento/proveedor, política completa para eventos duplicados o fuera de orden, pruebas de concurrencia PostgreSQL/SQLite y evidencia de conciliación autenticada contra QvaPay.
 - No asumir que un webhook de TopUp es merchant invoice.
 - No se ha verificado una implementación completa de reconciliación ni reembolsos.
 
