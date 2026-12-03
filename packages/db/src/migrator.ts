@@ -933,15 +933,7 @@ CREATE TABLE IF NOT EXISTS core_user_limit_overrides (
   updated_at INTEGER NOT NULL
 );
   `) },
-];
-
-export function migrateAee(sqlite: Database.Database) {
-  sqlite.exec(AEE_DDL);
-}
-
-export function getAppliedSqliteMigrations(sqlite: Database.Database): string[] {
-  const exists = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
-  if (!exists) return [  { id: "0043_free_plan_default_assignment", up: sqlite => sqlite.exec(`
+{ id: "0043_free_plan_default_assignment", up: sqlite => sqlite.exec(`
 INSERT OR IGNORE INTO plans (
   id,name,description,price_cents,currency,interval,included_credits,
   active,contractable,sort_order,product_key,features_json,created_at
@@ -971,6 +963,15 @@ WHERE NOT EXISTS (
 );
 `) },
 ];
+];
+
+export function migrateAee(sqlite: Database.Database) {
+  sqlite.exec(AEE_DDL);
+}
+
+export function getAppliedSqliteMigrations(sqlite: Database.Database): string[] {
+  const exists = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
+  if (!exists) return [];
 
   return (sqlite.prepare("SELECT id FROM schema_migrations ORDER BY id").all() as Array<{ id: string }>).map(r => r.id);
 }
