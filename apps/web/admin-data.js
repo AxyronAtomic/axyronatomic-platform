@@ -768,6 +768,29 @@ async function api(key, o = {}) {
     summaryCache.clear();
     return result;
   }
+  if (key === 'coreInstallations' && method === 'GET') {
+    const query = o.query || {};
+    const params = new URLSearchParams();
+    params.set('limit', String(Math.min(100, Math.max(1, Number(query.limit) || 100))));
+    params.set('offset', String(Math.max(0, Number(query.offset) || 0)));
+    if (query.userId) params.set('userId', String(query.userId));
+    if (query.status) params.set('status', String(query.status));
+    const r = await request('/admin/core/installations?' + params.toString());
+    return {
+      items: (r.installations || []).map(x => ({
+        id: x.installation_id || x.id,
+        userId: x.user_id || x.userId,
+        deviceName: x.device_name || x.deviceName || '—',
+        platform: x.platform || '—',
+        version: x.core_version || x.coreVersion || '—',
+        status: statusLabel(x.status),
+        created: dateValue(x.created_at || x.createdAt),
+        lastSeen: dateValue(x.last_seen_at || x.lastSeenAt),
+        revoked: dateValue(x.revoked_at || x.revokedAt)
+      })),
+      total: Number(r.pagination?.total ?? (r.installations || []).length)
+    };
+  }
   if (key === 'core' && method === 'GET') {
     const r = await request('/admin/core/plan-entitlements');
     const rows = (r.entitlements || []).map(x => ({
