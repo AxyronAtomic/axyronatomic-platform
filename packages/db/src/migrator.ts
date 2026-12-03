@@ -947,6 +947,11 @@ INSERT INTO core_plan_entitlements(plan_id,enabled,max_devices,offline_grace_hou
 VALUES ('00000000-0000-4000-8000-000000000011', 0, 1, 0, strftime('%s','now')*1000)
 ON CONFLICT(plan_id) DO UPDATE SET enabled=0, max_devices=1, offline_grace_hours=0, updated_at=excluded.updated_at;
 DELETE FROM core_plan_capability_rules WHERE plan_id='00000000-0000-4000-8000-000000000011';
+UPDATE subscriptions
+SET status='expired'
+WHERE status IN ('active','past_due')
+  AND current_period_end<=strftime('%s','now')*1000
+  AND plan_id<>'00000000-0000-4000-8000-000000000011';
 INSERT OR IGNORE INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
 SELECT
   'free:' || u.id,
