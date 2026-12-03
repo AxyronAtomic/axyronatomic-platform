@@ -1,3 +1,12 @@
+### Soporte del cliente: solicitud de reembolso desde un ticket — 2026-12-03
+
+- La página de soporte del usuario ahora carga sus facturas pagadas desde la API autenticada y permite adjuntar una solicitud de reembolso a un ticket existente.
+- El usuario debe seleccionar la factura y explicar el motivo. El formulario informa expresamente que enviar la solicitud no devuelve dinero ni modifica el saldo de créditos.
+- La lista y el detalle del ticket muestran el estado de la solicitud y el motivo de la decisión administrativa cuando existe.
+- No se añadió ninguna acción de ejecución, aprobación ni reversión de saldo al usuario. La aprobación/rechazo y el registro posterior siguen reservados al administrador autorizado.
+- La página ofrece las facturas pagadas disponibles; el registro automático de la reversión continúa limitado al flujo implementado para facturas de compra de créditos QvaPay. Los casos de suscripción requieren completar la lógica financiera pendiente antes de poder registrarlos.
+- No se ejecutaron pruebas, builds, typechecks, lint ni CI/Actions.
+
 ### Reembolsos: orden de bloqueo e idempotencia del ticket — 2026-12-03
 
 - El registro administrativo de un reembolso exige un ticket aprobado y ahora bloquea los recursos en el mismo orden que la decisión administrativa: ticket, solicitud y factura. Esto reduce el riesgo de interbloqueos entre aprobación y registro concurrentes en PostgreSQL.
