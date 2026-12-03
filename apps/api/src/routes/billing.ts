@@ -24,6 +24,25 @@ import {
 export const billing = new Hono<Authed>();
 const FREE_PLAN_ID = "00000000-0000-4000-8000-000000000011";
 
+async function restoreFreeSubscriptionPg(cx: any, userId: string, now: Date) {
+  const end = new Date(4102444800000);
+  await cx.query(
+    `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+     SELECT $1,$2,id,'active',$3,$4 FROM plans WHERE id=$5
+     ON CONFLICT(id) DO UPDATE SET status='active',current_period_end=EXCLUDED.current_period_end,plan_id=EXCLUDED.plan_id`,
+    ["free:" + userId, userId, end, now, FREE_PLAN_ID],
+  );
+}
+function restoreFreeSubscriptionSqlite(userId: string, now: Date) {
+  state.sqlite.prepare(
+    `INSERT OR IGNORE INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+     SELECT ?,?,id,'active',?,? FROM plans WHERE id=?`,
+  ).run("free:" + userId, userId, 4102444800000, now.getTime(), FREE_PLAN_ID);
+  state.sqlite.prepare(
+    "UPDATE subscriptions SET status='active',current_period_end=?,plan_id=? WHERE id=? AND user_id=?",
+  ).run(4102444800000, FREE_PLAN_ID, "free:" + userId, userId);
+}
+
 async function loadOffers(planIds: string[]): Promise<any[]> {
   if (!planIds.length) return [];
   if (isPg()) {
@@ -1053,12 +1072,13 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
       );
       if (pendingRenewal.rowCount) return "pending_invoice";
       const locked = await cx.query(
-        "SELECT id,status FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",
+        "SELECT id,status,plan_id FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",
         [subscriptionId, userId],
       );
       const subscription = locked.rows[0];
       if (!subscription || !["active", "past_due"].includes(String(subscription.status))) return "not_cancellable";
       await cx.query("UPDATE subscriptions SET status='canceled' WHERE id=$1 AND user_id=$2", [subscriptionId, userId]);
+      if (String(subscription.plan_id) !== FREE_PLAN_ID) await restoreFreeSubscriptionPg(cx, userId, now);
       await cx.query(
         `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
          VALUES($1,$2,'subscription.canceled','subscription',$3,'{}'::jsonb,$4)`,
@@ -1092,6 +1112,7 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
     if (hasPendingRenewal) return "pending_invoice";
     state.db.update(subscriptions).set({ status: "canceled" })
       .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId), inArray(subscriptions.status, ["active", "past_due"]))).run();
+    if (current.planId !== FREE_PLAN_ID) restoreFreeSubscriptionSqlite(userId, now);
     state.db.insert(auditLog).values({
       id: randomUUID(), actorUserId: userId, action: "subscription.canceled",
       targetType: "subscription", targetId: subscriptionId, metaJson: "{}", createdAt: now,
