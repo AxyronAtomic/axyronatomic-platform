@@ -1,3 +1,12 @@
+### Cierre de brecha de acceso tras reembolso de suscripción — 2026-12-03
+
+- La revisión de todas las consultas de entitlement de AXYRON Core encontró tres comprobaciones que no consultaban `subscription_period_revocations`: registro/reactivación de instalaciones en PostgreSQL y SQLite, y revalidación transaccional de reservas de uso en ambos motores.
+- Se añadieron filtros de período revocado en las dos rutas y motores. Ahora un período reembolsado no puede volver a registrar instalaciones ni crear reservas de uso; también se vuelve a comprobar dentro de la transacción para cerrar la ventana entre la comprobación inicial y la escritura.
+- Las comprobaciones de entitlement de Core y chat fueron revisadas: las consultas encontradas aplican el filtro de revocación temporal.
+- Cambio de API en `apps/api/src/routes/core.ts`, commit `83eb5ad0e4a9f390a2c55c3c6fc5a594c142590b`.
+- El arreglo anterior de Drizzle ya está desplegado: Railway confirmó `SUCCESS` para `9ad02900292db88c6d0c96f2d3ab147fedc7aa7c`; API Online, una réplica activa, cero réplicas caídas y cero incidencias actuales.
+- El nuevo cambio de Core está pendiente de su despliegue automático. No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni llamadas reales a proveedores.
+
 
 ### Endurecimiento del caso financiero único y reintentos — 2026-12-03
 
