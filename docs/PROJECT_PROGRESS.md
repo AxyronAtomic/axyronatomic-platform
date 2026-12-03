@@ -1040,3 +1040,14 @@ Still unverified: concurrent promotional-offer redemption across every payment r
 - This closes a payload-consistency gap in the existing state-based idempotency path. It does **not** add a durable provider-event receipt, and it does not replace provider-side authenticated reconciliation.
 - QvaPay live transaction evidence, provider reconciliation, durable event receipt, out-of-order event policy, and PostgreSQL/SQLite concurrency validation remain open.
 - No tests, typechecks, builds, CI/Actions, production payment calls, manual migrations, or manual deployments were run.
+
+
+## Annual subscription credit-grant safeguards — 2026-12-03
+
+- Serialized annual monthly-credit grants with the account user-row lock followed by a fresh subscription-row lock and state recheck. This prevents a stale worker candidate from granting after a cancellation has committed.
+- Anchored the current annual term to `current_period_end - 365 days`, matching the renewal settlement rule that extends the term from the later of the existing period end or payment time. The idempotency key now includes this term start, avoiding overlap between late/early renewals and earlier annual terms.
+- Fixed candidate starvation: the worker now selects only subscriptions with at least one due monthly grant whose term-specific idempotency key is still absent. Already-processed oldest subscriptions no longer occupy every batch on each tick.
+- Admin-assigned annual subscriptions now require exactly 365 days in both PostgreSQL and SQLite paths. Previously the admin form defaulted to 30 days even when an annual plan was selected, creating a subscription that could never receive its annual monthly grants correctly.
+- The PostgreSQL schema has a partial unique index on `credit_ledger.idempotency_key`; the worker's `ON CONFLICT (idempotency_key)` uses that invariant. The annual checkout path uses 365 days for `year` plans and grants the initial included allowance during paid settlement; the runner handles later monthly allowances.
+- Railway API deployment for commit `2bf92132319a8903e2b7b739fb8f95e4e98b56bd` succeeded, with API online and 1/1 replica. Commit `d5d00d0793779cf05c6f06ffa6f0bbed4c43d4e1` (candidate starvation fix) and `16ad2700ad29d36ffdad22ed6ad184a7c6b034ad` (admin annual duration validation) were pushed afterward; their combined latest API deployment is still building at the time of this note.
+- No tests, typechecks, builds, CI/Actions, payment calls, worker activation, or manual database operations were performed. The annual grant worker remains controlled by its explicit feature flag; it was not enabled as part of this work.
