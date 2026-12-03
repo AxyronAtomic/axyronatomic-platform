@@ -1,3 +1,4 @@
+ALTER TABLE invoice_financial_cases ADD COLUMN IF NOT EXISTS evidence_reference TEXT;
 CREATE TABLE IF NOT EXISTS invoice_financial_case_events (
   id TEXT PRIMARY KEY,
   invoice_id TEXT NOT NULL REFERENCES invoice_financial_cases(invoice_id) ON DELETE RESTRICT,
