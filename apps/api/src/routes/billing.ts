@@ -400,8 +400,6 @@ async function createSubscriptionInvoice(
   const offers = await loadOffers([String(plan.id)]);
   const exhausted = await computeExhaustedOffers(offers);
   const resolved = resolvePlanPrice(plan, offers, now.getTime(), { code: promoCode, exhaustedOfferIds: exhausted });
-  if (expectedOfferId !== undefined && (resolved.offerId ?? null) !== expectedOfferId) throw new Error("offer_no_longer_available");
-  if (expectedPriceCents !== undefined && resolved.finalCents !== expectedPriceCents) throw new Error("offer_no_longer_available");
   const priceCents = resolved.finalCents;
   if (!Number.isSafeInteger(priceCents) || priceCents < 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0 || periodDays === 0) {
     throw new Error("invalid_plan_billing_values");
@@ -444,7 +442,17 @@ async function createSubscriptionInvoice(
     idempotencyKey += ":retry:" + randomUUID();
     existing = null;
   }
-  if (existing) return formatExistingInvoice(existing);
+  if (existing) {
+    const raw = existing.meta_json ?? existing.metaJson;
+    const oldMeta = typeof raw === "string" ? JSON.parse(raw) : raw ?? {};
+    if (expectedOfferId !== undefined && (oldMeta.offerId ?? null) !== expectedOfferId) throw new Error("offer_no_longer_available");
+    if (expectedPriceCents !== undefined && Number(oldMeta.finalPriceCents ?? existing.amount_cents ?? existing.amountCents) !== expectedPriceCents) {
+      throw new Error("offer_no_longer_available");
+    }
+    return formatExistingInvoice(existing);
+  }
+  if (expectedOfferId !== undefined && (resolved.offerId ?? null) !== expectedOfferId) throw new Error("offer_no_longer_available");
+  if (expectedPriceCents !== undefined && resolved.finalCents !== expectedPriceCents) throw new Error("offer_no_longer_available");
   const metaJson = JSON.stringify(meta);
 
   // Persist the local order before contacting QvaPay. remote_id always maps back
