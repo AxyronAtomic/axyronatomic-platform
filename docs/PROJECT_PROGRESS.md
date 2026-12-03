@@ -1,3 +1,10 @@
+### Corrección: reintento idempotente del registro de reembolso — 2026-12-03
+
+- Se corrigió un defecto en el endpoint administrativo de registro de reembolsos: el bloque PostgreSQL contenía accidentalmente sentencias SQLite dentro de la rama de reintento idempotente.
+- PostgreSQL ahora actualiza la solicitud y resuelve el ticket usando únicamente su conexión transaccional. SQLite realiza sus propias actualizaciones dentro de su transacción.
+- Esto evita que un reintento que ya encontró el movimiento de ledger falle al ejecutar código del motor de base de datos equivocado y mantiene sincronizados el ticket y la solicitud.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni operaciones reales con proveedores.
+
 ### Soporte del cliente: solicitud de reembolso desde un ticket — 2026-12-03
 
 - La página de soporte del usuario ahora carga sus facturas pagadas desde la API autenticada y permite adjuntar una solicitud de reembolso a un ticket existente.
