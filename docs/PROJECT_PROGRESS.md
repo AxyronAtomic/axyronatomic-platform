@@ -1,3 +1,12 @@
+### Soporte: aprobación de reembolsos vinculada a factura vigente — 2026-12-03
+
+- El usuario solo puede **solicitar** un reembolso desde un ticket; no existe una acción de ejecución de reembolso para el usuario.
+- Se endureció la decisión administrativa: antes de aprobar, la API bloquea la factura y verifica que pertenece al mismo usuario del ticket, continúa pagada y no tenga un reembolso previo registrado.
+- La validación se aplica tanto en PostgreSQL como en SQLite. El rechazo administrativo no exige que la factura siga pagada, porque rechazar una solicitud no mueve dinero ni créditos.
+- Se conservan los permisos `billing:manage`, el motivo obligatorio, la notificación al usuario y la auditoría de aprobación/rechazo.
+- **Límites:** aprobar un ticket no devuelve dinero. La devolución monetaria debe realizarse externamente por el equipo y registrarse después. El endpoint de registro continúa limitado a facturas de compra de créditos QvaPay; los reembolsos de suscripciones todavía requieren completar su correlación de créditos y la política de derechos de acceso.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni operaciones con proveedores. El despliegue de este commit debe confirmarse antes de afirmar disponibilidad en producción.
+
 ### QvaPay: autorización administrativa de pagos tardíos — 2026-12-03
 
 - El propietario eligió la política A: un administrador con `billing:manage` puede autorizar expresamente la liquidación de un pago confirmado por QvaPay después de que la factura local haya sido cancelada.
