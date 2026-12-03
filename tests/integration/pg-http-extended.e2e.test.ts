@@ -84,7 +84,7 @@ async function grantCredits(userId: string, amount: number, key: string) {
   await getPg().query(`INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,created_at) VALUES($1,$2,'grant_purchase','purchase',$3,'test',$4,$5,$6) ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`, [randomUUID(), userId, amount, key, key, new Date()]);
 }
 async function balance(userId: string) {
-  const r = await getPg().query(`SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type='reserve' THEN -amount ELSE 0 END),0)::bigint AS b FROM credit_ledger WHERE user_id=$1`, [userId]);
+  const r = await getPg().query(`SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0)::bigint AS b FROM credit_ledger WHERE user_id=$1`, [userId]);
   return Number(r.rows[0].b);
 }
 function webhookReq(raw: string, ts = String(Math.floor(Date.now() / 1000)), sigOverride?: string) {
