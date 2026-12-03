@@ -86,6 +86,102 @@ chat.post("/conversations", async (c) => {
   return c.json({ ok: true, conversation: { id, title: t }, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
 
+function coreUsagePeriodStart(period: unknown, now: Date): Date | null {
+  const start = new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()));
+  if (period === "day") return start;
+  if (period === "week") {
+    start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+6)%7));
+    return start;
+  }
+  if (period === "month") return new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
+  return null;
+}
+
+function mergeCoreUsageLimits(planRaw: unknown, overrideRaw: unknown): Record<string, any> {
+  const parse = (value: unknown) => {
+    if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, any>;
+    if (typeof value === "string") { try { const parsed=JSON.parse(value); if(parsed && typeof parsed==="object" && !Array.isArray(parsed)) return parsed; } catch {} }
+    return {};
+  };
+  const plan=parse(planRaw), override=parse(overrideRaw);
+  const out={...plan};
+  for(const key of ["creditsPerPeriod","modelCostUsdPerPeriod"]) {
+    if(typeof override[key]==="number" && Number.isFinite(override[key])) {
+      out[key]=Math.min(typeof plan[key]==="number" && Number.isFinite(plan[key]) ? plan[key] : 0,override[key]);
+    }
+  }
+  if(plan.period!=="day" && plan.period!=="week" && plan.period!=="month") out.period="month";
+  return out;
+}
+
+async function enforceCoreInferenceUsage(userId: string, estimatedCredits: number): Promise<{ok:true}|{ok:false;error:string;status:number}> {
+  const now=new Date();
+  const entitlement=isPg()
+    ? (await pg().query(
+        `SELECT s.plan_id FROM subscriptions s
+         JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=true
+         WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>NOW()
+           AND s.plan_id<>'00000000-0000-4000-8000-000000000011'
+         ORDER BY s.current_period_end DESC LIMIT 1`,[userId],
+      )).rows[0]
+    : state.sqlite.prepare(
+        `SELECT s.plan_id FROM subscriptions s
+         JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=1
+         WHERE s.user_id=? AND s.status='active' AND s.current_period_end>?
+           AND s.plan_id<>'00000000-0000-4000-8000-000000000011'
+         ORDER BY s.current_period_end DESC LIMIT 1`,
+      ).get(userId,now.getTime()) as any;
+  if(!entitlement) return {ok:false,error:"active_core_subscription_required",status:403};
+  const [plan,user] = isPg()
+    ? await Promise.all([
+        pg().query("SELECT limits_json FROM core_plan_limits WHERE plan_id=$1 LIMIT 1",[entitlement.plan_id]),
+        pg().query("SELECT limits_json FROM core_user_limit_overrides WHERE user_id=$1 AND (expires_at IS NULL OR expires_at>$2) LIMIT 1",[userId,now]),
+      ])
+    : [
+        {rows:[state.sqlite.prepare("SELECT limits_json FROM core_plan_limits WHERE plan_id=? LIMIT 1").get(entitlement.plan_id) as any]},
+        {rows:[state.sqlite.prepare("SELECT limits_json FROM core_user_limit_overrides WHERE user_id=? AND (expires_at IS NULL OR expires_at>?) LIMIT 1").get(userId,now.getTime()) as any]},
+      ];
+  const limits=mergeCoreUsageLimits(plan.rows[0]?.limits_json,user.rows[0]?.limits_json);
+  const periodStart=coreUsagePeriodStart(limits.period,now);
+  const creditLimit=Number(limits.creditsPerPeriod);
+  const costLimit=Number(limits.modelCostUsdPerPeriod);
+  const requestCostCeiling=Number(process.env.NANOGPT_MAX_COST_USD_PER_REQUEST);
+  if(!periodStart || !Number.isSafeInteger(creditLimit) || creditLimit<=0
+    || !Number.isFinite(costLimit) || costLimit<=0
+    || !Number.isFinite(requestCostCeiling) || requestCostCeiling<=0) {
+    return {ok:false,error:"core_model_usage_limits_not_configured",status:403};
+  }
+  const usage=isPg()
+    ? (await pg().query(
+        `SELECT
+          COALESCE(SUM(CASE WHEN j.status='succeeded' THEN COALESCE(j.consumed_credits,0)
+            WHEN j.status IN ('reserved','queued','running') THEN COALESCE(j.reserved_credits,0) ELSE 0 END),0)::bigint AS credits,
+          COALESCE(SUM(CASE WHEN j.status='succeeded'
+            THEN COALESCE(NULLIF(j.result_json::jsonb->>'providerCostUsd','')::numeric,
+                          NULLIF(j.result_json::jsonb->>'costUsd','')::numeric,$3::numeric)
+            ELSE $3::numeric END),0)::numeric AS model_cost
+         FROM gpu_jobs j
+         JOIN conversations cv ON cv.id=(j.request_json::jsonb->>'conversationId')
+         WHERE j.user_id=$1 AND cv.title LIKE 'AXYRON-CORE %' AND j.created_at>=$2`,
+        [userId,periodStart,requestCostCeiling],
+      )).rows[0]
+    : state.sqlite.prepare(
+        `SELECT
+          COALESCE(SUM(CASE WHEN j.status='succeeded' THEN COALESCE(j.consumed_credits,0)
+            WHEN j.status IN ('reserved','queued','running') THEN COALESCE(j.reserved_credits,0) ELSE 0 END),0) AS credits,
+          COALESCE(SUM(CASE WHEN j.status='succeeded'
+            THEN COALESCE(CAST(json_extract(j.result_json,'$.providerCostUsd') AS REAL),
+                          CAST(json_extract(j.result_json,'$.costUsd') AS REAL),?)
+            ELSE ? END),0) AS model_cost
+         FROM gpu_jobs j
+         JOIN conversations cv ON cv.id=json_extract(j.request_json,'$.conversationId')
+         WHERE j.user_id=? AND cv.title LIKE 'AXYRON-CORE %' AND j.created_at>=?`,
+      ).get(requestCostCeiling,requestCostCeiling,userId,periodStart.getTime()) as any;
+  if(Number(usage?.credits ?? 0)+estimatedCredits>creditLimit) return {ok:false,error:"core_period_credit_limit_reached",status:429};
+  if(Number(usage?.model_cost ?? 0)+requestCostCeiling>costLimit) return {ok:false,error:"core_period_model_cost_limit_reached",status:429};
+  return {ok:true};
+}
+
 async function getConv(userId: string, convId: string) {
   if (isPg()) return (await pg().query(`SELECT * FROM conversations WHERE id=$1 AND user_id=$2 LIMIT 1`, [convId, userId])).rows[0] || null;
   return state.db.select().from(conversations).where(and(eq(conversations.id, convId), eq(conversations.userId, userId))).get() || null;
@@ -355,6 +451,10 @@ chat.post("/conversations/:id/messages", async (c) => {
     return c.json({ ok: false, error: "paid_execution_not_authorized", inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 403);
   }
   const estimated = Math.max(1, quote?.estimatedCredits || 1);
+  if (String(conv.title || "").startsWith("AXYRON-CORE ")) {
+    const coreUsage = await enforceCoreInferenceUsage(userId, estimated);
+    if (!coreUsage.ok) return c.json({ ok: false, error: coreUsage.error, inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, coreUsage.status as any);
+  }
   const L = ledger();
   const balance = await L.getBalance(userId);
   if (balance < estimated) return c.json({ ok: false, error: "insufficient_credits", balance, inference: "not_started", traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 402);
