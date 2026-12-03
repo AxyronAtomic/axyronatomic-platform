@@ -1066,6 +1066,28 @@ CREATE INDEX IF NOT EXISTS qvapay_reconciliation_due_idx
   ON qvapay_reconciliation_state(status,next_attempt_at,lease_expires_at);
 `) },
 
+  { id: "0049_support_refund_requests", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS support_refund_requests (
+  ticket_id TEXT PRIMARY KEY REFERENCES support_tickets(id) ON DELETE CASCADE,
+  invoice_id TEXT NOT NULL REFERENCES invoices(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','refund_pending_credit_review','refunded')),
+  request_reason TEXT NOT NULL CHECK (length(request_reason) BETWEEN 10 AND 2000),
+  decision_reason TEXT,
+  decided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  decided_at INTEGER,
+  external_refund_reference TEXT,
+  refunded_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  refunded_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS support_refund_requests_active_invoice_idx
+  ON support_refund_requests(invoice_id) WHERE status IN ('pending','approved','refund_pending_credit_review');
+CREATE INDEX IF NOT EXISTS support_refund_requests_status_created_idx
+  ON support_refund_requests(status,created_at DESC);
+`) },
+
 ];
 
 export function migrateAee(sqlite: Database.Database) {
