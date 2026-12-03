@@ -648,6 +648,14 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
     return c.json({ ok: false, error: "plan_not_contractable" }, 409);
   }
   const userId = c.get("user").id;
+  const suppliedKey = c.req.header("Idempotency-Key")?.trim();
+  if (suppliedKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
+    return c.json({ ok: false, error: "invalid_idempotency_key" }, 400);
+  }
+  const idempotencyKey = "crypto-sub-intent:" + userId + ":" + (suppliedKey || randomUUID());
+  const findExisting = async () => isPg()
+    ? (await pg().query("SELECT * FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey])).rows[0]
+    : state.db.select().from(invoices).where(eq(invoices.idempotencyKey, idempotencyKey)).get();
   let renewalSubscription: any = null;
   if (parsed.data.subscriptionId) {
     if (isPg()) {
@@ -664,6 +672,36 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
       || String(renewalSubscription.plan_id ?? renewalSubscription.planId) !== String(plan.id)) {
       return c.json({ ok: false, error: "renewable_subscription_not_found" }, 404);
     }
+  }
+  const existing = await findExisting();
+  if (existing) {
+    const raw = existing.meta_json ?? existing.metaJson;
+    const oldMeta = typeof raw === "string" ? JSON.parse(raw) : raw ?? {};
+    const oldCrypto = oldMeta.crypto ?? {};
+    if (String(oldMeta.planId ?? "") !== String(plan.id)
+      || String(oldMeta.subscriptionAction ?? "new") !== (renewalSubscription ? "renewal" : "new")
+      || String(oldMeta.subscriptionId ?? "") !== String(renewalSubscription?.id ?? "")
+      || String(oldCrypto.network ?? "") !== method.network
+      || String(oldCrypto.asset ?? "") !== method.asset
+      || String(oldCrypto.contract ?? "").toLowerCase() !== method.contract.toLowerCase()
+      || String(oldCrypto.walletAddress ?? "") !== method.walletAddress) {
+      return c.json({ ok: false, error: "idempotency_key_payload_mismatch" }, 409);
+    }
+    if (parsed.data.expectedOfferId !== undefined && (oldMeta.offerId ?? null) !== parsed.data.expectedOfferId) {
+      return c.json({ ok: false, error: "offer_no_longer_available" }, 409);
+    }
+    if (parsed.data.expectedPriceCents !== undefined
+      && Number(oldMeta.finalPriceCents ?? existing.amount_cents ?? existing.amountCents) !== parsed.data.expectedPriceCents) {
+      return c.json({ ok: false, error: "offer_no_longer_available" }, 409);
+    }
+    return c.json({
+      ok: true, idempotent: true, invoiceId: String(existing.id),
+      amount: oldCrypto.amount, amountCents: Number(existing.amount_cents ?? existing.amountCents),
+      currency: "USD", network: oldCrypto.network, asset: oldCrypto.asset, standard: oldCrypto.standard,
+      contract: oldCrypto.contract, walletAddress: oldCrypto.walletAddress,
+      confirmationsRequired: oldCrypto.confirmationsRequired, expiresAt: oldCrypto.expiresAt,
+      status: String(existing.status),
+    }, 202);
   }
   const offers = await loadOffers([String(plan.id)]);
   const exhausted = await computeExhaustedOffers(offers);
@@ -685,34 +723,11 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   try { amountRaw = parseStablecoinAmount(amount, method.decimals).toString(); }
   catch { return c.json({ ok: false, error: "invalid_crypto_quote" }, 500); }
 
-  const suppliedKey = c.req.header("Idempotency-Key")?.trim();
-  if (suppliedKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
-    return c.json({ ok: false, error: "invalid_idempotency_key" }, 400);
-  }
-  const idempotencyKey = "crypto-sub-intent:" + userId + ":" + (suppliedKey || randomUUID());
   const fingerprint = createHash("sha256").update(JSON.stringify({
     planId: String(plan.id), subscriptionId: parsed.data.subscriptionId ?? null,
     amountCents, offerId: resolved.offerId, network: method.network, asset: method.asset,
     contract: method.contract, recipient: method.walletAddress,
   })).digest("hex");
-  const findExisting = async () => isPg()
-    ? (await pg().query("SELECT * FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey])).rows[0]
-    : state.db.select().from(invoices).where(eq(invoices.idempotencyKey, idempotencyKey)).get();
-  const existing = await findExisting();
-  if (existing) {
-    const raw = existing.meta_json ?? existing.metaJson;
-    const meta = typeof raw === "string" ? JSON.parse(raw) : raw ?? {};
-    if (meta.fingerprint !== fingerprint) return c.json({ ok: false, error: "idempotency_key_payload_mismatch" }, 409);
-    const crypto = meta.crypto ?? {};
-    return c.json({
-      ok: true, idempotent: true, invoiceId: String(existing.id),
-      amount: crypto.amount, amountCents: Number(existing.amount_cents ?? existing.amountCents),
-      currency: "USD", network: crypto.network, asset: crypto.asset, standard: crypto.standard,
-      contract: crypto.contract, walletAddress: crypto.walletAddress,
-      confirmationsRequired: crypto.confirmationsRequired, expiresAt: crypto.expiresAt,
-      status: String(existing.status),
-    }, 202);
-  }
 
   const invoiceId = randomUUID();
   const now = new Date();
