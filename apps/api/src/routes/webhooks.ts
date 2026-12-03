@@ -32,6 +32,15 @@ function safeEqualHex(a: string, b: string) {
   try { return timingSafeEqual(Buffer.from(a), Buffer.from(b)); } catch { return false; }
 }
 
+function matchesPaidWebhookReplay(invoiceAmountCents: number, paidMeta: any, body: any): boolean {
+  const paidAmount = Number(body?.amount);
+  if (!Number.isFinite(paidAmount) || Math.round(paidAmount * 100) !== Number(invoiceAmountCents)) return false;
+  const storedTxId = paidMeta?.txId == null ? null : String(paidMeta.txId).trim();
+  const incomingTxId = body?.tx_id == null ? null : String(body.tx_id).trim();
+  if (storedTxId && incomingTxId && storedTxId !== incomingTxId) return false;
+  return true;
+}
+
 export function verifyQvaPayWebhookSignature(secret: string, raw: string, headers: Headers): boolean {
   const timestampHeader = headers.get("x-qvapay-timestamp");
   const timestamp = timestampHeader == null ? NaN : Number(timestampHeader);
@@ -84,6 +93,10 @@ webhooks.post("/qvapay", async (c) => {
       if (inv.status === "paid") {
         const paidMeta = inv.meta_json && typeof inv.meta_json === "object" ? inv.meta_json
           : inv.meta_json ? JSON.parse(String(inv.meta_json)) : {};
+        if (status === "paid" && !matchesPaidWebhookReplay(Number(inv.amount_cents), paidMeta, body)) {
+          await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.replay_conflict','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ providerInvoiceId, receivedAmount: body.amount, receivedTxId: body.tx_id ?? null }), new Date()]);
+          return { ok: false, error: "paid_webhook_replay_mismatch" };
+        }
         const expectedCredits = Number(paidMeta.credits ?? paidMeta.expectedCredits ?? 0);
         if (expectedCredits > 0) {
           const grant = (await cx.query(
@@ -243,6 +256,10 @@ webhooks.post("/qvapay", async (c) => {
   }
   if (inv.status === "paid") {
     const paidMeta = inv.metaJson ? JSON.parse(inv.metaJson) : {};
+    if (status === "paid" && !matchesPaidWebhookReplay(Number(inv.amountCents), paidMeta, body)) {
+      state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.replay_conflict", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, receivedAmount: body.amount, receivedTxId: body.tx_id ?? null }), createdAt: new Date() }).run();
+      return c.json({ ok: false, error: "paid_webhook_replay_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    }
     const expectedCredits = Number(paidMeta.credits ?? paidMeta.expectedCredits ?? 0);
     if (expectedCredits > 0) {
       const grant = state.db.select().from(creditLedger)
