@@ -13,3 +13,27 @@ CREATE TABLE IF NOT EXISTS invoice_financial_cases (
 );
 CREATE INDEX IF NOT EXISTS invoice_financial_cases_type_status_idx
   ON invoice_financial_cases(case_type,status,updated_at DESC);
+
+-- Backfill refunds already recorded before this table existed so a later
+-- chargeback cannot create a second financial case for the same invoice.
+INSERT INTO invoice_financial_cases
+  (invoice_id,case_type,status,external_reference,reason,support_ticket_id,created_by,updated_by,ledger_id,created_at,updated_at)
+SELECT i.id,'refund',
+       CASE WHEN i.meta_json->'refund'->>'status'='pending_credit_review'
+            THEN 'pending_credit_review' ELSE 'recorded_externally' END,
+       i.meta_json->'refund'->>'reference',
+       i.meta_json->'refund'->>'reason',
+       (SELECT r.ticket_id FROM support_refund_requests r
+        WHERE r.invoice_id=i.id
+          AND r.external_refund_reference=i.meta_json->'refund'->>'reference'
+        ORDER BY r.updated_at DESC LIMIT 1),
+       NULLIF(i.meta_json->'refund'->>'createdBy',''),
+       NULLIF(i.meta_json->'refund'->>'finalizedBy',''),
+       NULLIF(i.meta_json->'refund'->>'ledgerId',''),
+       COALESCE(i.paid_at,i.created_at),COALESCE(i.paid_at,i.created_at)
+FROM invoices i
+WHERE jsonb_typeof(i.meta_json->'refund')='object'
+  AND i.meta_json->'refund'->>'status' IN ('pending_credit_review','recorded_externally')
+  AND length(trim(COALESCE(i.meta_json->'refund'->>'reference',''))) BETWEEN 6 AND 200
+  AND length(trim(COALESCE(i.meta_json->'refund'->>'reason',''))) BETWEEN 3 AND 1000
+ON CONFLICT (invoice_id) DO NOTHING;
