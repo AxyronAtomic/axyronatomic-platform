@@ -592,6 +592,50 @@ async function loadEffectiveCoreLimits(userId: string, planId: string, now: Date
   return clampCoreLimits(plan?.limits_json ?? {}, user?.limits_json ?? null);
 }
 
+core.get("/usage", async (c) => {
+  const installationId = c.req.query("installationId")?.trim() || "";
+  if (!z.string().uuid().safeParse(installationId).success) return c.json({ ok: false, error: "valid_installation_id_required" }, 400);
+  const userId = c.get("user").id;
+  const entitlement = await currentEntitlement(userId);
+  if (!entitlement) return c.json({ ok: false, error: "active_core_subscription_required" }, 403);
+  const installation = isPg()
+    ? (await pg().query("SELECT id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1", [installationId,userId])).rows[0]
+    : state.sqlite.prepare("SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1").get(installationId,userId);
+  if (!installation) return c.json({ ok: false, error: "active_installation_not_found" }, 404);
+  const now = new Date();
+  const limits = await loadEffectiveCoreLimits(userId,String(entitlement.plan_id),now);
+  const periodKey = coreUsagePeriodKey(limits.period,now);
+  if (!periodKey) return c.json({ ok: false, error: "core_usage_limits_not_configured" }, 403);
+  const staleBefore = new Date(now.getTime()-4*60*60_000);
+  const counts = isPg()
+    ? (await pg().query(
+        `SELECT
+          (SELECT COALESCE(SUM(request_units),0)::bigint FROM core_usage_reservations WHERE user_id=$1 AND period_key=$2) AS requests,
+          (SELECT COALESCE(SUM(execution_units),0)::bigint FROM core_usage_reservations WHERE user_id=$1 AND period_key=$2) AS executions,
+          (SELECT COUNT(*)::int FROM core_usage_reservations WHERE user_id=$1 AND status='reserved' AND created_at>$3) AS concurrent`,
+        [userId,periodKey,staleBefore],
+      )).rows[0]
+    : state.sqlite.prepare(
+        `SELECT
+          (SELECT COALESCE(SUM(request_units),0) FROM core_usage_reservations WHERE user_id=? AND period_key=?) AS requests,
+          (SELECT COALESCE(SUM(execution_units),0) FROM core_usage_reservations WHERE user_id=? AND period_key=?) AS executions,
+          (SELECT COUNT(*) FROM core_usage_reservations WHERE user_id=? AND status='reserved' AND created_at>?) AS concurrent`,
+      ).get(userId,periodKey,userId,periodKey,userId,staleBefore.getTime()) as any;
+  const requests = Number(counts?.requests ?? 0);
+  const executions = Number(counts?.executions ?? 0);
+  const concurrent = Number(counts?.concurrent ?? 0);
+  return c.json({
+    ok: true, planId: entitlement.plan_id, installationId, period: limits.period,
+    periodKey, limits,
+    usage: { requests, executions, concurrent },
+    remaining: {
+      requests: Math.max(0,Number(limits.requestsPerPeriod ?? 0)-requests),
+      executions: Math.max(0,Number(limits.executionsPerPeriod ?? 0)-executions),
+      concurrentSlots: Math.max(0,Number(limits.maxConcurrentExecutions ?? 0)-concurrent),
+    },
+  });
+});
+
 const coreUsageReservationSchema = z.object({
   installationId: z.string().uuid(),
   agentId: z.string().trim().min(1).max(160),
