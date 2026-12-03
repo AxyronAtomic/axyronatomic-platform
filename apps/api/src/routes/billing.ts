@@ -420,7 +420,7 @@ async function createSubscriptionInvoice(
           const active = await cx.query(
             `SELECT s.id FROM subscriptions s
              WHERE s.user_id=$1 AND s.status IN ('active','past_due')
-               AND s.plan_id<>$2 LIMIT 1`,
+               AND s.plan_id<>$2 AND s.current_period_end>NOW() LIMIT 1`,
             [userId, FREE_PLAN_ID],
           );
           if (active.rowCount) throw new Error("active_subscription_exists");
