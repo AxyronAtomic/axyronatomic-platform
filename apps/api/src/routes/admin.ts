@@ -158,7 +158,7 @@ admin.get("/credits/reconciliation", requirePermission("credits:adjust"), async 
     SELECT user_id,
       SUM(CASE
         WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
-        WHEN type='reserve' THEN -amount
+        WHEN type IN ('reserve','purchase_plan') THEN -amount
         ELSE 0
       END)::bigint AS balance
     FROM credit_ledger
@@ -169,7 +169,7 @@ admin.get("/credits/reconciliation", requirePermission("credits:adjust"), async 
     (SELECT COUNT(*) FROM users)::bigint AS "totalUsers",
     (SELECT COUNT(*) FROM per_user WHERE balance < 0)::bigint AS "negativeBalanceUsers",
     (SELECT COUNT(*) FROM credit_ledger WHERE amount < 0 AND type <> 'adjust_admin')::bigint AS "invalidNegativeEntries",
-    (SELECT COUNT(*) FROM credit_ledger WHERE type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin'))::bigint AS "unknownTypes",
+    (SELECT COUNT(*) FROM credit_ledger WHERE type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin','purchase_plan'))::bigint AS "unknownTypes",
     (SELECT COUNT(*) FROM credit_ledger WHERE type='adjust_admin')::bigint AS "adminAdjustments",
     (SELECT COUNT(*) FROM credit_ledger l WHERE l.type='adjust_admin' AND NOT EXISTS (
       SELECT 1 FROM audit_log a
@@ -188,14 +188,14 @@ admin.get("/credits/reconciliation", requirePermission("credits:adjust"), async 
   const negativeSql = `SELECT l.user_id AS "userId",u.email,
       SUM(CASE
         WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount
-        WHEN l.type='reserve' THEN -l.amount
+        WHEN l.type IN ('reserve','purchase_plan') THEN -l.amount
         ELSE 0
       END)::bigint AS balance
     FROM credit_ledger l JOIN users u ON u.id=l.user_id
     GROUP BY l.user_id,u.email
     HAVING SUM(CASE
       WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount
-      WHEN l.type='reserve' THEN -l.amount
+      WHEN l.type IN ('reserve','purchase_plan') THEN -l.amount
       ELSE 0
     END) < 0
     ORDER BY balance ASC,l.user_id ASC LIMIT 100`;
@@ -218,7 +218,7 @@ admin.get("/credits/reconciliation", requirePermission("credits:adjust"), async 
     SELECT user_id,
       SUM(CASE
         WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
-        WHEN type='reserve' THEN -amount
+        WHEN type IN ('reserve','purchase_plan') THEN -amount
         ELSE 0
       END) AS balance
     FROM credit_ledger GROUP BY user_id
@@ -228,7 +228,7 @@ admin.get("/credits/reconciliation", requirePermission("credits:adjust"), async 
     (SELECT COUNT(*) FROM users) AS totalUsers,
     (SELECT COUNT(*) FROM per_user WHERE balance < 0) AS negativeBalanceUsers,
     (SELECT COUNT(*) FROM credit_ledger WHERE amount < 0 AND type <> 'adjust_admin') AS invalidNegativeEntries,
-    (SELECT COUNT(*) FROM credit_ledger WHERE type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin')) AS unknownTypes,
+    (SELECT COUNT(*) FROM credit_ledger WHERE type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin','purchase_plan')) AS unknownTypes,
     (SELECT COUNT(*) FROM credit_ledger WHERE type='adjust_admin') AS adminAdjustments,
     (SELECT COUNT(*) FROM credit_ledger l WHERE l.type='adjust_admin' AND NOT EXISTS (
       SELECT 1 FROM audit_log a
@@ -246,14 +246,14 @@ admin.get("/credits/reconciliation", requirePermission("credits:adjust"), async 
   const negativeSqlite = `SELECT l.user_id AS userId,u.email,
       SUM(CASE
         WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount
-        WHEN l.type='reserve' THEN -l.amount
+        WHEN l.type IN ('reserve','purchase_plan') THEN -l.amount
         ELSE 0
       END) AS balance
     FROM credit_ledger l JOIN users u ON u.id=l.user_id
     GROUP BY l.user_id,u.email
     HAVING SUM(CASE
       WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount
-      WHEN l.type='reserve' THEN -l.amount
+      WHEN l.type IN ('reserve','purchase_plan') THEN -l.amount
       ELSE 0
     END) < 0
     ORDER BY balance ASC,l.user_id ASC LIMIT 100`;
@@ -1277,7 +1277,7 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
           [adjustmentId, parsed.data.userId, parsed.data.amount, adjustmentId, idempotencyKey, JSON.stringify(metadata), now],
         );
         const balance = await cx.query(
-          `SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type='reserve' THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1`,
+          `SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1`,
           [parsed.data.userId],
         );
         const balanceValue = Number(balance.rows[0]?.balance ?? 0);
@@ -1743,7 +1743,7 @@ admin.get("/summary", async (c) => {
     const byModel = (await pg().query("SELECT COALESCE(request_json->'req'->>'providerModelId', 'auto-model') AS name, COUNT(*)::int AS calls, COALESCE(SUM(consumed_credits),0)::bigint AS credits FROM gpu_jobs WHERE status='succeeded' AND settled_at >= NOW() - ($1::int * INTERVAL '1 day') GROUP BY 1 ORDER BY credits DESC LIMIT 8", [days])).rows;
     return c.json({
       ok: true, stats, series, byModel,
-      users: (await pg().query(`SELECT u.id,u.email,u.role,u.status,u.email_verified_at,u.created_at, (SELECT COALESCE(SUM(CASE WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount WHEN l.type='reserve' THEN -l.amount ELSE 0 END),0)::bigint FROM credit_ledger l WHERE l.user_id=u.id) AS credits, (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS "lastLoginAt" FROM users u ORDER BY u.created_at DESC LIMIT 100`)).rows,
+      users: (await pg().query(`SELECT u.id,u.email,u.role,u.status,u.email_verified_at,u.created_at, (SELECT COALESCE(SUM(CASE WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount WHEN l.type IN ('reserve','purchase_plan') THEN -l.amount ELSE 0 END),0)::bigint FROM credit_ledger l WHERE l.user_id=u.id) AS credits, (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS "lastLoginAt" FROM users u ORDER BY u.created_at DESC LIMIT 100`)).rows,
        plans: await list("plans"), offers: await list("plan_offers"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: (await pg().query("SELECT a.*, actor.email AS \"actorEmail\" FROM audit_log a LEFT JOIN users actor ON actor.id=a.actor_user_id ORDER BY a.created_at DESC LIMIT 100")).rows,
     });
   }
@@ -1772,7 +1772,7 @@ admin.get("/summary", async (c) => {
   const byModel = state.sqlite.prepare("SELECT COALESCE(json_extract(request_json, '$.req.providerModelId'), 'auto-model') AS name, COUNT(*) AS calls, COALESCE(SUM(consumed_credits),0) AS credits FROM gpu_jobs WHERE status='succeeded' AND settled_at >= @cutoff GROUP BY 1 ORDER BY credits DESC LIMIT 8").all({ cutoff });
   return c.json({
     ok: true, stats, series, byModel,
-    users: state.sqlite.prepare("SELECT u.id,u.email,u.role,u.status,u.email_verified_at AS emailVerifiedAt,u.created_at AS createdAt, (SELECT COALESCE(SUM(CASE WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount WHEN l.type='reserve' THEN -l.amount ELSE 0 END),0) FROM credit_ledger l WHERE l.user_id=u.id) AS credits, (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS lastLoginAt FROM users u ORDER BY u.created_at DESC LIMIT 100").all(),
+    users: state.sqlite.prepare("SELECT u.id,u.email,u.role,u.status,u.email_verified_at AS emailVerifiedAt,u.created_at AS createdAt, (SELECT COALESCE(SUM(CASE WHEN l.type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN l.amount WHEN l.type IN ('reserve','purchase_plan') THEN -l.amount ELSE 0 END),0) FROM credit_ledger l WHERE l.user_id=u.id) AS credits, (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS lastLoginAt FROM users u ORDER BY u.created_at DESC LIMIT 100").all(),
     plans: state.db.select().from(plans).orderBy(desc(plans.createdAt)).all(),
     offers: state.db.select().from(planOffers).orderBy(desc(planOffers.createdAt)).all(),
     subscriptions: state.db.select().from(subscriptions).orderBy(desc(subscriptions.createdAt)).limit(100).all(),
