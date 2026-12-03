@@ -1758,6 +1758,15 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
 
         const account = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [invoice.user_id]);
         if (account.rowCount !== 1) throw new Error("invoice_user_not_found");
+        const financialCase = (await cx.query("SELECT case_type,status,external_reference,reason,support_ticket_id FROM invoice_financial_cases WHERE invoice_id=$1 FOR UPDATE", [invoiceId])).rows[0];
+        if (financialCase) {
+          if (financialCase.case_type !== "refund" || financialCase.external_reference !== parsed.data.externalRefundReference
+            || financialCase.reason !== parsed.data.reason || String(financialCase.support_ticket_id ?? "") !== parsed.data.ticketId
+            || !["approved","pending_credit_review","recorded_externally"].includes(String(financialCase.status))) throw new Error("invoice_financial_case_conflict");
+        } else {
+          await cx.query("INSERT INTO invoice_financial_cases(invoice_id,case_type,status,external_reference,reason,support_ticket_id,created_by,updated_by,created_at,updated_at) VALUES($1,'refund','approved',$2,$3,$4,$5,$5,$6,$6)",
+            [invoiceId,parsed.data.externalRefundReference,parsed.data.reason,parsed.data.ticketId,actorId,now]);
+        }
 
         const existing = (await cx.query(
           "SELECT id,user_id,type,source,amount,ref_type,ref_id,meta_json FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1",
@@ -1774,6 +1783,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
           }
           await cx.query("UPDATE support_refund_requests SET status='refunded',external_refund_reference=$1,refunded_by=$2,refunded_at=COALESCE(refunded_at,$3),updated_at=$3 WHERE ticket_id=$4 AND invoice_id=$5", [parsed.data.externalRefundReference,actorId,now,parsed.data.ticketId,invoiceId]);
           await cx.query("UPDATE support_tickets SET status='resolved',updated_at=$1 WHERE id=$2", [now,parsed.data.ticketId]);
+          await cx.query("UPDATE invoice_financial_cases SET status='recorded_externally',updated_by=$1,ledger_id=$2,updated_at=$3 WHERE invoice_id=$4", [actorId,existing.id,now,invoiceId]);
           return { idempotent: true, refundedCredits: credits };
         }
 
@@ -1821,6 +1831,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
             const pendingUpdate = await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(pendingMeta), invoiceId]);
             if (pendingUpdate.rowCount !== 1) throw new Error("invoice_refund_state_conflict");
             await cx.query("UPDATE support_refund_requests SET status='refund_pending_credit_review',external_refund_reference=$1,updated_at=$2 WHERE ticket_id=$3 AND invoice_id=$4", [parsed.data.externalRefundReference,now,parsed.data.ticketId,invoiceId]);
+            await cx.query("UPDATE invoice_financial_cases SET status='pending_credit_review',updated_by=$1,updated_at=$2 WHERE invoice_id=$3", [actorId,now,invoiceId]);
             await cx.query(
               `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
                VALUES($1,$2,'invoice.refund_pending_credit_review','invoice',$3,$4::jsonb,$5)`,
@@ -1859,6 +1870,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
         const invoiceUpdate = await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(updatedMeta), invoiceId]);
         if (invoiceUpdate.rowCount !== 1) throw new Error("invoice_refund_state_conflict");
         await cx.query("UPDATE support_refund_requests SET status='refunded',external_refund_reference=$1,refunded_by=$2,refunded_at=$3,updated_at=$3 WHERE ticket_id=$4 AND invoice_id=$5", [parsed.data.externalRefundReference,actorId,now,parsed.data.ticketId,invoiceId]);
+        await cx.query("UPDATE invoice_financial_cases SET status='recorded_externally',updated_by=$1,ledger_id=$2,updated_at=$3 WHERE invoice_id=$4", [actorId,refundLedgerId,now,invoiceId]);
         await cx.query(
           `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
            VALUES($1,$2,'invoice.refund_recorded','invoice',$3,$4::jsonb,$5)`,
@@ -1897,6 +1909,15 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
         if (!Number.isSafeInteger(credits) || credits <= 0) throw new Error("invoice_credit_metadata_invalid");
         const account = state.sqlite.prepare("SELECT id FROM users WHERE id=?").get(invoice.user_id);
         if (!account) throw new Error("invoice_user_not_found");
+        const financialCase = state.sqlite.prepare("SELECT case_type,status,external_reference,reason,support_ticket_id FROM invoice_financial_cases WHERE invoice_id=?").get(invoiceId) as any;
+        if (financialCase) {
+          if (financialCase.case_type !== "refund" || financialCase.external_reference !== parsed.data.externalRefundReference
+            || financialCase.reason !== parsed.data.reason || String(financialCase.support_ticket_id ?? "") !== parsed.data.ticketId
+            || !["approved","pending_credit_review","recorded_externally"].includes(String(financialCase.status))) throw new Error("invoice_financial_case_conflict");
+        } else {
+          state.sqlite.prepare("INSERT INTO invoice_financial_cases(invoice_id,case_type,status,external_reference,reason,support_ticket_id,created_by,updated_by,created_at,updated_at) VALUES(?,'refund','approved',?,?,?,?,?,?,?)")
+            .run(invoiceId,parsed.data.externalRefundReference,parsed.data.reason,parsed.data.ticketId,actorId,actorId,now.getTime(),now.getTime());
+        }
 
         const existing = state.sqlite.prepare(
           "SELECT id,user_id,type,source,amount,ref_type,ref_id,meta_json FROM credit_ledger WHERE idempotency_key=? LIMIT 1",
@@ -1913,6 +1934,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
           state.sqlite.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=COALESCE(refunded_at,?),updated_at=? WHERE ticket_id=? AND invoice_id=?")
             .run(parsed.data.externalRefundReference,actorId,now.getTime(),now.getTime(),parsed.data.ticketId,invoiceId);
           state.sqlite.prepare("UPDATE support_tickets SET status='resolved',updated_at=? WHERE id=?").run(now.getTime(),parsed.data.ticketId);
+          state.sqlite.prepare("UPDATE invoice_financial_cases SET status='recorded_externally',updated_by=?,ledger_id=?,updated_at=? WHERE invoice_id=?").run(actorId,existing.id,now.getTime(),invoiceId);
           return { idempotent: true, refundedCredits: credits };
         }
 
@@ -1959,6 +1981,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
               .run(JSON.stringify(pendingMeta), invoiceId);
             if (Number(pendingUpdate.changes ?? 0) !== 1) throw new Error("invoice_refund_state_conflict");
             state.sqlite.prepare("UPDATE support_refund_requests SET status='refund_pending_credit_review',external_refund_reference=?,updated_at=? WHERE ticket_id=? AND invoice_id=?").run(parsed.data.externalRefundReference,now.getTime(),parsed.data.ticketId,invoiceId);
+            state.sqlite.prepare("UPDATE invoice_financial_cases SET status='pending_credit_review',updated_by=?,updated_at=? WHERE invoice_id=?").run(actorId,now.getTime(),invoiceId);
             state.sqlite.prepare(
               `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
                VALUES(?,?,'invoice.refund_pending_credit_review','invoice',?,?,?)`,
@@ -1994,6 +2017,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
           .run(JSON.stringify(updatedMeta), invoiceId);
         if (Number(invoiceUpdate.changes ?? 0) !== 1) throw new Error("invoice_refund_state_conflict");
         state.sqlite.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=?,updated_at=? WHERE ticket_id=? AND invoice_id=?").run(parsed.data.externalRefundReference,actorId,now.getTime(),now.getTime(),parsed.data.ticketId,invoiceId);
+        state.sqlite.prepare("UPDATE invoice_financial_cases SET status='recorded_externally',updated_by=?,ledger_id=?,updated_at=? WHERE invoice_id=?").run(actorId,refundLedgerId,now.getTime(),invoiceId);
         state.sqlite.prepare(
           `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
            VALUES(?,?,'invoice.refund_recorded','invoice',?,?,?)`,
