@@ -2128,6 +2128,9 @@ admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), asyn
         const eventId=randomUUID();
         if(sqlite)cx.prepare("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES(?,?,'opened',?,?,?,?,?,?)").run(eventId,invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify({decision:"open"}),nowMs);
         else await cx.query("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES($1,$2,'opened',$3,$4,$5,$6,$7::jsonb,$8)",[eventId,invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify({decision:"open"}),now]);
+        const openAudit={externalReference:parsed.data.externalReference,reason:parsed.data.reason,evidenceReference:parsed.data.evidenceReference??null};
+        if(sqlite)cx.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'invoice.chargeback_opened','invoice',?,?,?)").run(randomUUID(),actorId,invoiceId,JSON.stringify(openAudit),nowMs);
+        else await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice.chargeback_opened','invoice',$3,$4::jsonb,$5)",[randomUUID(),actorId,invoiceId,JSON.stringify(openAudit),now]);
         return {status:"chargeback_open",idempotent:false,creditsReversed:0};
       }
       if(!financialCase||financialCase.case_type!=="chargeback"||financialCase.external_reference!==parsed.data.externalReference)throw new Error("chargeback_case_not_open");
@@ -2139,6 +2142,9 @@ admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), asyn
         const eventId=randomUUID();
         if(sqlite)cx.prepare("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES(?,?,'chargeback_won',?,?,?,?,?,?)").run(eventId,invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify({creditsReversed:0}),nowMs);
         else await cx.query("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES($1,$2,'chargeback_won',$3,$4,$5,$6,$7::jsonb,$8)",[eventId,invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify({creditsReversed:0}),now]);
+        const wonAudit={externalReference:parsed.data.externalReference,reason:parsed.data.reason,creditsReversed:0};
+        if(sqlite)cx.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'invoice.chargeback_won','invoice',?,?,?)").run(randomUUID(),actorId,invoiceId,JSON.stringify(wonAudit),nowMs);
+        else await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice.chargeback_won','invoice',$3,$4::jsonb,$5)",[randomUUID(),actorId,invoiceId,JSON.stringify(wonAudit),now]);
         return {status:"chargeback_won",idempotent:false,creditsReversed:0};
       }
       if(financialCase.status==="chargeback_lost")return {status:"chargeback_lost",idempotent:true,creditsReversed:0};
