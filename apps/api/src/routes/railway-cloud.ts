@@ -105,7 +105,14 @@ function capabilityResourceMatches(granted: string, requested: string): boolean 
 async function hasCoreCloudManagerGrant(userId: string, input: z.infer<typeof querySchema>): Promise<boolean> {
   const { installation_id, agent_id, skill_id, resource } = input;
   if (!installation_id || !agent_id || !skill_id || !resource) return false;
-  if (agent_id !== "agent.cloud_infrastructure_agent" || skill_id.split(".").length !== 3 || !skill_id.startsWith("skill.cloud_infrastructure.")) return false;
+  const allowedSkills = new Set([
+    "skill.cloud_infrastructure.infrastructure_provisioning",
+    "skill.cloud_infrastructure.cloud_resource_management",
+    "skill.cloud_infrastructure.infrastructure_cost_analysis",
+    "skill.cloud_infrastructure.high_availability_design",
+    "skill.cloud_infrastructure.infrastructure_security",
+  ]);
+  if (agent_id !== "agent.cloud_infrastructure_agent" || !allowedSkills.has(skill_id)) return false;
 
   if (isPg()) {
     const installation = await pg().query(
