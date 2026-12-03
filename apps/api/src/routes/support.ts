@@ -36,6 +36,17 @@ function messageDto(row: any) {
   };
 }
 
+function parseJsonObject(value: unknown): Record<string, any> {
+  if (value && typeof value === "object") return value as Record<string, any>;
+  if (typeof value === "string" && value) {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch { return {}; }
+  }
+  return {};
+}
+
 /** Retry transient notification-store failures without duplicating persisted events. */
 async function persistAdminNotificationWithRetry(input: {
   id: string;
@@ -400,6 +411,13 @@ adminSupport.post("/tickets/:id/refund-decision", requirePermission("billing:man
         if (!request) throw new Error("refund_request_not_found");
         if (request.status !== "pending") throw new Error("refund_request_already_decided");
         invoiceId = String(request.invoice_id);
+        const invoice = (await cx.query("SELECT id,user_id,status,meta_json FROM invoices WHERE id=$1 FOR UPDATE", [invoiceId])).rows[0];
+        if (!invoice || String(invoice.user_id) !== ownerId) throw new Error("refund_invoice_not_found");
+        if (parsed.data.decision === "approved") {
+          if (invoice.status !== "paid") throw new Error("refund_invoice_not_paid");
+          const invoiceMeta = parseJsonObject(invoice.meta_json);
+          if (invoiceMeta.refund && typeof invoiceMeta.refund === "object") throw new Error("invoice_refund_already_recorded");
+        }
         await cx.query("UPDATE support_refund_requests SET status=$1,decision_reason=$2,decided_by=$3,decided_at=$4,updated_at=$4 WHERE ticket_id=$5 AND status='pending'",
           [parsed.data.decision,parsed.data.reason,actor,now,ticketId]);
         await cx.query("UPDATE support_tickets SET status=$1,updated_at=$2 WHERE id=$3",
@@ -420,6 +438,13 @@ adminSupport.post("/tickets/:id/refund-decision", requirePermission("billing:man
         if (!request) throw new Error("refund_request_not_found");
         if (request.status !== "pending") throw new Error("refund_request_already_decided");
         invoiceId = String(request.invoiceId);
+        const invoice = state.sqlite.prepare("SELECT id,user_id,status,meta_json AS metaJson FROM invoices WHERE id=?").get(invoiceId) as any;
+        if (!invoice || String(invoice.user_id) !== ownerId) throw new Error("refund_invoice_not_found");
+        if (parsed.data.decision === "approved") {
+          if (invoice.status !== "paid") throw new Error("refund_invoice_not_paid");
+          const invoiceMeta = parseJsonObject(invoice.metaJson);
+          if (invoiceMeta.refund && typeof invoiceMeta.refund === "object") throw new Error("invoice_refund_already_recorded");
+        }
         state.sqlite.prepare("UPDATE support_refund_requests SET status=?,decision_reason=?,decided_by=?,decided_at=?,updated_at=? WHERE ticket_id=? AND status='pending'")
           .run(parsed.data.decision,parsed.data.reason,actor,now.getTime(),now.getTime(),ticketId);
         state.sqlite.prepare("UPDATE support_tickets SET status=?,updated_at=? WHERE id=?")
@@ -437,7 +462,8 @@ adminSupport.post("/tickets/:id/refund-decision", requirePermission("billing:man
     }
   } catch (error) {
     const code = String((error as Error)?.message || "unknown_error");
-    const status = code === "ticket_not_found" || code === "refund_request_not_found" ? 404 : code === "refund_request_already_decided" ? 409 : 500;
+    const status = code === "ticket_not_found" || code === "refund_request_not_found" || code === "refund_invoice_not_found" ? 404
+      : code === "refund_request_already_decided" || code === "refund_invoice_not_paid" || code === "invoice_refund_already_recorded" ? 409 : 500;
     if (status !== 500) return c.json({ ok:false,error:code },status as any);
     throw error;
   }
