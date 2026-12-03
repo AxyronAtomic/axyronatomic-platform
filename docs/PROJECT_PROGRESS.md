@@ -887,3 +887,15 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Corrected the SQLite/PostgreSQL admin-adjustment replay invariant so a stable idempotency key is validated against the request identity without requiring `refId === ledger.id` on replay.
 - GitHub Actions CI on `main` passed the full typecheck/test/build/Cloudflare dry-run/PostgreSQL integration gate after the correction.
 - Remaining R04 evidence is explicitly external: live provider-failure reconciliation and production distributed execution behavior are not claimed as verified by local/CI tests.
+
+
+### Cyber-Core plan entitlement — Free onboarding continuation (2026-12-03)
+
+- Added migration `0043_free_plan_default_assignment` for PostgreSQL and SQLite. It creates the non-contractable Free catalog plan and assigns it to existing accounts that do not have a current paid subscription.
+- Email/password registration assigns Free in the same database transaction as account creation.
+- Google/GitHub OAuth account completion and successful password login ensure an idempotent Free assignment when the account has no current paid subscription.
+- Free has an explicit disabled Core entitlement; the migration deletes any Free capability matrix rows. The Core entitlement resolver independently excludes the Free plan, and the admin endpoint rejects enabling Core for Free.
+- Paid checkout and QvaPay settlement no longer mistake the Free subscription for an existing paid subscription. Verified paid activation expires the Free assignment; administrator assignment of an active paid plan performs the same transition.
+- Updated `docs/CORE_ENTITLEMENT_POLICY.md` with the implemented behavior and boundaries.
+- **No tests, typechecks, or builds were run.** The configured Railway automatic deployment path remains in effect; no manual deployment action was requested or performed.
+- **Still open:** restore Free immediately on paid cancellation/expiry without waiting for the next successful login; synchronize the authoritative Core runtime catalog; enforce the plan ceiling at every agent/skill/tool dispatch; and connect usage limits to durable service-boundary accounting. Do not populate plan capability matrices with guessed catalog IDs or tiers.
