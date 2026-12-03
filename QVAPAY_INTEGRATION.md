@@ -29,7 +29,7 @@ Referencia: https://www.qvapay.com/docs/merchants/topup-webhook
 
 - `packages/payments/src/qvapay.ts`: cliente con app headers, `POST /v2/create_invoice` y consulta por UUID.
 - `apps/api/src/routes/webhooks.ts`: HMAC del raw body, timestamp anti-replay, validación de `transaction_uuid` y `remote_id`, y transición de factura + ledger + audit en una transacción. Los reintentos de un pago ya liquidado ahora vuelven a validar el importe y, cuando ambos eventos incluyen `tx_id`, rechazan discrepancias; el conflicto queda auditado.
-- Antes de aceptar tráfico real aún faltan: receipt durable por evento/proveedor, política completa para eventos duplicados o fuera de orden, pruebas de concurrencia PostgreSQL/SQLite y evidencia de conciliación autenticada contra QvaPay.
+- Recibos duraderos: `provider_webhook_events` en PostgreSQL/SQLite con huella SHA-256 y clave determinista por factura/estado; no se almacena el cuerpo completo.\n- Política de eventos fuera de orden: cancelación tras pago no revierte créditos; pago tras cancelación se rechaza y exige reconciliación.\n- Worker automático PostgreSQL: `apps/api/src/lib/qvapay-reconciliation.ts`, cola durable por factura, leases para múltiples réplicas, backoff y consulta autenticada `POST /v2/transactions/:uuid`. Solo se activa con `AXYRON_QVAPAY_RECONCILIATION_ENABLED=true`.\n- Panel de estado: `GET /api/admin/qvapay/reconciliation-state` y vista de Pagos del panel admin.\n- Pendiente: activar explícitamente la bandera en Railway, validar la migración en runtime, observar la primera reconciliación autenticada, y ejecutar pruebas de concurrencia PostgreSQL/SQLite.
 - No asumir que un webhook de TopUp es merchant invoice.
 - No se ha verificado una implementación completa de reconciliación ni reembolsos.
 
@@ -44,7 +44,7 @@ Referencia: https://www.qvapay.com/docs/merchants/topup-webhook
 
 - Usar solo variables de entorno fuera de Git. Nunca imprimir, copiar a logs o incluir credenciales en commits.
 - No realizar llamadas reales ni usar credenciales sin autorización explícita para esa acción.
-- No se ejecutaron pagos, reembolsos, consultas autenticadas, cambios de cuenta ni despliegues durante esta fase de auditoría.
+- En esta implementación no se ejecutaron pagos, reembolsos ni consultas autenticadas manuales a QvaPay. La activación del worker hará consultas autenticadas de solo lectura y podrá aplicar pagos/cancelaciones verificados a facturas locales.
 
 
 ## Suscripciones SaaS (código de plataforma)
