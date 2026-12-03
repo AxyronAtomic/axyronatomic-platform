@@ -141,6 +141,9 @@ webhooks.post("/qvapay", async (c) => {
           await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.replay_conflict','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ providerInvoiceId, receivedAmount: body.amount, receivedTxId: body.tx_id ?? null }), new Date()]);
           return { ok: false, error: "paid_webhook_replay_mismatch" };
         }
+        if (status === "cancelled" && !(await recordQvaPayEventPg(cx, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: "ignored_after_paid" }))) {
+          return { ok: false, error: "webhook_event_replay_mismatch" };
+        }
         const expectedCredits = Number(paidMeta.credits ?? paidMeta.expectedCredits ?? 0);
         if (expectedCredits > 0) {
           const grant = (await cx.query(
@@ -313,6 +316,9 @@ webhooks.post("/qvapay", async (c) => {
     if (status === "paid" && !matchesPaidWebhookReplay(Number(inv.amountCents), paidMeta, body)) {
       state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.replay_conflict", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, receivedAmount: body.amount, receivedTxId: body.tx_id ?? null }), createdAt: new Date() }).run();
       return c.json({ ok: false, error: "paid_webhook_replay_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    }
+    if (status === "cancelled" && !recordQvaPayEventSqlite(state.sqlite, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: "ignored_after_paid" })) {
+      return c.json({ ok: false, error: "webhook_event_replay_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     const expectedCredits = Number(paidMeta.credits ?? paidMeta.expectedCredits ?? 0);
     if (expectedCredits > 0) {
