@@ -1051,3 +1051,13 @@ Still unverified: concurrent promotional-offer redemption across every payment r
 - The PostgreSQL schema has a partial unique index on `credit_ledger.idempotency_key`; the worker's `ON CONFLICT (idempotency_key)` uses that invariant. The annual checkout path uses 365 days for `year` plans and grants the initial included allowance during paid settlement; the runner handles later monthly allowances.
 - Railway API deployment for commit `2bf92132319a8903e2b7b739fb8f95e4e98b56bd` succeeded, with API online and 1/1 replica. Commit `d5d00d0793779cf05c6f06ffa6f0bbed4c43d4e1` (candidate starvation fix) and `16ad2700ad29d36ffdad22ed6ad184a7c6b034ad` (admin annual duration validation) were pushed afterward; their combined latest API deployment is still building at the time of this note.
 - No tests, typechecks, builds, CI/Actions, payment calls, worker activation, or manual database operations were performed. The annual grant worker remains controlled by its explicit feature flag; it was not enabled as part of this work.
+
+
+## Administrative subscription replacement audit — 2026-12-03
+
+- Found that the administrator subscription-assignment endpoint previously expired only the user's Free subscription before inserting a new active plan. Existing active/past_due paid subscriptions were left active, which could leave multiple entitlements and allow an older annual subscription to remain eligible for monthly credit grants.
+- Updated PostgreSQL and SQLite assignment transactions to expire all existing active/past_due subscriptions for the target user before inserting the newly assigned active subscription. This also handles assigning the same plan again without leaving the prior subscription active.
+- This is an administrative replacement operation; it does not charge a provider, refund an invoice, or alter existing ledger entries. The assignment's existing audit record remains in place.
+- Code commits: `3fa9f67506d5ca1cea05d1db638168f983797f70` and follow-up `e78b8ec546679c0857cde8cd0c7b90103a291547`.
+- Railway deployment for the annual-duration guard succeeded at commit `16ad2700ad29d36ffdad22ed6ad184a7c6b034ad`. The latest admin-assignment replacement change is awaiting its automatic API deployment.
+- No tests, typechecks, builds, CI/Actions, payment calls, or manual database operations were run.
