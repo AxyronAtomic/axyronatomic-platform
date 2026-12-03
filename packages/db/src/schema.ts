@@ -121,28 +121,28 @@ export const invoices = sqliteTable("invoices", {
 }));
 
 export const invoiceFinancialCases = sqliteTable("invoice_financial_cases", {
-  invoiceId: text("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "RESTRICT" }),
+  invoiceId: text("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "restrict" }),
   caseType: text("case_type", { enum: ["refund", "chargeback"] }).notNull(),
   status: text("status", { enum: ["approved", "pending_credit_review", "recorded_externally", "chargeback_open", "chargeback_lost", "chargeback_won", "rejected"] }).notNull(),
   externalReference: text("external_reference").notNull(),
   reason: text("reason").notNull(),
   supportTicketId: text("support_ticket_id"),
-  createdBy: text("created_by").references(() => users.id, { onDelete: "SET NULL" }),
-  updatedBy: text("updated_by").references(() => users.id, { onDelete: "SET NULL" }),
+  createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+  updatedBy: text("updated_by").references(() => users.id, { onDelete: "set null" }),
   ledgerId: text("ledger_id"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
 export const subscriptionPeriodRevocations = sqliteTable("subscription_period_revocations", {
-  invoiceId: text("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "RESTRICT" }),
-  subscriptionId: text("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "RESTRICT" }),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "RESTRICT" }),
+  invoiceId: text("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "restrict" }),
+  subscriptionId: text("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "restrict" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
   periodStart: integer("period_start", { mode: "timestamp_ms" }).notNull(),
   periodEnd: integer("period_end", { mode: "timestamp_ms" }).notNull(),
   reason: text("reason").notNull(),
   externalRefundReference: text("external_refund_reference").notNull(),
-  revokedBy: text("revoked_by").references(() => users.id, { onDelete: "SET NULL" }),
+  revokedBy: text("revoked_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
