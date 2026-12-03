@@ -323,7 +323,7 @@ export function Billing() {
                 )}
               </div>
               <div className="billing-plan-actions">
-                <button disabled={busy || cryptoBusy || balance == null || !Number.isSafeInteger(Number(pricing?.unitPriceCents)) || Number(pricing?.unitPriceCents) <= 0
+                <button disabled={busy || cryptoBusy || String(plan.currency || "USD").toUpperCase() !== "USD" || balance == null || !Number.isSafeInteger(Number(pricing?.unitPriceCents)) || Number(pricing?.unitPriceCents) <= 0
                   || !Number.isSafeInteger(Number(plan.finalPriceCents ?? plan.priceCents)) || Number(plan.finalPriceCents ?? plan.priceCents) <= 0 || Math.ceil(Number(plan.finalPriceCents ?? plan.priceCents) / Number(pricing?.unitPriceCents)) > balance}
                   onClick={() => void buyPlanWithWallet(String(plan.id))}>
                   Pagar con saldo ({Number.isSafeInteger(Number(pricing?.unitPriceCents)) && Number(pricing?.unitPriceCents) > 0
