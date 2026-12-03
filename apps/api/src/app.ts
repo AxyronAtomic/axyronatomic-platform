@@ -55,6 +55,7 @@ app.use("/api/*", async (c, next) => {
     path === "/api/system/live" ||
     path === "/api/system/ready" ||
     path === "/api/openapi.json" ||
+    path === "/api/core/release/public-key" ||
     path.startsWith("/api/auth/") ||
     path.startsWith("/api/admin/");
   if (!publicDuringMaintenance) {
