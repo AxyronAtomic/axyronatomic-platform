@@ -93,6 +93,10 @@ async function ensureFreeSubscriptionPg(cx: any, userId: string, now: Date) {
   );
   if (paid.rowCount) return;
   await cx.query(
+    "UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id<>$2 AND status IN ('active','past_due') AND current_period_end<=$3",
+    [userId, FREE_PLAN_ID, now],
+  );
+  await cx.query(
     `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
      SELECT $1,$2,id,'active',$3,$4 FROM plans WHERE id=$5
      ON CONFLICT(id) DO NOTHING`,
@@ -109,6 +113,9 @@ function ensureFreeSubscriptionSqlite(userId: string, now: Date) {
        AND s.current_period_end>? AND p.id<>? LIMIT 1`,
   ).get(userId, now.getTime(), FREE_PLAN_ID);
   if (paid) return;
+  state.sqlite.prepare(
+    "UPDATE subscriptions SET status='expired' WHERE user_id=? AND plan_id<>? AND status IN ('active','past_due') AND current_period_end<=?",
+  ).run(userId, FREE_PLAN_ID, now.getTime());
   state.sqlite.prepare(
     `INSERT OR IGNORE INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
      SELECT ?,?,id,'active',?,? FROM plans WHERE id=?`,
