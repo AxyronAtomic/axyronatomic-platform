@@ -78,7 +78,7 @@ const V = {};
 S.q2 = {}; S.pg = {};
 const sk = t => ({ activo: 'ok', activa: 'ok', ok: 'ok', completado: 'ok', resuelto: 'ok', 'válida': 'ok', operativo: 'ok', suspendido: 'bad', revocada: 'bad', fallido: 'bad', error: 'bad', alta: 'bad', vencida: 'bad', reembolsado: 'warn', abierto: 'warn', media: 'warn', degradado: 'warn', warn: 'warn', monitorizando: 'warn' }[String(t).toLowerCase()] || 'info');
 const B = t => badge(t, sk(t));
-const btn = (label, a, o = {}) => `<button class="btn btn-ghost sm ${o.danger ? 'danger' : ''}" data-api="${a}" ${o.body ? `data-body='${e(JSON.stringify(o.body))}'` : ''} ${o.reason ? 'data-reason' : ''} ${o.confirm ? `data-confirm="${e(o.confirm)}"` : ''} ${o.ask ? `data-ask="${e(o.ask)}" data-key="${o.key}"` : ''} data-ok="${e(o.ok || 'Hecho')}" data-reload>${label}</button>`;
+const btn = (label, a, o = {}) => `<button class="btn btn-ghost sm ${o.danger ? 'danger' : ''}" data-api="${a}" ${o.body ? `data-body='${e(JSON.stringify(o.body))}'` : ''} ${o.reason ? 'data-reason' : ''} ${o.confirm ? `data-confirm="${e(o.confirm)}"` : ''} ${o.ask ? `data-ask="${e(o.ask)}" data-key="${o.key}"` : ''} ${o.ask2 ? `data-ask2="${e(o.ask2)}" data-key2="${o.key2}"` : ''} data-ok="${e(o.ok || 'Hecho')}" data-reload>${label}</button>`;
 const CSV = '<button class="btn btn-outline" data-csv>Exportar CSV</button>';
 const LV = (title, sub, key, cols, row, o = {}) => async el => {
   const q = S.q2[key] || '', pg = S.pg[key] || 1, d = await api(key, { query: { page: pg, limit: 10, q } }), pages = Math.max(1, Math.ceil(d.total / 10));
@@ -243,7 +243,7 @@ V.pagos = LV('Pagos', 'Facturas, conciliación QvaPay, reembolsos aprobados y co
         ? btn('Reintentar reversión', `payments|POST|/${e(p.id)}/chargeback`, {body:{decision:'lost',externalReference:fc.externalReference,reason:fc.reason},danger:true,confirm:'Se volverá a intentar la reversión pendiente. No se ejecutará ninguna transferencia.',ok:'Revisión de créditos actualizada'})
         : '<small>Contracargo: '+e(fc.status)+' · Ref: '+e(fc.externalReference)+'</small>')
     : (p.rawStatus==='paid'&&!p.refunded&&!p.refundPending&&!fc
-      ? btn('Abrir contracargo', `payments|POST|/${e(p.id)}/chargeback`, {body:{decision:'open'},ask:'Referencia de disputa del proveedor (mínimo 6 caracteres):',key:'externalReference',reason:true,confirm:'Registrar una disputa abierta no retira créditos ni revoca acceso. Usa la referencia oficial del proveedor.',ok:'Contracargo abierto'})
+      ? btn('Abrir contracargo', `payments|POST|/${e(p.id)}/chargeback`, {body:{decision:'open'},ask:'Referencia de disputa del proveedor (mínimo 6 caracteres):',key:'externalReference',ask2:'Referencia de evidencia verificable (documento o expediente, mínimo 6 caracteres):',key2:'evidenceReference',reason:true,confirm:'Registrar una disputa abierta no retira créditos ni revoca acceso. Usa la referencia oficial del proveedor.',ok:'Contracargo abierto'})
       : '');
   const reconcileAction=(p.status==='Pendiente'||p.status==='Cancelado')&&p.provider==='qvapay'&&p.providerInvoiceId
     ? btn(p.status==='Cancelado'?'Verificar pago tardío':'Reconciliar', `payments|POST|/${e(p.id)}/reconcile`, p.status==='Cancelado'
@@ -1270,6 +1270,7 @@ async function run(el, form) {
   if (form) { body = {}; new FormData(form).forEach((v, k) => body[k] = v); $$('input[type=checkbox]', form).forEach(c => body[c.name] = c.checked); $$('input[type=number]', form).forEach(c => body[c.name] = +c.value); }
   if (el.dataset.reason !== undefined) { const r = prompt('Motivo (quedará registrado en la auditoría):'); if (!r || !r.trim()) return toast('El motivo es obligatorio.', 'err'); body = { ...(body || {}), reason: r.trim() }; }
   if (el.dataset.ask) { const v = prompt(el.dataset.ask); if (v === null || !v.trim()) return; body = { ...(body || {}), [el.dataset.key]: isNaN(+v) ? v.trim() : +v }; }
+  if (el.dataset.ask2) { const v = prompt(el.dataset.ask2); if (v === null || !v.trim()) return; body = { ...(body || {}), [el.dataset.key2]: isNaN(+v) ? v.trim() : +v }; }
   const b = el.tagName === 'FORM' ? $('button', el) : el; if (b) b.disabled = true;
   try {
     const r = await api(key, { method, path, body });
