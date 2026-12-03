@@ -88,7 +88,7 @@ No se verificó un endpoint oficial merchant de reembolso en las páginas consul
 
 ## Reconciliación paginada
 
-La ruta oficial `POST /v2/transactions` admite `page` y `take` (máximo 100). La plataforma ya permite al administrador recorrer páginas manualmente, correlacionar por `remote_id`, validar UUID/estado/importe y aplicar eventos mediante el procesador de webhook idempotente. Los checkpoints persistentes y la reconciliación programada siguen pendientes.
+La ruta oficial `POST /v2/transactions` admite `page` y `take` (máximo 100). La plataforma ya permite al administrador recorrer páginas manualmente, correlacionar por `remote_id`, validar UUID/estado/importe y aplicar eventos mediante el procesador de webhook idempotente. La cola/estado por factura es persistente; no se ha añadido un cursor de páginas global porque el worker consulta directamente cada factura pendiente por UUID. La reconciliación paginada global sigue siendo manual.
 
 
 ## Recibos durables de eventos QvaPay — implementación en código
@@ -99,4 +99,4 @@ La ruta oficial `POST /v2/transactions` admite `page` y `take` (máximo 100). La
 - La recepción de `paid` se registra dentro de la misma transacción que cambia la factura, activa la suscripción y concede créditos; la ruta SQLite hace lo mismo dentro de su transacción inmediata. Los reintentos de pagos ya liquidados vuelven a validar importe, tx_id disponible y la invariancia del ledger antes de aceptar el recibo.
 - Las cancelaciones registran también su resultado terminal. Una cancelación recibida después de un pago ya confirmado queda registrada como `ignored_after_paid` y nunca revierte el pago. Un pago recibido después de una cancelación confirmada queda registrado como `rejected_after_cancellation`, devuelve conflicto y exige reconciliación autenticada; no reactiva la factura ni concede créditos automáticamente. Los cuerpos completos no se persisten.
 - La identidad de evento es derivada porque el contrato merchant consultado no documenta un ID único de entrega. Por ello la deduplicación se limita a una transición por factura y estado; no se afirma que equivalga a un identificador de entrega emitido por QvaPay.
-- **Pendiente:** política completa de eventos fuera de orden y reconciliación autenticada contra `POST /v2/transactions/:uuid`; pruebas de concurrencia PostgreSQL/SQLite; verificación runtime de la migración y del webhook en producción. No se han ejecutado pagos reales.
+- **Pendiente:** pruebas de concurrencia PostgreSQL/SQLite; verificación runtime de la migración y del webhook en producción; habilitar explícitamente `AXYRON_QVAPAY_RECONCILIATION_ENABLED=true` en Railway y observar su primer ciclo. No se han ejecutado pagos reales.
