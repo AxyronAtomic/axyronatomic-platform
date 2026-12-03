@@ -1,3 +1,15 @@
+### QvaPay: autorización administrativa de pagos tardíos — 2026-12-03
+
+- El propietario eligió la política A: un administrador con `billing:manage` puede autorizar expresamente la liquidación de un pago confirmado por QvaPay después de que la factura local haya sido cancelada.
+- `POST /api/admin/invoices/:id/reconcile` ahora exige `authorizeLatePayment: true` y un motivo de auditoría cuando la factura está cancelada. Para facturas pendientes se conserva el flujo anterior.
+- La API consulta QvaPay con credenciales App y exige coincidencia exacta de UUID, `remote_id`, estado `paid` e importe en centavos. No basta con una confirmación del navegador ni con los datos enviados por el cliente.
+- Antes de invocar el procesador de liquidación compartido, una transacción bloquea la factura, registra la autorización y su motivo en metadata y añade `qvapay.late_payment_authorized` al audit log. La liquidación existente mantiene la atomicidad de factura, suscripción y ledger, además de su clave idempotente.
+- Los recibos de eventos ahora distinguen `settled_after_admin_authorization` cuando el pago había quedado previamente rechazado por cancelación; se conserva la huella del evento y solo se actualiza el resultado si coincide exactamente.
+- El panel de Pagos expone «Verificar pago tardío» para facturas QvaPay canceladas; solicita motivo y confirmación antes de enviar la autorización.
+- La recuperación de la cola automática también marca como conciliados los elementos `attention` cuando la factura ya está pagada, evitando que un pago autorizado siga apareciendo como incidencia abierta.
+- **Límites:** no se ha llamado a QvaPay, no se han liquidado facturas reales, no se han concedido créditos manualmente y no se ha activado la bandera del worker. No se ejecutaron pruebas, builds, typechecks ni CI/Actions por las restricciones vigentes.
+- Los cambios se han enviado a `main`; el despliegue automático de Railway aún debe confirmarse antes de afirmar que la función está disponible en producción.
+
 ### Estado de despliegue de la conciliación QvaPay — 2026-12-03
 
 - El último despliegue API que intentó incluir la nueva ruta de estado (`3149c0c4ac97e5d2a8b8922bbe70b9f1cec13905`) terminó `FAILED` en `BUILD_IMAGE`.
