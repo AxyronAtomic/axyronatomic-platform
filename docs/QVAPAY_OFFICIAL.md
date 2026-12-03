@@ -89,3 +89,14 @@ No se verificó un endpoint oficial merchant de reembolso en las páginas consul
 ## Reconciliación paginada
 
 La ruta oficial `POST /v2/transactions` admite `page` y `take` (máximo 100). La plataforma ya permite al administrador recorrer páginas manualmente, correlacionar por `remote_id`, validar UUID/estado/importe y aplicar eventos mediante el procesador de webhook idempotente. Los checkpoints persistentes y la reconciliación programada siguen pendientes.
+
+
+## Recibos durables de eventos QvaPay — implementación en código
+
+- Migración PostgreSQL `0046_qvapay_webhook_event_receipts.sql` y migración SQLite `0047_qvapay_webhook_event_receipts`.
+- `provider_webhook_events` conserva una huella SHA-256 de los campos merchant relevantes, la clave determinista `transaction_uuid:status`, factura asociada, estado, resultado y fecha. No almacena el cuerpo íntegro ni secretos.
+- La clave única por proveedor/evento impide registrar dos veces el mismo evento. Si llega la misma clave con una huella distinta, se rechaza como `webhook_event_replay_mismatch`.
+- La recepción de `paid` se registra dentro de la misma transacción que cambia la factura, activa la suscripción y concede créditos; la ruta SQLite hace lo mismo dentro de su transacción inmediata. Los reintentos de pagos ya liquidados vuelven a validar importe, tx_id disponible y la invariancia del ledger antes de aceptar el recibo.
+- Las cancelaciones registran también su resultado terminal. Los cuerpos completos no se persisten.
+- La identidad de evento es derivada porque el contrato merchant consultado no documenta un ID único de entrega. Por ello la deduplicación se limita a una transición por factura y estado; no se afirma que equivalga a un identificador de entrega emitido por QvaPay.
+- **Pendiente:** política completa de eventos fuera de orden y reconciliación autenticada contra `POST /v2/transactions/:uuid`; pruebas de concurrencia PostgreSQL/SQLite; verificación runtime de la migración y del webhook en producción. No se han ejecutado pagos reales.
