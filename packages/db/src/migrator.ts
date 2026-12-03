@@ -1047,6 +1047,25 @@ CREATE INDEX IF NOT EXISTS provider_webhook_events_invoice_idx
   ON provider_webhook_events(invoice_id,received_at DESC);
 `) },
 
+  { id: "0048_qvapay_reconciliation_state", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS qvapay_reconciliation_state (
+  invoice_id TEXT PRIMARY KEY REFERENCES invoices(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','reconciled','attention')),
+  provider_status TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  next_attempt_at INTEGER NOT NULL,
+  last_checked_at INTEGER,
+  reconciled_at INTEGER,
+  lease_owner TEXT,
+  lease_expires_at INTEGER,
+  last_error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS qvapay_reconciliation_due_idx
+  ON qvapay_reconciliation_state(status,next_attempt_at,lease_expires_at);
+`) },
+
 ];
 
 export function migrateAee(sqlite: Database.Database) {
