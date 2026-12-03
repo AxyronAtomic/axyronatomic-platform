@@ -16,6 +16,7 @@ try {
   const existing = (await pool.query("SELECT id FROM users WHERE email=$1 LIMIT 1", [email])).rows[0];
   const now = new Date();
   const hash = await bcrypt.hash(password, 11);
+  let userId = existing?.id;
 
   if (existing) {
     await pool.query(
@@ -24,11 +25,30 @@ try {
     );
     console.log("admin_bootstrap_updated");
   } else {
+    userId = randomUUID();
     await pool.query(
       "INSERT INTO users(id,email,password_hash,role,status,email_verified_at,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,'admin','active',$4,$4,$4,$4)",
-      [randomUUID(), email, hash, now],
+      [userId, email, hash, now],
     );
     console.log("admin_bootstrap_created");
+  }
+
+  const freePlanId = "00000000-0000-4000-8000-000000000011";
+  const paid = await pool.query(
+    `SELECT 1 FROM subscriptions s
+     WHERE s.user_id=$1 AND s.status IN ('active','past_due')
+       AND s.current_period_end>$2 AND s.plan_id<>$3 LIMIT 1`,
+    [userId, now, freePlanId],
+  );
+  if (!paid.rowCount) {
+    await pool.query(
+      `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+       SELECT $1,$2,id,'active',$3,$4 FROM plans WHERE id=$5
+       ON CONFLICT(id) DO NOTHING`,
+      ["free:" + userId, userId, new Date("2100-01-01T00:00:00.000Z"), now, freePlanId],
+    );
+    const assigned = await pool.query("SELECT 1 FROM subscriptions WHERE id=$1 AND user_id=$2 AND plan_id=$3", ["free:" + userId, userId, freePlanId]);
+    if (!assigned.rowCount) throw new Error("free_plan_unavailable");
   }
 } finally {
   await pool.end();
