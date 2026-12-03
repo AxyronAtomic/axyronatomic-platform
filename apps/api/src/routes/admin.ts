@@ -1544,6 +1544,7 @@ async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId
     await cx.query("UPDATE support_refund_requests SET status='refunded',external_refund_reference=$1,refunded_by=$2,refunded_at=COALESCE(refunded_at,$3),updated_at=$3 WHERE ticket_id=$4 AND invoice_id=$5",
       [input.externalRefundReference,actorId,now,ticketId,invoice.id]);
     await cx.query("UPDATE support_tickets SET status='resolved',updated_at=$1 WHERE id=$2", [now,ticketId]);
+    await cx.query("UPDATE invoice_financial_cases SET status='recorded_externally',updated_by=$1,updated_at=$2 WHERE invoice_id=$3", [actorId,now,invoice.id]);
     return { idempotent:true,refundedCredits:0,subscriptionPeriodRevoked:true };
   }
   if (oldRefund?.status === "recorded_externally") throw new Error("subscription_refund_ledger_missing");
@@ -1653,6 +1654,7 @@ function recordSubscriptionInvoiceRefundSqlite(db: any, invoice: any, ticketId: 
   if(oldRefund?.status==="recorded_externally"&&totalCredits===0){
     db.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=COALESCE(refunded_at,?),updated_at=? WHERE ticket_id=? AND invoice_id=?").run(input.externalRefundReference,actorId,now.getTime(),now.getTime(),ticketId,invoice.id);
     db.prepare("UPDATE support_tickets SET status='resolved',updated_at=? WHERE id=?").run(now.getTime(),ticketId);
+    db.prepare("UPDATE invoice_financial_cases SET status='recorded_externally',updated_by=?,updated_at=? WHERE invoice_id=?").run(actorId,now.getTime(),invoice.id);
     return {idempotent:true,refundedCredits:0,subscriptionPeriodRevoked:true};
   }
   if(oldRefund?.status==="recorded_externally")throw new Error("subscription_refund_ledger_missing");
