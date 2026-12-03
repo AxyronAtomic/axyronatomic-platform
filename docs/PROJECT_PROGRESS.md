@@ -1,3 +1,13 @@
+### QvaPay: worker de conciliación automática — 2026-12-03
+
+- Añadido `qvapay_reconciliation_state` con migración PostgreSQL `0047_qvapay_reconciliation_state.sql` y SQLite `0048_qvapay_reconciliation_state`.
+- Nuevo worker `apps/api/src/lib/qvapay-reconciliation.ts`, integrado al ciclo de inicio/cierre de `node-server.ts`. Solo se ejecuta en PostgreSQL y cuando `AXYRON_QVAPAY_RECONCILIATION_ENABLED=true`.
+- La cola descubre facturas QvaPay pendientes y canceladas con UUID de proveedor, las reclama con leases `FOR UPDATE SKIP LOCKED`, consulta `POST /v2/transactions/:uuid`, valida UUID/remote_id/estado/importe y reusa el procesador de webhook para los estados terminales.
+- Los estados pendientes se vuelven a consultar con retraso configurable; errores del proveedor usan backoff acotado. Discrepancias de identidad/importe y pagos tardíos tras cancelación quedan en `attention`, sin conceder créditos automáticamente.
+- Añadido `GET /api/admin/qvapay/reconciliation-state` y visualización en el panel de Pagos.
+- Se normalizó la huella de evento por importe en centavos y se excluyó `tx_id` opcional de esa huella para que la entrega webhook y el polling autenticado representen el mismo evento; el `tx_id` sigue comparándose cuando ambos webhooks lo contienen.
+- **No ejecuté pruebas, builds, typechecks ni CI/Actions.** No hice pagos ni consultas autenticadas reales. La bandera aún requiere habilitación explícita en Railway; no afirmar worker activo hasta confirmarlo.
+
 ### QvaPay: recibos durables y deduplicación de eventos — 2026-12-03
 
 - Añadida la tabla `provider_webhook_events` mediante migración PostgreSQL `0046_qvapay_webhook_event_receipts.sql` y migración SQLite `0047_qvapay_webhook_event_receipts`.
