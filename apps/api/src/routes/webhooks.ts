@@ -46,13 +46,16 @@ function qvaPayEventKey(providerInvoiceId: string, status: string): string {
 }
 
 function qvaPayPayloadHash(body: any): string {
+  const amount = Number(body?.amount);
   const canonical = {
     transactionUuid: String(body?.transaction_uuid ?? "").trim(),
     remoteId: String(body?.remote_id ?? "").trim(),
     status: String(body?.status ?? "").trim().toLowerCase(),
-    amount: body?.amount == null ? null : String(body.amount),
-    txId: body?.tx_id == null ? null : String(body.tx_id).trim(),
+    amountCents: Number.isFinite(amount) ? Math.round(amount * 100) : null,
   };
+  // tx_id is optional in the authenticated detail response. Validate it separately
+  // on paid webhook replays when both copies contain it, but do not make the durable
+  // event fingerprint differ between provider polling and webhook delivery.
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
 
