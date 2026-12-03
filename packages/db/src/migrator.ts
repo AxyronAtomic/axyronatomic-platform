@@ -975,7 +975,7 @@ WHERE NOT EXISTS (
 CREATE TABLE IF NOT EXISTS core_usage_reservations (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  installation_id TEXT NOT NULL REFERENCES core_installations(id) ON DELETE CASCADE,
+  installation_id TEXT NOT NULL,
   period_key TEXT NOT NULL,
   agent_id TEXT NOT NULL,
   skill_id TEXT NOT NULL,
