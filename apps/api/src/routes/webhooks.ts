@@ -67,6 +67,13 @@ async function recordQvaPayEventPg(cx: any, input: {
      VALUES('qvapay',$1,$2,$3,$4,$5) ON CONFLICT(provider,event_key) DO NOTHING`,
     [qvaPayEventKey(input.providerInvoiceId, input.status), input.payloadHash, input.invoiceId, input.status, input.outcome],
   );
+  if (input.outcome === "settled_after_admin_authorization") {
+    await cx.query(
+      `UPDATE provider_webhook_events SET outcome=$1
+       WHERE provider='qvapay' AND event_key=$2 AND payload_hash=$3 AND outcome='rejected_after_cancellation'`,
+      [input.outcome, qvaPayEventKey(input.providerInvoiceId, input.status), input.payloadHash],
+    );
+  }
   const existing = (await cx.query(
     "SELECT payload_hash FROM provider_webhook_events WHERE provider='qvapay' AND event_key=$1 LIMIT 1",
     [qvaPayEventKey(input.providerInvoiceId, input.status)],
@@ -81,6 +88,12 @@ function recordQvaPayEventSqlite(sqlite: any, input: {
     `INSERT OR IGNORE INTO provider_webhook_events(provider,event_key,payload_hash,invoice_id,event_status,outcome,received_at)
      VALUES('qvapay',?,?,?,?,?,?)`,
   ).run(qvaPayEventKey(input.providerInvoiceId, input.status), input.payloadHash, input.invoiceId, input.status, input.outcome, Date.now());
+  if (input.outcome === "settled_after_admin_authorization") {
+    sqlite.prepare(
+      `UPDATE provider_webhook_events SET outcome=?
+       WHERE provider='qvapay' AND event_key=? AND payload_hash=? AND outcome='rejected_after_cancellation'`,
+    ).run(input.outcome, qvaPayEventKey(input.providerInvoiceId, input.status), input.payloadHash);
+  }
   const existing = sqlite.prepare(
     "SELECT payload_hash FROM provider_webhook_events WHERE provider='qvapay' AND event_key=? LIMIT 1",
   ).get(qvaPayEventKey(input.providerInvoiceId, input.status)) as { payload_hash?: string } | undefined;
@@ -290,7 +303,7 @@ webhooks.post("/qvapay", async (c) => {
         }
         notificationTarget = { userId: String(inv.user_id), invoiceId: String(inv.id), kind: String(inv.kind), credits: Math.trunc(credits) };
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice',$3,$4::jsonb,$5)`, [randomUUID(), inv.kind === "subscription" ? (meta.subscriptionAction === "renewal" ? "subscription.renewed" : "subscription.activated") : "webhook.qvapay.paid", inv.id, JSON.stringify({ providerInvoiceId, credits, subscriptionId }), new Date()]);
-        if (!(await recordQvaPayEventPg(cx, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: "settled" }))) {
+        if (!(await recordQvaPayEventPg(cx, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: meta.qvapayLatePaymentAuthorization ? "settled_after_admin_authorization" : "settled" }))) {
           throw new Error("webhook_event_replay_mismatch");
         }
       } else if (status === "cancelled") {
@@ -448,7 +461,7 @@ webhooks.post("/qvapay", async (c) => {
         id: randomUUID(), action: "webhook.qvapay.paid", targetType: "invoice",
         targetId: current.id, metaJson: JSON.stringify({ providerInvoiceId, credits: currentCredits }), createdAt: new Date(),
       }).run();
-      if (!recordQvaPayEventSqlite(state.sqlite, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(current.id), outcome: "settled" })) {
+      if (!recordQvaPayEventSqlite(state.sqlite, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(current.id), outcome: currentMeta.qvapayLatePaymentAuthorization ? "settled_after_admin_authorization" : "settled" })) {
         throw new Error("webhook_event_replay_mismatch");
       }
     }).immediate();
