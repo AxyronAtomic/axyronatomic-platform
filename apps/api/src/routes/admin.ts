@@ -1539,9 +1539,6 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
           }
           await cx.query("UPDATE support_refund_requests SET status='refunded',external_refund_reference=$1,refunded_by=$2,refunded_at=COALESCE(refunded_at,$3),updated_at=$3 WHERE ticket_id=$4 AND invoice_id=$5", [parsed.data.externalRefundReference,actorId,now,parsed.data.ticketId,invoiceId]);
           await cx.query("UPDATE support_tickets SET status='resolved',updated_at=$1 WHERE id=$2", [now,parsed.data.ticketId]);
-          state.sqlite.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=COALESCE(refunded_at,?),updated_at=? WHERE ticket_id=? AND invoice_id=?")
-            .run(parsed.data.externalRefundReference,actorId,now.getTime(),now.getTime(),parsed.data.ticketId,invoiceId);
-          state.sqlite.prepare("UPDATE support_tickets SET status='resolved',updated_at=? WHERE id=?").run(now.getTime(),parsed.data.ticketId);
           return { idempotent: true, refundedCredits: credits };
         }
 
@@ -1675,6 +1672,9 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
             || oldMeta.externalRefundReference !== parsed.data.externalRefundReference) {
             throw new Error("refund_idempotency_payload_mismatch");
           }
+          state.sqlite.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=COALESCE(refunded_at,?),updated_at=? WHERE ticket_id=? AND invoice_id=?")
+            .run(parsed.data.externalRefundReference,actorId,now.getTime(),now.getTime(),parsed.data.ticketId,invoiceId);
+          state.sqlite.prepare("UPDATE support_tickets SET status='resolved',updated_at=? WHERE id=?").run(now.getTime(),parsed.data.ticketId);
           return { idempotent: true, refundedCredits: credits };
         }
 
