@@ -1165,6 +1165,14 @@ admin.post("/subscriptions/:id/cancel", requirePermission("billing:manage"), asy
       const sub = (await cx.query(`SELECT id,user_id,plan_id,status FROM subscriptions WHERE id=$1 FOR UPDATE`, [subscriptionId])).rows[0];
       if (!sub || !["active", "past_due"].includes(String(sub.status))) return "not_cancellable" as const;
       await cx.query(`UPDATE subscriptions SET status='canceled' WHERE id=$1`, [subscriptionId]);
+      if (String(sub.plan_id) !== "00000000-0000-4000-8000-000000000011") {
+        await cx.query(
+          `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+           SELECT $1,$2,id,'active',$3,$4 FROM plans WHERE id=$5
+           ON CONFLICT(id) DO UPDATE SET status='active',current_period_end=EXCLUDED.current_period_end,plan_id=EXCLUDED.plan_id`,
+          ["free:" + String(sub.user_id), String(sub.user_id), new Date(4102444800000), now, "00000000-0000-4000-8000-000000000011"],
+        );
+      }
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.canceled_by_admin','subscription',$3,$4::jsonb,$5)`,
         [randomUUID(), actor.id, subscriptionId, JSON.stringify({ userId: sub.user_id, planId: sub.plan_id, previousStatus: sub.status, reason: parsed.data.reason }), now]);
       return "canceled" as const;
@@ -1190,6 +1198,14 @@ admin.post("/subscriptions/:id/cancel", requirePermission("billing:manage"), asy
       if (blocked) return "pending_invoice" as const;
       state.db.update(subscriptions).set({ status: "canceled" })
         .where(and(eq(subscriptions.id, subscriptionId), inArray(subscriptions.status, ["active", "past_due"]))).run();
+      if (sub.planId !== "00000000-0000-4000-8000-000000000011") {
+        state.sqlite.prepare(
+          `INSERT OR IGNORE INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+           SELECT ?,?,id,'active',?,? FROM plans WHERE id=?`,
+        ).run("free:" + sub.userId, sub.userId, 4102444800000, now.getTime(), "00000000-0000-4000-8000-000000000011");
+        state.sqlite.prepare("UPDATE subscriptions SET status='active',current_period_end=?,plan_id=? WHERE id=? AND user_id=?")
+          .run(4102444800000, "00000000-0000-4000-8000-000000000011", "free:" + sub.userId, sub.userId);
+      }
       state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: actor.id, action: "subscription.canceled_by_admin", targetType: "subscription", targetId: subscriptionId,
         metaJson: JSON.stringify({ userId: sub.userId, planId: sub.planId, previousStatus: sub.status, reason: parsed.data.reason }), createdAt: now }).run();
       return "canceled" as const;
