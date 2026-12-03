@@ -81,7 +81,7 @@ export function createQvaPayReconciliationRunner(
              reconciled_at=COALESCE(s.reconciled_at,now()),last_error=NULL,
              lease_owner=NULL,lease_expires_at=NULL,updated_at=now()
          FROM invoices i
-         WHERE s.invoice_id=i.id AND s.status='pending'
+         WHERE s.invoice_id=i.id AND s.status IN ('pending','attention')
            AND i.provider='qvapay' AND i.status='paid'`,
       );
       const claimed = await cx.query(`
