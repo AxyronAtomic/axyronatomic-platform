@@ -949,6 +949,10 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
       return c.json({ ok: false, error: "annual_subscription_requires_365_days", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     await tx(async (cx) => {
+      // Share the account lock used by subscription checkout and settlement.
+      // This prevents a manual assignment racing a just-paid subscription.
+      const accountLock = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [parsed.data.userId]);
+      if (accountLock.rowCount !== 1) throw new Error("subscription_user_not_found");
       if (parsed.data.status === "active") {
         // An administrator assignment replaces the user's current active
         // entitlement. Expire every previous paid subscription before inserting
