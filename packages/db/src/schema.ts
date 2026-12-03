@@ -120,6 +120,20 @@ export const invoices = sqliteTable("invoices", {
   providerInvoiceUnique: uniqueIndex("invoices_provider_invoice_unique").on(t.providerInvoiceId).where(sql`${t.providerInvoiceId} is not null`),
 }));
 
+export const invoiceFinancialCases = sqliteTable("invoice_financial_cases", {
+  invoiceId: text("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "RESTRICT" }),
+  caseType: text("case_type", { enum: ["refund", "chargeback"] }).notNull(),
+  status: text("status", { enum: ["approved", "pending_credit_review", "recorded_externally", "chargeback_open", "chargeback_lost", "chargeback_won", "rejected"] }).notNull(),
+  externalReference: text("external_reference").notNull(),
+  reason: text("reason").notNull(),
+  supportTicketId: text("support_ticket_id").references(() => supportTickets.id, { onDelete: "RESTRICT" }),
+  createdBy: text("created_by").references(() => users.id, { onDelete: "SET NULL" }),
+  updatedBy: text("updated_by").references(() => users.id, { onDelete: "SET NULL" }),
+  ledgerId: text("ledger_id"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const subscriptionPeriodRevocations = sqliteTable("subscription_period_revocations", {
   invoiceId: text("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "RESTRICT" }),
   subscriptionId: text("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "RESTRICT" }),
