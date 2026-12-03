@@ -2096,7 +2096,7 @@ admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), asyn
     decision:z.enum(["open","won","lost"]),
     externalReference:z.string().trim().min(6).max(200),
     reason:z.string().trim().min(3).max(1000),
-    evidenceReference:z.string().trim().min(6).max(500).optional(),
+    evidenceReference:z.string().trim().min(6).max(500),
   }).strict().safeParse(body.data);
   if(!parsed.success)return c.json({ok:false,error:"invalid_input",...requestId},400);
   const actorId=c.get("user").id,now=new Date(),nowMs=now.getTime();
@@ -2113,6 +2113,9 @@ admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), asyn
         : (await cx.query("SELECT * FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId])).rows[0];
       if(!invoice)throw new Error("invoice_not_found");
       if(invoice.status!=="paid")throw new Error("invoice_not_paid");
+      if(String(invoice.currency).toUpperCase()!=="USD"||!Number.isSafeInteger(Number(invoice.amount_cents))||Number(invoice.amount_cents)<=0)throw new Error("chargeback_invoice_amount_not_supported");
+      if(invoice.kind==="credits"&&(invoice.provider!=="qvapay"||!invoice.provider_invoice_id))throw new Error("chargeback_invoice_not_supported");
+      if(invoice.kind==="subscription"&&!["qvapay","trust_wallet"].includes(String(invoice.provider)))throw new Error("chargeback_invoice_not_supported");
       let financialCase=sqlite
         ? cx.prepare("SELECT * FROM invoice_financial_cases WHERE invoice_id=?").get(invoiceId)
         : (await cx.query("SELECT * FROM invoice_financial_cases WHERE invoice_id=$1 FOR UPDATE",[invoiceId])).rows[0];
@@ -2167,7 +2170,6 @@ admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), asyn
         if(!sub)throw new Error("subscription_refund_subscription_mismatch");
         let grantKey="";
         if(invoice.provider==="qvapay"&&invoice.provider_invoice_id)grantKey="qvapay:"+invoice.provider_invoice_id;
-        else if(invoice.provider==="wallet")grantKey="wallet-plan-grant:"+invoiceId;
         else if(invoice.provider==="trust_wallet"){
           const receipts=sqlite?cx.prepare("SELECT network,tx_hash FROM crypto_payment_receipts WHERE invoice_id=? AND user_id=? AND status='confirmed'").all(invoiceId,invoice.user_id):(await cx.query("SELECT network,tx_hash FROM crypto_payment_receipts WHERE invoice_id=$1 AND user_id=$2 AND status='confirmed'",[invoiceId,invoice.user_id])).rows;
           if(receipts.length!==1)throw new Error("subscription_refund_payment_receipt_ambiguous");
@@ -2219,7 +2221,7 @@ admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), asyn
     return c.json({ok:true,invoiceId,decision:parsed.data.decision,...result,...requestId},result.pendingCreditReview?202:200);
   }catch(error){
     const code=String((error as Error)?.message??"");
-    const conflict=["invoice_not_paid","invoice_financial_case_conflict","chargeback_case_not_open","chargeback_invoice_not_supported","invoice_credit_metadata_invalid","invoice_credit_grant_mismatch","subscription_refund_period_unverifiable","subscription_refund_subscription_mismatch","subscription_refund_payment_receipt_ambiguous","subscription_refund_payment_receipt_mismatch","subscription_refund_initial_grant_mismatch","subscription_refund_period_invoice_ambiguous","subscription_refund_annual_grant_mismatch","subscription_refund_annual_grant_ambiguous","subscription_refund_revocation_conflict","chargeback_credit_total_invalid","chargeback_idempotency_conflict","ledger_balance_invariant_failed"].includes(code);
+    const conflict=["invoice_not_paid","invoice_financial_case_conflict","chargeback_case_not_open","chargeback_invoice_not_supported","chargeback_invoice_amount_not_supported","invoice_credit_metadata_invalid","invoice_credit_grant_mismatch","subscription_refund_period_unverifiable","subscription_refund_subscription_mismatch","subscription_refund_payment_receipt_ambiguous","subscription_refund_payment_receipt_mismatch","subscription_refund_initial_grant_mismatch","subscription_refund_period_invoice_ambiguous","subscription_refund_annual_grant_mismatch","subscription_refund_annual_grant_ambiguous","subscription_refund_revocation_conflict","chargeback_credit_total_invalid","chargeback_idempotency_conflict","ledger_balance_invariant_failed"].includes(code);
     if(code==="invoice_not_found")return c.json({ok:false,error:code,...requestId},404);
     if(conflict)return c.json({ok:false,error:code,...requestId},409);
     throw error;
