@@ -85,18 +85,6 @@ export const subscriptions = sqliteTable("subscriptions", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-export const subscriptionPeriodRevocations = sqliteTable("subscription_period_revocations", {
-  invoiceId: text("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "RESTRICT" }),
-  subscriptionId: text("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "RESTRICT" }),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "RESTRICT" }),
-  periodStart: integer("period_start", { mode: "timestamp_ms" }).notNull(),
-  periodEnd: integer("period_end", { mode: "timestamp_ms" }).notNull(),
-  reason: text("reason").notNull(),
-  externalRefundReference: text("external_refund_reference").notNull(),
-  revokedBy: text("revoked_by").references(() => users.id, { onDelete: "SET NULL" }),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-});
-
 export const creditLedger = sqliteTable("credit_ledger", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id),
@@ -131,6 +119,18 @@ export const invoices = sqliteTable("invoices", {
 }, (t) => ({
   providerInvoiceUnique: uniqueIndex("invoices_provider_invoice_unique").on(t.providerInvoiceId).where(sql`${t.providerInvoiceId} is not null`),
 }));
+
+export const subscriptionPeriodRevocations = sqliteTable("subscription_period_revocations", {
+  invoiceId: text("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "RESTRICT" }),
+  subscriptionId: text("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "RESTRICT" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "RESTRICT" }),
+  periodStart: integer("period_start", { mode: "timestamp_ms" }).notNull(),
+  periodEnd: integer("period_end", { mode: "timestamp_ms" }).notNull(),
+  reason: text("reason").notNull(),
+  externalRefundReference: text("external_refund_reference").notNull(),
+  revokedBy: text("revoked_by").references(() => users.id, { onDelete: "SET NULL" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 export const gpuJobs = sqliteTable("gpu_jobs", {
   id: text("id").primaryKey(),
