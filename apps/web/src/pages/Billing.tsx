@@ -201,7 +201,10 @@ export function Billing() {
       // invoice for the same plan/network/asset before the first one is settled.
       setMessage("Factura creada. Envía exactamente el importe indicado y la red seleccionada.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "No se pudo crear la factura cripto.");
+      const reason = error instanceof Error ? error.message : "";
+      setMessage(reason === "offer_no_longer_available"
+        ? "La promoción cambió o agotó sus plazas antes de completar la compra. No se creó la factura; actualiza los planes y vuelve a intentarlo."
+        : reason || "No se pudo crear la factura cripto.");
     } finally { setCryptoBusy(false); }
   }
 
