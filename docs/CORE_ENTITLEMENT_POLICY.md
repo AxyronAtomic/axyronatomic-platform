@@ -100,3 +100,11 @@ No plan's agent/skill/tool matrix should be populated until the exact catalog an
 
 - Per-user numeric quota overrides are clamped to the plan ceiling, and advanced-security override features are intersected with the plan's allowed feature list; user overrides cannot widen the purchased plan.
 - PostgreSQL migration `0045_core_usage_reservations.sql` and SQLite migration `0045_core_usage_reservations` store durable usage reservations. Usage rows retain their history when an installation is removed.
+
+
+### Wallet credits and paid model usage
+
+- The user's `credit_ledger` balance is the single spendable wallet balance for paid model usage. Chat inference already checks `ledger().getBalance(userId)` and creates a durable credit reservation through the existing inference ledger before provider execution; settlement records actual consumption/refunds through that same ledger.
+- `creditsPerPeriod` is not a separate Core allowance and must not be used to cap inference independently of the wallet. Core inference no longer applies that duplicate per-period credit ceiling. The actual wallet balance and reservation ledger decide whether a paid model request can proceed.
+- `modelCostUsdPerPeriod` remains a separate provider-cost safety ceiling, not a second user credit balance.
+- Plan checkout currently uses the configured external payment flows (QvaPay/Trust Wallet). Paying for a subscription directly from the user's existing wallet balance is a distinct billing workflow and remains to be implemented; it must debit the same ledger atomically and grant the plan only after the debit is committed. Do not simulate this by changing the displayed balance or by granting subscription credits early.
