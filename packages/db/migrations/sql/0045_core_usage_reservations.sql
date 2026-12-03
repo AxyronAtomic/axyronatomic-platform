@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS core_usage_reservations (
   id text PRIMARY KEY,
   user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  installation_id text NOT NULL REFERENCES core_installations(id) ON DELETE CASCADE,
+  installation_id text NOT NULL,
   period_key text NOT NULL,
   agent_id text NOT NULL,
   skill_id text NOT NULL,
