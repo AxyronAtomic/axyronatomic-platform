@@ -61,7 +61,7 @@ export function createQvaPayReconciliationRunner(
         `INSERT INTO qvapay_reconciliation_state(invoice_id,status,next_attempt_at,created_at,updated_at)
          SELECT i.id,'pending',now(),now(),now()
          FROM invoices i
-         WHERE i.provider='qvapay' AND i.status='pending' AND i.provider_invoice_id IS NOT NULL
+         WHERE i.provider='qvapay' AND i.status IN ('pending','canceled') AND i.provider_invoice_id IS NOT NULL
          ON CONFLICT(invoice_id) DO NOTHING`,
       );
       const claimed = await cx.query(
@@ -72,7 +72,7 @@ export function createQvaPayReconciliationRunner(
            WHERE s.status='pending'
              AND s.next_attempt_at<=now()
              AND (s.lease_expires_at IS NULL OR s.lease_expires_at<=now())
-             AND i.provider='qvapay' AND i.status='pending'
+             AND i.provider='qvapay' AND i.status IN ('pending','canceled')
              AND i.provider_invoice_id IS NOT NULL
            ORDER BY s.next_attempt_at ASC,s.invoice_id ASC
            LIMIT $1
