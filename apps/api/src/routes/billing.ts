@@ -1305,7 +1305,7 @@ billing.post("/subscriptions/:id/renew-intent", async (c) => {
     return c.json({ ok: true, ...invoice, message: "Renewal is manual: the period advances only after verified payment confirmation.", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
-    if (reason === "subscription_renewal_state_changed" || reason === "plan_credit_allowance_not_configured" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_billable") {
+    if (reason === "subscription_renewal_state_changed" || reason === "plan_credit_allowance_not_configured" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_billable" || reason === "offer_no_longer_available") {
       return c.json({ ok: false, error: reason, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     return c.json({ ok: false, error: "subscription_renewal_invoice_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
