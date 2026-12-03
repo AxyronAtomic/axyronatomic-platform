@@ -105,7 +105,7 @@ function mergeCoreUsageLimits(planRaw: unknown, overrideRaw: unknown): Record<st
   };
   const plan=parse(planRaw), override=parse(overrideRaw);
   const out={...plan};
-  for(const key of ["creditsPerPeriod","modelCostUsdPerPeriod"]) {
+  for(const key of ["modelCostUsdPerPeriod"]) {
     if(typeof override[key]==="number" && Number.isFinite(override[key])) {
       out[key]=Math.min(typeof plan[key]==="number" && Number.isFinite(plan[key]) ? plan[key] : 0,override[key]);
     }
@@ -143,11 +143,9 @@ async function enforceCoreInferenceUsage(userId: string, estimatedCredits: numbe
       ];
   const limits=mergeCoreUsageLimits(plan.rows[0]?.limits_json,user.rows[0]?.limits_json);
   const periodStart=coreUsagePeriodStart(limits.period,now);
-  const creditLimit=Number(limits.creditsPerPeriod);
   const costLimit=Number(limits.modelCostUsdPerPeriod);
   const requestCostCeiling=Number(process.env.NANOGPT_MAX_COST_USD_PER_REQUEST);
-  if(!periodStart || !Number.isSafeInteger(creditLimit) || creditLimit<=0
-    || !Number.isFinite(costLimit) || costLimit<=0
+  if(!periodStart || !Number.isFinite(costLimit) || costLimit<=0
     || !Number.isFinite(requestCostCeiling) || requestCostCeiling<=0) {
     return {ok:false,error:"core_model_usage_limits_not_configured",status:403};
   }
@@ -177,7 +175,6 @@ async function enforceCoreInferenceUsage(userId: string, estimatedCredits: numbe
          JOIN conversations cv ON cv.id=json_extract(j.request_json,'$.conversationId')
          WHERE j.user_id=? AND cv.title LIKE 'AXYRON-CORE %' AND j.created_at>=?`,
       ).get(requestCostCeiling,requestCostCeiling,userId,periodStart.getTime()) as any;
-  if(Number(usage?.credits ?? 0)+estimatedCredits>creditLimit) return {ok:false,error:"core_period_credit_limit_reached",status:429};
   if(Number(usage?.model_cost ?? 0)+requestCostCeiling>costLimit) return {ok:false,error:"core_period_model_cost_limit_reached",status:429};
   return {ok:true};
 }
