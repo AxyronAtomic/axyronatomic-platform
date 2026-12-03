@@ -340,7 +340,7 @@ async function api(key, o = {}) {
   if (key === 'payments' && method === 'POST' && /\/reconcile$/.test(path)) {
     const id = path.replace(/^\//, '').replace(/\/reconcile$/, '');
     if (!id) throw new ApiError(400, 'Factura no válida.', 'invalid_input');
-    const result = await request('/admin/invoices/' + encodeURIComponent(id) + '/reconcile', { method: 'POST' });
+    const result = await request('/admin/invoices/' + encodeURIComponent(id) + '/reconcile', { method: 'POST', body: o.body });
     summaryCache.clear();
     return result;
   }
