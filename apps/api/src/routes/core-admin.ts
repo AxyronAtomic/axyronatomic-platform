@@ -138,7 +138,7 @@ async function loadCoreCatalog(): Promise<Map<string, CoreCatalogSubject>> {
     ? (await pg().query(`SELECT subject_type,subject_id,name,parent_agent_id,domain,risk_level,
         allowed_tools_json,review_required,source_version FROM core_catalog_subjects`)).rows
     : state.sqlite.prepare(`SELECT subject_type,subject_id,name,parent_agent_id,domain,risk_level,
-        allowed_tools_json,review_required FROM core_catalog_subjects`).all() as CoreCatalogSubject[];
+        allowed_tools_json,review_required,source_version FROM core_catalog_subjects`).all() as CoreCatalogSubject[];
   return new Map(rows.map(row => [row.subject_type + ":" + row.subject_id, row]));
 }
 function validateCoreCatalogRules(
