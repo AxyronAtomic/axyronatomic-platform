@@ -536,6 +536,13 @@ admin.get("/crypto-reconciliation", requirePermission("billing:manage"), async (
 admin.post("/invoices/:id/reconcile", requirePermission("billing:manage"), async (c) => {
   const invoiceId = c.req.param("id");
   if (!z.string().uuid().safeParse(invoiceId).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  const authorization = z.object({
+    authorizeLatePayment: z.boolean().optional(),
+    reason: z.string().trim().min(3).max(500).optional(),
+  }).strict().safeParse(bodyRes.data ?? {});
+  if (!authorization.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   let invoice: any;
   if (isPg()) {
     invoice = (await pg().query(`SELECT * FROM invoices WHERE id=$1 LIMIT 1`, [invoiceId])).rows[0];
@@ -545,7 +552,11 @@ admin.post("/invoices/:id/reconcile", requirePermission("billing:manage"), async
   if (!invoice) return c.json({ ok: false, error: "invoice_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   const providerInvoiceId = invoice.provider_invoice_id ?? invoice.providerInvoiceId;
   if (invoice.provider !== "qvapay" || !providerInvoiceId) return c.json({ ok: false, error: "invoice_provider_reference_missing", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
-  if (invoice.status !== "pending") return c.json({ ok: false, error: "invoice_not_pending", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+  const latePayment = invoice.status === "canceled";
+  if (invoice.status !== "pending" && !latePayment) return c.json({ ok: false, error: "invoice_not_reconcilable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+  if (latePayment && (authorization.data.authorizeLatePayment !== true || !authorization.data.reason)) {
+    return c.json({ ok: false, error: "late_payment_requires_explicit_authorization_and_reason", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  }
 
   const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
   if (!auth || auth.mode !== "app") return c.json({ ok: false, error: "qvapay_app_credentials_required", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
@@ -580,6 +591,77 @@ admin.post("/invoices/:id/reconcile", requirePermission("billing:manage"), async
   const expectedCents = Number(invoice.amount_cents ?? invoice.amountCents);
   if (!Number.isFinite(amount) || Math.round(amount * 100) !== expectedCents) {
     return c.json({ ok: false, error: "qvapay_amount_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+  }
+  if (latePayment && String(transaction.status).trim().toLowerCase() !== "paid") {
+    return c.json({ ok: false, error: "late_payment_provider_status_not_paid", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+  }
+
+  // A canceled invoice can be reopened only after an administrator explicitly
+  // authorizes it and the authenticated provider lookup proves a matching payment.
+  // Persist the authorization and its reason before entering the shared settlement
+  // processor; the invoice/ledger transition itself remains atomic in the webhook.
+  if (latePayment) {
+    const actorId = c.get("user").id;
+    const reason = authorization.data.reason!;
+    const authorizedAt = new Date();
+    if (isPg()) {
+      const transition = await tx(async (cx) => {
+        const current = (await cx.query("SELECT id,status,meta_json FROM invoices WHERE id=$1 FOR UPDATE", [invoiceId])).rows[0];
+        if (!current) return "not_found" as const;
+        if (String(current.status) === "pending") return "already_authorized" as const;
+        if (String(current.status) !== "canceled") return "state_conflict" as const;
+        const currentMeta = current.meta_json && typeof current.meta_json === "object" ? current.meta_json
+          : current.meta_json ? JSON.parse(String(current.meta_json)) : {};
+        const authorizationMeta = {
+          ...currentMeta,
+          qvapayLatePaymentAuthorization: {
+            actorId, reason, authorizedAt: authorizedAt.toISOString(),
+            providerInvoiceId: String(transaction.uuid), providerStatus: "paid",
+            verifiedAmountCents: expectedCents,
+          },
+        };
+        await cx.query("UPDATE invoices SET status='pending',meta_json=$1::jsonb WHERE id=$2 AND status='canceled'",
+          [JSON.stringify(authorizationMeta), invoiceId]);
+        await cx.query(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+           VALUES($1,$2,'qvapay.late_payment_authorized','invoice',$3,$4::jsonb,$5)`,
+          [randomUUID(), actorId, invoiceId, JSON.stringify({
+            providerInvoiceId: String(transaction.uuid), providerStatus: "paid",
+            verifiedAmountCents: expectedCents, reason,
+          }), authorizedAt],
+        );
+        return "authorized" as const;
+      });
+      if (transition === "not_found") return c.json({ ok: false, error: "invoice_not_found" }, 404);
+      if (transition === "state_conflict") return c.json({ ok: false, error: "invoice_state_conflict" }, 409);
+    } else {
+      const transition = state.sqlite.transaction(() => {
+        const current = state.sqlite.prepare("SELECT id,status,meta_json FROM invoices WHERE id=?").get(invoiceId) as any;
+        if (!current) return "not_found" as const;
+        if (String(current.status) === "pending") return "already_authorized" as const;
+        if (String(current.status) !== "canceled") return "state_conflict" as const;
+        const currentMeta = current.meta_json ? JSON.parse(String(current.meta_json)) : {};
+        const authorizationMeta = {
+          ...currentMeta,
+          qvapayLatePaymentAuthorization: {
+            actorId, reason, authorizedAt: authorizedAt.toISOString(),
+            providerInvoiceId: String(transaction.uuid), providerStatus: "paid",
+            verifiedAmountCents: expectedCents,
+          },
+        };
+        state.sqlite.prepare("UPDATE invoices SET status='pending',meta_json=? WHERE id=? AND status='canceled'")
+          .run(JSON.stringify(authorizationMeta), invoiceId);
+        state.sqlite.prepare(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+           VALUES(?,?,?,?,?,?,?)`,
+        ).run(randomUUID(), actorId, "qvapay.late_payment_authorized", "invoice", invoiceId,
+          JSON.stringify({ providerInvoiceId: String(transaction.uuid), providerStatus: "paid", verifiedAmountCents: expectedCents, reason }),
+          authorizedAt.getTime());
+        return "authorized" as const;
+      }).immediate();
+      if (transition === "not_found") return c.json({ ok: false, error: "invoice_not_found" }, 404);
+      if (transition === "state_conflict") return c.json({ ok: false, error: "invoice_state_conflict" }, 409);
+    }
   }
 
   // Re-enter the same signed webhook processor after server-side provider verification;
