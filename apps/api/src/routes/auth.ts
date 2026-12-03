@@ -81,6 +81,44 @@ function oauthFailure(c: any, provider: OAuthProvider, code: string) {
   c.header("Set-Cookie", clearOAuthCookie(provider));
   return c.redirect(OAUTH_WEB_URL + "/oauth/callback/#error=" + encodeURIComponent(code), 302);
 }
+const FREE_PLAN_ID = "00000000-0000-4000-8000-000000000011";
+const FREE_SUBSCRIPTION_END_MS = 4102444800000; // 2100-01-01 UTC
+
+async function ensureFreeSubscriptionPg(cx: any, userId: string, now: Date) {
+  const paid = await cx.query(
+    `SELECT 1 FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+     WHERE s.user_id=$1 AND s.status IN ('active','past_due')
+       AND s.current_period_end>$2 AND p.id<>$3 LIMIT 1`,
+    [userId, now, FREE_PLAN_ID],
+  );
+  if (paid.rowCount) return;
+  await cx.query(
+    `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+     SELECT $1,$2,id,'active',$3,$4 FROM plans WHERE id=$5
+     ON CONFLICT(id) DO NOTHING`,
+    ["free:" + userId, userId, new Date(FREE_SUBSCRIPTION_END_MS), now, FREE_PLAN_ID],
+  );
+  const exists = await cx.query("SELECT 1 FROM subscriptions WHERE id=$1 AND user_id=$2 AND plan_id=$3", ["free:" + userId, userId, FREE_PLAN_ID]);
+  if (!exists.rowCount) throw new Error("free_plan_unavailable");
+}
+
+function ensureFreeSubscriptionSqlite(userId: string, now: Date) {
+  const paid = state.sqlite.prepare(
+    `SELECT 1 FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+     WHERE s.user_id=? AND s.status IN ('active','past_due')
+       AND s.current_period_end>? AND p.id<>? LIMIT 1`,
+  ).get(userId, now.getTime(), FREE_PLAN_ID);
+  if (paid) return;
+  state.sqlite.prepare(
+    `INSERT OR IGNORE INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+     SELECT ?,?,id,'active',?,? FROM plans WHERE id=?`,
+  ).run("free:" + userId, userId, FREE_SUBSCRIPTION_END_MS, now.getTime(), FREE_PLAN_ID);
+  const exists = state.sqlite.prepare(
+    "SELECT 1 FROM subscriptions WHERE id=? AND user_id=? AND plan_id=?",
+  ).get("free:" + userId, userId, FREE_PLAN_ID);
+  if (!exists) throw new Error("free_plan_unavailable");
+}
+
 async function completeOAuthLogin(provider: OAuthProvider, providerUserId: string, email: string, displayName: string | null, mode: "login" | "register") {
   await ensureOAuthSchema();
   const now = new Date();
@@ -112,6 +150,7 @@ async function completeOAuthLogin(provider: OAuthProvider, providerUserId: strin
         if (!confirmed || confirmed.user_id !== linked.id) throw new Error("oauth_identity_conflict");
       }
       if (linked.status !== "active") throw new Error("oauth_account_unavailable");
+      await ensureFreeSubscriptionPg(cx, String(linked.id), now);
       authenticatedUserId = String(linked.id);
       await cx.query("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)", [sessionId, linked.id, hashToken(token), new Date(now.getTime() + 7 * 86400_000), now]);
       await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.oauth_login','user',$2,$3::jsonb,$4)", [randomUUID(), linked.id, JSON.stringify({ provider }), now]);
@@ -137,6 +176,7 @@ async function completeOAuthLogin(provider: OAuthProvider, providerUserId: strin
         if (!confirmed || confirmed.user_id !== linked.id) throw new Error("oauth_identity_conflict");
       }
       if (linked.status !== "active") throw new Error("oauth_account_unavailable");
+      ensureFreeSubscriptionSqlite(String(linked.id), now);
       authenticatedUserId = String(linked.id);
       state.sqlite.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)").run(sessionId, linked.id, hashToken(token), now.getTime() + 7 * 86400_000, now.getTime());
       state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'user.oauth_login','user',?,?,?)").run(randomUUID(), linked.id, linked.id, JSON.stringify({ provider }), now.getTime());
@@ -239,6 +279,7 @@ auth.post("/register", async (c) => {
     try {
       await tx(async (cx) => {
         await cx.query(`INSERT INTO users(id,email,display_name,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,$4,'user','active',$5,$5,$5)`, [id, email, parsed.data.displayName ?? null, passwordHash, now]);
+        await ensureFreeSubscriptionPg(cx, id, now);
         await cx.query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,'email_verify',$3,$4,$5)`, [randomUUID(), id, hashToken(token), new Date(now.getTime()+24*3600_000), now]);
         await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.registered','user',$2,$3::jsonb,$4)`, [randomUUID(), id, JSON.stringify({ emailVerificationPending: true }), now]);
       });
@@ -259,6 +300,7 @@ auth.post("/register", async (c) => {
   const passwordHash = await hashPasswordAsync(parsed.data.password);
   state.sqlite.transaction(() => {
     state.db.insert(users).values({ id, email, displayName: parsed.data.displayName ?? null, passwordHash, role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
+    ensureFreeSubscriptionSqlite(id, now);
     state.db.insert(authTokens).values({ id: randomUUID(), userId: id, kind: "email_verify", tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 24 * 3600_000), createdAt: now }).run();
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
   }).immediate();
