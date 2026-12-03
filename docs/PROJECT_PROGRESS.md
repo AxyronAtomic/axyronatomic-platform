@@ -898,7 +898,7 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Paid checkout and QvaPay settlement no longer mistake the Free subscription for an existing paid subscription. Verified paid activation expires the Free assignment; administrator assignment of an active paid plan performs the same transition.
 - Updated `docs/CORE_ENTITLEMENT_POLICY.md` with the implemented behavior and boundaries.
 - **No tests, typechecks, or builds were run.** The configured Railway automatic deployment path remains in effect; no manual deployment action was requested or performed.
-- **Still open:** restore Free immediately on paid cancellation/expiry without waiting for the next successful login; synchronize the authoritative Core runtime catalog; enforce the plan ceiling at every agent/skill/tool dispatch; and connect usage limits to durable service-boundary accounting. Do not populate plan capability matrices with guessed catalog IDs or tiers.
+- **Status update:** Free restoration on paid cancellation is now implemented; the catalog snapshot is synchronized and validated for new grants; plan ceilings are checked at catalog agent/skill dispatch and tool execution. Remaining catalog work is automated cross-repository synchronization and review of historical grants.
 
 
 ### Cyber-Core entitlement catalog and dispatch enforcement — 2026-12-03
@@ -914,3 +914,15 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - **Still open:** this is a versioned cross-repository snapshot, not a live feed; synchronize on Core catalog changes. Existing historical grants are not migrated/reclassified automatically. Usage quotas (period counters, credits/model cost, storage/retention, concurrency, advanced security) remain stored but not enforced at their service boundaries. The special Platform inference agent is not part of the 80-agent catalog and needs an explicit, reviewed entitlement mapping before relying on direct-agent plan rules.
 
 - Additional Free-tier hardening: stale active/past_due paid subscriptions are expired before Free restoration; all QvaPay and Trust Wallet checkout/settlement guards ignore Free and expired paid rows; confirmed crypto subscription activation expires Free; user/admin paid-plan cancellation restores Free immediately; production admin bootstrap scripts also assign Free; the Billing UI no longer shows renewal/cancel actions for Free.
+
+
+### Cyber-Core durable quotas and model usage caps — 2026-12-03
+
+- Added PostgreSQL migration `0045_core_usage_reservations.sql` and SQLite migration `0045_core_usage_reservations`. Reservation history is retained even if an installation is removed.
+- Added `POST /api/core/usage/reservations`, `POST /api/core/usage/reservations/:id/settle`, and `GET /api/core/usage?installationId=...`.
+- Request/execution quotas and `maxConcurrentExecutions` are checked transactionally with per-user serialization against the active paid entitlement. Stale reservations older than four hours no longer occupy concurrency slots; their attempted request/execution units remain counted for the period.
+- Cyber-Core `PlatformCapabilitySet` now has fail-closed usage callbacks; `CorePlatformConnection` binds those callbacks to the authenticated installation and API session. `CatalogTaskAgent` reserves before dispatch and settles after completion/failure.
+- Per-user numeric quota overrides are clamped to the plan ceiling; advanced-security feature overrides are intersected with plan-allowed features.
+- Core-originated NanoGPT chat (conversation title prefix `AXYRON-CORE `) now requires an active paid Core entitlement and preflights period credit/model-cost ceilings using `NANOGPT_MAX_COST_USD_PER_REQUEST`; the existing ledger still reserves estimated credits before inference. These per-period model checks still need a transaction-level reservation to eliminate races between simultaneous inference requests.
+- **Still open:** transactionally reserve per-period model credits/USD across concurrent chat requests; enforce storage-byte limits, log retention, and advanced-security feature gates at their owning services; automatically synchronize the Core catalog when its source changes; reclassify historical grants; review the special Platform inference agent mapping.
+- No tests, typechecks, or builds were run. The configured Railway automatic deployment remains enabled for `main` as chosen by the project owner.
