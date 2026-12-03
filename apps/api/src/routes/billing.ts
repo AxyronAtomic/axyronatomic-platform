@@ -85,7 +85,6 @@ function assertOfferAvailableInTransaction(
   cx: any,
   plan: any,
   resolved: any,
-  now: Date,
   code?: string,
 ): Promise<void> | void {
   if (!resolved?.promo || !resolved.offerId) return;
@@ -94,7 +93,9 @@ function assertOfferAvailableInTransaction(
     if (!offer) throw new Error("offer_no_longer_available");
     const max = offerMaxRedemptions(offer);
     if (max !== null && used >= max) throw new Error("offer_no_longer_available");
-    const current = resolvePlanPrice(plan, [offer], now.getTime(), { code });
+    // Evaluate the offer after acquiring the lock, not at request start: a
+    // transaction may have waited long enough for the offer window to close.
+    const current = resolvePlanPrice(plan, [offer], Date.now(), { code });
     if (!current.promo || current.offerId !== id || current.finalCents !== resolved.finalCents) {
       throw new Error("offer_no_longer_available");
     }
@@ -487,7 +488,7 @@ async function createSubscriptionInvoice(
             throw new Error("subscription_renewal_state_changed");
           }
         }
-        await assertOfferAvailableInTransaction(cx, plan, resolved, now, promoCode);
+        await assertOfferAvailableInTransaction(cx, plan, resolved, promoCode);
         await cx.query(
           `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
            VALUES($1,$2,'subscription',$3,'USD','pending','qvapay',$4,$5::jsonb,$6)`,
@@ -527,7 +528,7 @@ async function createSubscriptionInvoice(
             throw new Error("subscription_renewal_state_changed");
           }
         }
-        assertOfferAvailableInTransaction(null, plan, resolved, now, promoCode);
+        assertOfferAvailableInTransaction(null, plan, resolved, promoCode);
         state.db.insert(invoices).values({
           id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
           status: "pending", provider: "qvapay", idempotencyKey,
@@ -762,7 +763,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
           [userId],
         );
         if (pendingInvoice.rowCount) throw new Error("pending_subscription_invoice_exists");
-        await assertOfferAvailableInTransaction(cx, plan, resolved, now, parsed.data.promoCode);
+        await assertOfferAvailableInTransaction(cx, plan, resolved, parsed.data.promoCode);
         if (!renewalSubscription) {
           const active = await cx.query(
             "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') AND plan_id<>'00000000-0000-4000-8000-000000000011' AND current_period_end>NOW() LIMIT 1", [userId],
@@ -787,7 +788,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
             .find((item: any) => (item.status === "active" || item.status === "past_due") && item.planId !== FREE_PLAN_ID && new Date(item.currentPeriodEnd).getTime() > Date.now());
           if (active) throw new Error("active_subscription_exists");
         }
-        assertOfferAvailableInTransaction(null, plan, resolved, now, parsed.data.promoCode);
+        assertOfferAvailableInTransaction(null, plan, resolved, parsed.data.promoCode);
         state.db.insert(invoices).values({
           id: invoiceId, userId, kind: "subscription", amountCents, currency: "USD",
           status: "pending", provider: "trust_wallet", idempotencyKey, metaJson: meta, createdAt: now,
@@ -1153,7 +1154,7 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
           || String(locked.currency).toUpperCase() !== String(plan.currency ?? "USD").toUpperCase()
           || String(locked.interval).toLowerCase() !== interval
           || Number(locked.included_credits) !== includedCredits) throw new Error("plan_pricing_changed");
-        await assertOfferAvailableInTransaction(cx, plan, resolved, now, parsed.data.promoCode);
+        await assertOfferAvailableInTransaction(cx, plan, resolved, parsed.data.promoCode);
         await cx.query("UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id<>$2 AND status IN ('active','past_due') AND current_period_end<=NOW()", [userId, FREE_PLAN_ID]);
         const pending = await cx.query("SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','') IS NULL OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1", [userId]);
         if (pending.rowCount) throw new Error("pending_subscription_invoice_exists");
@@ -1195,7 +1196,7 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
           || String(lockedPlan.currency).toUpperCase() !== String(plan.currency ?? "USD").toUpperCase()
           || String(lockedPlan.interval).toLowerCase() !== interval
           || Number(lockedPlan.included_credits) !== includedCredits) throw new Error("plan_pricing_changed");
-        assertOfferAvailableInTransaction(null, plan, resolved, now, parsed.data.promoCode);
+        assertOfferAvailableInTransaction(null, plan, resolved, parsed.data.promoCode);
         state.sqlite.prepare("UPDATE subscriptions SET status='expired' WHERE user_id=? AND plan_id<>? AND status IN ('active','past_due') AND current_period_end<=?")
           .run(userId, FREE_PLAN_ID, now.getTime());
         const pending = state.sqlite.prepare("SELECT id,provider,meta_json FROM invoices WHERE user_id=? AND kind='subscription' AND status='pending'").all(userId) as any[];
