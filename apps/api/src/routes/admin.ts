@@ -2119,6 +2119,17 @@ admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), asyn
       let financialCase=sqlite
         ? cx.prepare("SELECT * FROM invoice_financial_cases WHERE invoice_id=?").get(invoiceId)
         : (await cx.query("SELECT * FROM invoice_financial_cases WHERE invoice_id=$1 FOR UPDATE",[invoiceId])).rows[0];
+      if(parsed.data.decision==="open"&&!financialCase){
+        const legacyMeta=parseMeta(invoice.meta_json);
+        const hasLegacyRefund=Boolean(legacyMeta.refund&&typeof legacyMeta.refund==="object");
+        const refundLedger=sqlite
+          ? cx.prepare("SELECT id FROM credit_ledger WHERE idempotency_key IN (?,?) LIMIT 1").get("invoice-refund:"+invoiceId,"subscription-invoice-refund:"+invoiceId)
+          : (await cx.query("SELECT id FROM credit_ledger WHERE idempotency_key=ANY($1::text[]) LIMIT 1",[["invoice-refund:"+invoiceId,"subscription-invoice-refund:"+invoiceId]])).rows[0];
+        const oldRevocation=sqlite
+          ? cx.prepare("SELECT invoice_id FROM subscription_period_revocations WHERE invoice_id=?").get(invoiceId)
+          : (await cx.query("SELECT invoice_id FROM subscription_period_revocations WHERE invoice_id=$1",[invoiceId])).rows[0];
+        if(hasLegacyRefund||refundLedger||oldRevocation)throw new Error("invoice_financial_case_conflict");
+      }
       if(parsed.data.decision==="open"){
         if(financialCase){
           if(financialCase.case_type!=="chargeback"||financialCase.status!=="chargeback_open"||financialCase.external_reference!==parsed.data.externalReference)throw new Error("invoice_financial_case_conflict");
