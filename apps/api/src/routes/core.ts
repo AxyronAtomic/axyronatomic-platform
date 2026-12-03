@@ -419,3 +419,125 @@ core.delete("/installations/:id", async (c) => {
   }
   return c.json({ ok: true, installationId: id, status: "revoked" });
 });
+
+
+function decodePolicyObject(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+    } catch { /* malformed persisted policy fails closed to an empty object */ }
+  }
+  return {};
+}
+
+core.get("/policy", async (c) => {
+  const installationId = c.req.query("installationId")?.trim() || "";
+  if (!z.string().uuid().safeParse(installationId).success) {
+    return c.json({ ok: false, error: "valid_installation_id_required" }, 400);
+  }
+  const userId = c.get("user").id;
+  const entitlement = await currentEntitlement(userId);
+  if (!entitlement) {
+    return c.json({
+      ok: true, status: "inactive", reason: "active_core_subscription_required",
+      capabilities: [], limits: {},
+    });
+  }
+
+  const installation = isPg()
+    ? (await pg().query(
+        "SELECT id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1",
+        [installationId, userId],
+      )).rows[0]
+    : state.sqlite.prepare(
+        "SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1",
+      ).get(installationId, userId);
+  if (!installation) return c.json({ ok: false, error: "active_installation_not_found" }, 404);
+
+  const now = new Date();
+  let planRules: any[] = [];
+  let planLimits: unknown = {};
+  let userRules: any[] = [];
+  let userLimits: any = null;
+  if (isPg()) {
+    const [rules, limits, overrides, limitOverride] = await Promise.all([
+      pg().query(
+        `SELECT subject_type,subject_id,access_level,enabled
+         FROM core_plan_capability_rules WHERE plan_id=$1 ORDER BY subject_type,subject_id`,
+        [entitlement.plan_id],
+      ),
+      pg().query("SELECT limits_json FROM core_plan_limits WHERE plan_id=$1 LIMIT 1", [entitlement.plan_id]),
+      pg().query(
+        `SELECT subject_type,subject_id,access_level,enabled
+         FROM core_user_capability_overrides
+         WHERE user_id=$1 AND (expires_at IS NULL OR expires_at>$2)
+         ORDER BY subject_type,subject_id`,
+        [userId, now],
+      ),
+      pg().query(
+        "SELECT limits_json FROM core_user_limit_overrides WHERE user_id=$1 AND (expires_at IS NULL OR expires_at>$2) LIMIT 1",
+        [userId, now],
+      ),
+    ]);
+    planRules = rules.rows;
+    planLimits = limits.rows[0]?.limits_json ?? {};
+    userRules = overrides.rows;
+    userLimits = limitOverride.rows[0] ?? null;
+  } else {
+    planRules = state.sqlite.prepare(
+      `SELECT subject_type,subject_id,access_level,enabled
+       FROM core_plan_capability_rules WHERE plan_id=? ORDER BY subject_type,subject_id`,
+    ).all(entitlement.plan_id) as any[];
+    const limits = state.sqlite.prepare("SELECT limits_json FROM core_plan_limits WHERE plan_id=? LIMIT 1").get(entitlement.plan_id) as any;
+    planLimits = limits?.limits_json ?? {};
+    userRules = state.sqlite.prepare(
+      `SELECT subject_type,subject_id,access_level,enabled
+       FROM core_user_capability_overrides
+       WHERE user_id=? AND (expires_at IS NULL OR expires_at>?)
+       ORDER BY subject_type,subject_id`,
+    ).all(userId, now.getTime()) as any[];
+    userLimits = state.sqlite.prepare(
+      "SELECT limits_json FROM core_user_limit_overrides WHERE user_id=? AND (expires_at IS NULL OR expires_at>?) LIMIT 1",
+    ).get(userId, now.getTime()) as any;
+  }
+
+  const effective = new Map<string, { subjectType: string; subjectId: string; accessLevel: string; enabled: boolean; source: string }>();
+  for (const row of planRules) {
+    const subjectType = String(row.subject_type);
+    const subjectId = String(row.subject_id);
+    if (!["agent", "tool", "skill"].includes(subjectType)) continue;
+    if (!["none", "read", "execute", "controlled"].includes(String(row.access_level))) continue;
+    effective.set(subjectType + ":" + subjectId, {
+      subjectType, subjectId, accessLevel: String(row.access_level),
+      enabled: row.enabled === true || row.enabled === 1, source: "plan",
+    });
+  }
+  for (const row of userRules) {
+    const subjectType = String(row.subject_type);
+    const subjectId = String(row.subject_id);
+    if (!["agent", "tool", "skill"].includes(subjectType)) continue;
+    if (!["none", "read", "execute", "controlled"].includes(String(row.access_level))) continue;
+    effective.set(subjectType + ":" + subjectId, {
+      subjectType, subjectId,
+      accessLevel: row.enabled === false || row.enabled === 0 ? "none" : String(row.access_level),
+      enabled: row.enabled === true || row.enabled === 1,
+      source: "administrator_override",
+    });
+  }
+
+  const planLimitsObject = decodePolicyObject(planLimits);
+  const overrideLimitsObject = userLimits ? decodePolicyObject(userLimits.limits_json) : null;
+  const effectiveLimits = overrideLimitsObject ?? planLimitsObject;
+  return c.json({
+    ok: true, status: "active", planId: entitlement.plan_id,
+    subscriptionId: entitlement.subscription_id,
+    expiresAt: entitlement.current_period_end,
+    installationId,
+    capabilities: Array.from(effective.values()).sort((a, b) =>
+      a.subjectType.localeCompare(b.subjectType) || a.subjectId.localeCompare(b.subjectId)),
+    limits: effectiveLimits,
+    policyVersion: "plan-policy-v1",
+  });
+});
