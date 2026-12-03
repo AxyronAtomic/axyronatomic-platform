@@ -149,6 +149,8 @@ support.post("/tickets", async (c) => {
         const invoice = (await cx.query("SELECT id,status,user_id FROM invoices WHERE id=$1 FOR UPDATE", [parsed.data.refundRequest.invoiceId])).rows[0];
         if (!invoice || String(invoice.user_id) !== userId) throw new Error("refund_invoice_not_found");
         if (invoice.status !== "paid") throw new Error("refund_invoice_not_paid");
+        const financialCase = (await cx.query("SELECT invoice_id FROM invoice_financial_cases WHERE invoice_id=$1 LIMIT 1", [invoice.id])).rows[0];
+        if (financialCase) throw new Error("refund_request_already_open");
         const active = (await cx.query("SELECT ticket_id FROM support_refund_requests WHERE invoice_id=$1 AND status IN ('pending','approved','refund_pending_credit_review') LIMIT 1", [invoice.id])).rows[0];
         if (active) throw new Error("refund_request_already_open");
       }
@@ -166,6 +168,8 @@ support.post("/tickets", async (c) => {
         const invoice = state.sqlite.prepare("SELECT id,status,user_id FROM invoices WHERE id=?").get(parsed.data.refundRequest.invoiceId) as any;
         if (!invoice || String(invoice.user_id) !== userId) throw new Error("refund_invoice_not_found");
         if (invoice.status !== "paid") throw new Error("refund_invoice_not_paid");
+        const financialCase = state.sqlite.prepare("SELECT invoice_id FROM invoice_financial_cases WHERE invoice_id=? LIMIT 1").get(invoice.id);
+        if (financialCase) throw new Error("refund_request_already_open");
         const active = state.sqlite.prepare("SELECT ticket_id FROM support_refund_requests WHERE invoice_id=? AND status IN ('pending','approved','refund_pending_credit_review') LIMIT 1").get(invoice.id);
         if (active) throw new Error("refund_request_already_open");
       }
