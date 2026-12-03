@@ -899,6 +899,10 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
           [userId],
         );
         if (active.rowCount) throw new Error("active_subscription_exists");
+        await cx.query(
+          "UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id=$2 AND status='active'",
+          [userId, FREE_PLAN_ID],
+        );
         subscriptionId = randomUUID();
         await cx.query(
           `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
