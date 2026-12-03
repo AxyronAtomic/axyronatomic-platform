@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 
-export type PgLedgerType = "grant_subscription" | "grant_purchase" | "reserve" | "consume" | "release" | "refund" | "adjust_admin";
+export type PgLedgerType = "grant_subscription" | "grant_purchase" | "reserve" | "consume" | "release" | "refund" | "adjust_admin" | "purchase_plan";
 export type PgLedgerSource = "subscription" | "purchase" | "admin" | "system";
 export interface PgLedgerInput {
   userId: string;
@@ -50,7 +50,7 @@ async function readBalance(client: PoolClient, userId: string): Promise<number> 
   const result = await client.query<{ balance: string | number | null }>(
     `SELECT COALESCE(SUM(CASE
       WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
-      WHEN type = 'reserve' THEN -amount
+      WHEN type IN ('reserve','purchase_plan') THEN -amount
       ELSE 0
     END), 0)::bigint AS balance
     FROM credit_ledger WHERE user_id = $1`,
@@ -114,6 +114,7 @@ async function addLedgerLocked(client: PoolClient, input: PgLedgerInput): Promis
 export async function addPostgresLedger(pool: Pool, input: PgLedgerInput): Promise<PgLedgerResult> {
   assertAmount(input.amount);
   if (input.type === "reserve" || input.type === "consume" || input.type === "release") throw new Error("use_postgres_reservation_lifecycle");
+  if (input.type === "purchase_plan") throw new Error("use_atomic_wallet_plan_checkout");
   // Refunds must be tied to an original settled purchase and bounded cumulatively.
   // No such workflow is exposed yet, so the generic ledger writer must not mint them.
   if (input.type === "refund") throw new Error("use_validated_refund_workflow");
