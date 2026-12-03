@@ -694,7 +694,7 @@ core.post("/usage/reservations", async (c) => {
           ).run(reservationId,userId,parsed.data.installationId,periodKey,parsed.data.agentId,parsed.data.skillId,parsed.data.idempotencyKey,now.getTime());
           return { reservationId, status: "reserved", deduped: false };
         }).immediate();
-    if ("error" in result) return c.json({ ok: false, error: result.error }, result.error === "active_installation_not_found" ? 404 : 409);
+    if ("error" in result) return c.json({ ok: false, error: result.error }, result.error === "active_installation_not_found" ? 404 : result.error === "active_core_subscription_required" ? 403 : 409);
     return c.json({ ok: true, ...result }, result.deduped ? 200 : 201);
   } catch {
     return c.json({ ok: false, error: "usage_reservation_unavailable" }, 503);
