@@ -1510,9 +1510,10 @@ async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId
   const account = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [invoice.user_id]);
   if (account.rowCount!==1) throw new Error("invoice_user_not_found");
 
-  const financialCase = (await cx.query("SELECT case_type,status,external_reference,reason FROM invoice_financial_cases WHERE invoice_id=$1 FOR UPDATE", [invoice.id])).rows[0];
+  const financialCase = (await cx.query("SELECT case_type,status,external_reference,reason,support_ticket_id FROM invoice_financial_cases WHERE invoice_id=$1 FOR UPDATE", [invoice.id])).rows[0];
   if (financialCase) {
     if (financialCase.case_type !== "refund" || financialCase.external_reference !== input.externalRefundReference || financialCase.reason !== input.reason
+      || String(financialCase.support_ticket_id ?? "") !== ticketId
       || !["approved","pending_credit_review","recorded_externally"].includes(String(financialCase.status))) throw new Error("invoice_financial_case_conflict");
   } else {
     await cx.query("INSERT INTO invoice_financial_cases(invoice_id,case_type,status,external_reference,reason,support_ticket_id,created_by,updated_by,created_at,updated_at) VALUES($1,'refund','approved',$2,$3,$4,$5,$5,$6,$6)",
@@ -1628,9 +1629,10 @@ function recordSubscriptionInvoiceRefundSqlite(db: any, invoice: any, ticketId: 
     else if(sameTerm)throw new Error("subscription_refund_annual_grant_ambiguous");
   }
   if(!Number.isSafeInteger(totalCredits)||totalCredits<0)throw new Error("subscription_refund_credit_total_invalid");
-  const financialCase=db.prepare("SELECT case_type,status,external_reference,reason FROM invoice_financial_cases WHERE invoice_id=?").get(invoice.id) as any;
+  const financialCase=db.prepare("SELECT case_type,status,external_reference,reason,support_ticket_id FROM invoice_financial_cases WHERE invoice_id=?").get(invoice.id) as any;
   if(financialCase){
     if(financialCase.case_type!=="refund"||financialCase.external_reference!==input.externalRefundReference||financialCase.reason!==input.reason
+      ||String(financialCase.support_ticket_id??"")!==ticketId
       ||!["approved","pending_credit_review","recorded_externally"].includes(String(financialCase.status)))throw new Error("invoice_financial_case_conflict");
   }else db.prepare("INSERT INTO invoice_financial_cases(invoice_id,case_type,status,external_reference,reason,support_ticket_id,created_by,updated_by,created_at,updated_at) VALUES(?,'refund','approved',?,?,?,?,?,?,?)")
     .run(invoice.id,input.externalRefundReference,input.reason,ticketId,actorId,actorId,now.getTime(),now.getTime());
