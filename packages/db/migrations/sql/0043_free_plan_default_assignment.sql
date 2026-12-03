@@ -25,6 +25,13 @@ ON CONFLICT (id) DO UPDATE SET
   product_key='free',
   features_json='{"cyberCore":false}';
 
+INSERT INTO core_plan_entitlements(plan_id,enabled,max_devices,offline_grace_hours,updated_at)
+VALUES ('00000000-0000-4000-8000-000000000011', FALSE, 1, 0, now())
+ON CONFLICT (plan_id) DO UPDATE SET enabled=FALSE, max_devices=1, offline_grace_hours=0, updated_at=now();
+
+DELETE FROM core_plan_capability_rules
+WHERE plan_id='00000000-0000-4000-8000-000000000011';
+
 INSERT INTO subscriptions (id,user_id,plan_id,status,current_period_end,created_at)
 SELECT
   'free:' || u.id,
