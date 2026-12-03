@@ -48,6 +48,10 @@ async function currentEntitlement(userId: string) {
        JOIN core_plan_entitlements e ON e.plan_id=p.id AND e.enabled=true
        WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end > now()
          AND p.id<>$2
+         AND NOT EXISTS (
+           SELECT 1 FROM subscription_period_revocations r
+           WHERE r.subscription_id=s.id AND now()>=r.period_start AND now()<r.period_end
+         )
        ORDER BY s.current_period_end DESC LIMIT 1`,
       [userId, FREE_PLAN_ID],
     );
@@ -61,8 +65,12 @@ async function currentEntitlement(userId: string) {
      JOIN core_plan_entitlements e ON e.plan_id=p.id AND e.enabled=1
      WHERE s.user_id=? AND s.status='active' AND s.current_period_end > ?
        AND p.id<>?
+       AND NOT EXISTS (
+         SELECT 1 FROM subscription_period_revocations r
+         WHERE r.subscription_id=s.id AND ? >= r.period_start AND ? < r.period_end
+       )
      ORDER BY s.current_period_end DESC LIMIT 1`,
-  ).get(userId, Date.now(), FREE_PLAN_ID) ?? null;
+  ).get(userId, Date.now(), FREE_PLAN_ID, Date.now(), Date.now()) ?? null;
 }
 
 function validLoopbackRedirect(value: string): boolean {
