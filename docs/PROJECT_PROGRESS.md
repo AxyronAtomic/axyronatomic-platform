@@ -1,13 +1,19 @@
-### Política aprobada: reembolso limitado al período exacto de la factura — 2026-12-03
+### Política aprobada e implementación de reembolsos de suscripciones — 2026-12-03
 
-- El propietario aprobó la **opción 1**: un reembolso de suscripción revoca únicamente el intervalo `periodStart`–`periodEnd` financiado por esa factura. Los períodos posteriores respaldados por otras facturas pagadas deben conservarse.
-- No se debe cancelar toda la fila de suscripción ni restaurar Free de forma global como efecto automático de un reembolso parcial.
-- Se añadió el almacenamiento `subscription_period_revocations`, con una revocación única por factura y vínculo obligatorio a usuario, suscripción, intervalo, motivo, referencia externa y administrador.
-- Se conectaron los controles de acceso de Core en `routes/chat.ts` y `routes/core.ts` para denegar el acceso únicamente cuando el instante actual cae dentro de un intervalo revocado; los períodos posteriores permanecen elegibles.
-- El worker de créditos anuales deja de generar nuevas asignaciones para una factura cuyo período haya sido revocado.
-- La correlación de créditos iniciales y mensuales, el débito idempotente, el registro administrativo para facturas de suscripción y su interfaz todavía deben integrarse antes de permitir registrar un reembolso de suscripción. Los casos históricos sin metadatos inequívocos deben bloquearse para revisión, nunca inferirse.
-- La tabla nueva se añade mediante migraciones PostgreSQL y SQLite; el despliegue automático de API debe confirmarse antes de afirmar que la revocación está disponible en producción.
-- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni operaciones reales con proveedores o dinero.
+- Regla permanente aprobada: reembolsar una factura de suscripción revoca exclusivamente su intervalo exacto `periodStart`–`periodEnd`; los períodos posteriores pagados por separado permanecen válidos. No se cancela globalmente la suscripción ni se fuerza Free por un reembolso parcial.
+- El endpoint administrativo de registro de reembolsos ahora admite facturas de suscripción en PostgreSQL y SQLite, siempre que la factura esté pagada, la solicitud del ticket esté aprobada y la correlación sea verificable.
+- Correlación de la asignación inicial:
+  - QvaPay: `qvapay:<provider_invoice_id>`.
+  - Trust Wallet: recibo confirmado único vinculado a la factura y su clave `trust_wallet:<network>:<tx_hash>`.
+  - Saldo interno: `wallet-plan-grant:<invoiceId>`.
+- Correlación de asignaciones mensuales anuales: solo se contabilizan entradas con `sourceInvoiceId` y límites `annualTermStart`/`annualTermEnd` coincidentes exactamente con el período de la factura. Si falta o es ambigua la correlación, el registro se bloquea; no se infiere a partir del ID de suscripción.
+- El débito de créditos incluye la asignación inicial y los créditos mensuales ya concedidos para ese período. Si el saldo disponible no alcanza, la revocación de acceso se aplica igualmente y el caso pasa a revisión de créditos; nunca se genera un saldo negativo.
+- Se añadió `invoice_financial_cases`, con una única fila por factura, para que un futuro flujo de contracargos no pueda abrir un segundo caso y revertir dos veces la misma factura. Los reembolsos históricos con metadata válida se migran a esta tabla.
+- Las rutas de Core respetan el intervalo revocado y el worker anual no concede más créditos para una factura revocada. Los períodos posteriores permanecen elegibles.
+- El registro continúa siendo exclusivo del administrador tras aprobación del ticket y confirmación de que el dinero ya se devolvió externamente. La plataforma no inicia transferencias ni llama al proveedor para ejecutar reembolsos.
+- **Pendiente:** implementar el ciclo operativo de contracargos (apertura, evidencia, resolución y débito solo ante pérdida confirmada), revisar y corregir cualquier correlación histórica no verificable, y validar el despliegue/funcionalidad en producción. La tabla unificada es una salvaguarda de datos, no equivale a un flujo de contracargos ya terminado.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions, llamadas reales a proveedores ni movimientos de dinero. Los despliegues recientes de API aparecen como fallidos en la fase `BUILD_IMAGE`; el servicio anterior continúa Online. No afirmar que el código nuevo está activo en producción hasta resolver y confirmar el despliegue.
+
 
 ### Corrección: reintento idempotente del registro de reembolso — 2026-12-03
 
