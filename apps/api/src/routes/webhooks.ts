@@ -188,7 +188,7 @@ webhooks.post("/qvapay", async (c) => {
             const balance = await cx.query<{ balance: string | number }>(
               `SELECT COALESCE(SUM(CASE
                  WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
-                 WHEN type = 'reserve' THEN -amount
+                 WHEN type IN ('reserve','purchase_plan') THEN -amount
                  ELSE 0
                END), 0)::bigint AS balance
                FROM credit_ledger WHERE user_id=$1`,
