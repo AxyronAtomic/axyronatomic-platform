@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { auditLog, invoices, subscriptions, plans, creditLedger, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
@@ -41,6 +41,49 @@ function matchesPaidWebhookReplay(invoiceAmountCents: number, paidMeta: any, bod
   return true;
 }
 
+function qvaPayEventKey(providerInvoiceId: string, status: string): string {
+  return `${providerInvoiceId}:${status}`;
+}
+
+function qvaPayPayloadHash(body: any): string {
+  const canonical = {
+    transactionUuid: String(body?.transaction_uuid ?? "").trim(),
+    remoteId: String(body?.remote_id ?? "").trim(),
+    status: String(body?.status ?? "").trim().toLowerCase(),
+    amount: body?.amount == null ? null : String(body.amount),
+    txId: body?.tx_id == null ? null : String(body.tx_id).trim(),
+  };
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
+
+async function recordQvaPayEventPg(cx: any, input: {
+  providerInvoiceId: string; status: string; payloadHash: string; invoiceId: string | null; outcome: string;
+}): Promise<boolean> {
+  await cx.query(
+    `INSERT INTO provider_webhook_events(provider,event_key,payload_hash,invoice_id,event_status,outcome)
+     VALUES('qvapay',$1,$2,$3,$4,$5) ON CONFLICT(provider,event_key) DO NOTHING`,
+    [qvaPayEventKey(input.providerInvoiceId, input.status), input.payloadHash, input.invoiceId, input.status, input.outcome],
+  );
+  const existing = (await cx.query(
+    "SELECT payload_hash FROM provider_webhook_events WHERE provider='qvapay' AND event_key=$1 LIMIT 1",
+    [qvaPayEventKey(input.providerInvoiceId, input.status)],
+  )).rows[0];
+  return Boolean(existing && String(existing.payload_hash).trim() === input.payloadHash);
+}
+
+function recordQvaPayEventSqlite(sqlite: any, input: {
+  providerInvoiceId: string; status: string; payloadHash: string; invoiceId: string | null; outcome: string;
+}): boolean {
+  sqlite.prepare(
+    `INSERT OR IGNORE INTO provider_webhook_events(provider,event_key,payload_hash,invoice_id,event_status,outcome,received_at)
+     VALUES('qvapay',?,?,?,?,?,?)`,
+  ).run(qvaPayEventKey(input.providerInvoiceId, input.status), input.payloadHash, input.invoiceId, input.status, input.outcome, Date.now());
+  const existing = sqlite.prepare(
+    "SELECT payload_hash FROM provider_webhook_events WHERE provider='qvapay' AND event_key=? LIMIT 1",
+  ).get(qvaPayEventKey(input.providerInvoiceId, input.status)) as { payload_hash?: string } | undefined;
+  return Boolean(existing && existing.payload_hash === input.payloadHash);
+}
+
 export function verifyQvaPayWebhookSignature(secret: string, raw: string, headers: Headers): boolean {
   const timestampHeader = headers.get("x-qvapay-timestamp");
   const timestamp = timestampHeader == null ? NaN : Number(timestampHeader);
@@ -69,6 +112,7 @@ webhooks.post("/qvapay", async (c) => {
   // Merchant invoice contract only: TopUp's "uuid" payload is intentionally rejected.
   const providerInvoiceId = typeof body.transaction_uuid === "string" ? body.transaction_uuid.trim() : "";
   const remoteId = typeof body.remote_id === "string" ? body.remote_id.trim() : "";
+  const eventPayloadHash = qvaPayPayloadHash(body);
   const status = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
   if (!providerInvoiceId || !remoteId || !["pending", "paid", "cancelled"].includes(status)) {
     return c.json({ ok: false, error: "invalid_merchant_invoice_payload", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
@@ -112,6 +156,10 @@ webhooks.post("/qvapay", async (c) => {
             || (inv.kind === "subscription" && !grant.ref_id)) {
             return { ok: false, error: "paid_invoice_ledger_invariant_failed" };
           }
+        }
+        if (status === "paid" && !(await recordQvaPayEventPg(cx, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: "replay_verified" }))) {
+          await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.event_conflict','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ providerInvoiceId, status }), new Date()]);
+          return { ok: false, error: "webhook_event_replay_mismatch" };
         }
         return { ok: true, idempotent: true };
       }
@@ -229,9 +277,15 @@ webhooks.post("/qvapay", async (c) => {
         }
         notificationTarget = { userId: String(inv.user_id), invoiceId: String(inv.id), kind: String(inv.kind), credits: Math.trunc(credits) };
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice',$3,$4::jsonb,$5)`, [randomUUID(), inv.kind === "subscription" ? (meta.subscriptionAction === "renewal" ? "subscription.renewed" : "subscription.activated") : "webhook.qvapay.paid", inv.id, JSON.stringify({ providerInvoiceId, credits, subscriptionId }), new Date()]);
+        if (!(await recordQvaPayEventPg(cx, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: "settled" }))) {
+          throw new Error("webhook_event_replay_mismatch");
+        }
       } else if (status === "cancelled") {
         await cx.query(`UPDATE invoices SET status='canceled' WHERE id=$1 AND status='pending'`, [inv.id]);
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.status','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ status, providerInvoiceId }), new Date()]);
+        if (!(await recordQvaPayEventPg(cx, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: "cancelled_or_terminal" }))) {
+          return { ok: false, error: "webhook_event_replay_mismatch" };
+        }
       }
       return { ok: true };
     });
@@ -273,6 +327,10 @@ webhooks.post("/qvapay", async (c) => {
         || (inv.kind === "subscription" && !grant.refId)) {
         return c.json({ ok: false, error: "paid_invoice_ledger_invariant_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
       }
+    }
+    if (status === "paid" && !recordQvaPayEventSqlite(state.sqlite, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: "replay_verified" })) {
+      state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.event_conflict", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, status }), createdAt: new Date() }).run();
+      return c.json({ ok: false, error: "webhook_event_replay_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     return c.json({ ok: true, idempotent: true });
   }
@@ -368,6 +426,9 @@ webhooks.post("/qvapay", async (c) => {
         id: randomUUID(), action: "webhook.qvapay.paid", targetType: "invoice",
         targetId: current.id, metaJson: JSON.stringify({ providerInvoiceId, credits: currentCredits }), createdAt: new Date(),
       }).run();
+      if (!recordQvaPayEventSqlite(state.sqlite, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(current.id), outcome: "settled" })) {
+        throw new Error("webhook_event_replay_mismatch");
+      }
     }).immediate();
     if (settlementError) return c.json({ ok: false, error: settlementError }, 409);
     if (idempotent) return c.json({ ok: true, idempotent: true });
@@ -386,6 +447,9 @@ webhooks.post("/qvapay", async (c) => {
         id: randomUUID(), action: "webhook.qvapay.status", targetType: "invoice",
         targetId: current.id, metaJson: JSON.stringify({ status, providerInvoiceId }), createdAt: new Date(),
       }).run();
+      if (!recordQvaPayEventSqlite(state.sqlite, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(current.id), outcome: "cancelled" })) {
+        throw new Error("webhook_event_replay_mismatch");
+      }
       return "canceled";
     }).immediate();
     if (cancellation === "paid") return c.json({ ok: true, idempotent: true });
