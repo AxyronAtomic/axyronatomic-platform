@@ -69,7 +69,7 @@ async function request(path, options = {}) {
     const message = data.error || 'La API rechazó la solicitud.';
     throw new ApiError(response.status, message, message);
   }
-  return data;
+  return options.includeHttpStatus ? { ...data, httpStatus: response.status } : data;
 }
 const unsupported = feature => {
   throw new ApiError(501, feature + ' todavía no dispone de un endpoint administrativo en el backend.', 'backend_endpoint_missing');
@@ -775,8 +775,9 @@ async function api(key, o = {}) {
     params.set('offset', String(Math.max(0, Number(query.offset) || 0)));
     if (query.userId) params.set('userId', String(query.userId));
     if (query.status) params.set('status', String(query.status));
-    const r = await request('/admin/core/installations?' + params.toString());
+    const r = await request('/admin/core/installations?' + params.toString(), { includeHttpStatus: true });
     return {
+      httpStatus: r.httpStatus,
       items: (r.installations || []).map(x => ({
         id: x.installation_id || x.id,
         userId: x.user_id || x.userId,
@@ -792,17 +793,16 @@ async function api(key, o = {}) {
     };
   }
   if (key === 'core' && method === 'GET') {
-    const r = await request('/admin/core/plan-entitlements');
+    const r = await request('/admin/core/plan-entitlements', { includeHttpStatus: true });
     const rows = (r.entitlements || []).map(x => ({
       id: x.plan_id || x.planId,
       plan: x.plan_name || x.planName || x.plan_id || x.planId,
       enabled: x.enabled === true || x.enabled === 1,
-      releaseReady: r.releaseReady === true,
       maxDevices: x.max_devices == null && x.maxDevices == null ? null : Number(x.max_devices ?? x.maxDevices),
       offlineGraceHours: x.offline_grace_hours == null && x.offlineGraceHours == null ? null : Number(x.offline_grace_hours ?? x.offlineGraceHours),
       updated: dateValue(x.updated_at || x.updatedAt)
     }));
-    return paginate(rows, o.query || {});
+    return { ...paginate(rows, o.query || {}), releaseReady: r.releaseReady === true, httpStatus: r.httpStatus };
   }
   if (key === 'core' && method === 'PUT') {
     const planId = path.startsWith('/') ? path.slice(1) : path;
