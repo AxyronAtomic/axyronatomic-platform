@@ -1,6 +1,6 @@
 ## Ciclo operativo de contracargos — 2026-12-03
 
-- Se incorporó el historial inmutable de eventos por caso financiero: apertura, resolución favorable/desfavorable y metadatos de evidencia. PostgreSQL y SQLite tienen migraciones separadas; el esquema Drizzle refleja la tabla y la referencia de evidencia del caso.
+- Se incorporó un historial append-only de eventos por caso financiero desde las rutas de la aplicación: apertura, resolución favorable/desfavorable y metadatos de evidencia. No se añadió una garantía de inmutabilidad a nivel de permisos SQL. PostgreSQL y SQLite tienen migraciones separadas; el esquema Drizzle refleja la tabla y la referencia de evidencia del caso.
 - Nuevas rutas administrativas: consulta del caso y su historial, listado de casos, apertura de disputa y resolución como ganada o perdida. Requieren `billing:manage`; no hay acciones disponibles para el usuario final.
 - Abrir una disputa solo registra el caso: no revoca acceso ni retira créditos. Resolverla como ganada cierra el caso sin clawback.
 - La pérdida confirmada aplica una sola reversión idempotente mediante `chargeback-loss:<invoiceId>`. Para suscripciones, la revocación se limita al período exacto de la factura; las renovaciones posteriores permanecen intactas. Si el saldo no alcanza, el período se revoca y el caso queda en `pending_credit_review`; no se crea saldo negativo y el administrador puede reintentar con el motivo original.
