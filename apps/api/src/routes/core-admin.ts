@@ -254,3 +254,155 @@ coreAdmin.put("/plan-policies/:planId", async (c) => {
   }).immediate();
   return c.json({ ok: true, planId, saved: true, capabilityRuleCount: parsed.data.capabilities.length });
 });
+
+
+coreAdmin.get("/user-policies/:userId", async (c) => {
+  const userId = c.req.param("userId");
+  if (!userId || userId.length > 128) return c.json({ ok: false, error: "invalid_user_id" }, 400);
+  if (isPg()) {
+    const user = await pg().query("SELECT id,email FROM users WHERE id=$1 LIMIT 1", [userId]);
+    if (!user.rowCount) return c.json({ ok: false, error: "user_not_found" }, 404);
+    const [rules, limits] = await Promise.all([
+      pg().query(
+        `SELECT subject_type,subject_id,access_level,enabled,expires_at,reason,created_by,updated_at
+         FROM core_user_capability_overrides WHERE user_id=$1 ORDER BY subject_type,subject_id`,
+        [userId],
+      ),
+      pg().query(
+        "SELECT limits_json,expires_at,reason,created_by,updated_at FROM core_user_limit_overrides WHERE user_id=$1 LIMIT 1",
+        [userId],
+      ),
+    ]);
+    return c.json({
+      ok: true, user: user.rows[0],
+      capabilities: rules.rows.map((row: any) => ({
+        subjectType: row.subject_type, subjectId: row.subject_id, accessLevel: row.access_level,
+        enabled: row.enabled, expiresAt: row.expires_at, reason: row.reason, createdBy: row.created_by,
+      })),
+      limits: limits.rows[0]?.limits_json ?? null,
+      limitOverride: limits.rows[0] ? {
+        expiresAt: limits.rows[0].expires_at, reason: limits.rows[0].reason, createdBy: limits.rows[0].created_by,
+      } : null,
+    });
+  }
+  const user = state.sqlite.prepare("SELECT id,email FROM users WHERE id=? LIMIT 1").get(userId) as any;
+  if (!user) return c.json({ ok: false, error: "user_not_found" }, 404);
+  const rules = state.sqlite.prepare(
+    `SELECT subject_type,subject_id,access_level,enabled,expires_at,reason,created_by,updated_at
+     FROM core_user_capability_overrides WHERE user_id=? ORDER BY subject_type,subject_id`,
+  ).all(userId) as any[];
+  const limits = state.sqlite.prepare(
+    "SELECT limits_json,expires_at,reason,created_by,updated_at FROM core_user_limit_overrides WHERE user_id=? LIMIT 1",
+  ).get(userId) as any;
+  return c.json({
+    ok: true, user,
+    capabilities: rules.map(row => ({
+      subjectType: row.subject_type, subjectId: row.subject_id, accessLevel: row.access_level,
+      enabled: Boolean(row.enabled), expiresAt: row.expires_at, reason: row.reason, createdBy: row.created_by,
+    })),
+    limits: limits?.limits_json ? JSON.parse(limits.limits_json) : null,
+    limitOverride: limits ? { expiresAt: limits.expires_at, reason: limits.reason, createdBy: limits.created_by } : null,
+  });
+});
+
+coreAdmin.put("/user-policies/:userId", async (c) => {
+  const userId = c.req.param("userId");
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    capabilities: z.array(corePolicyCapabilitySchema.extend({
+      expiresAt: z.string().datetime().nullable().optional(),
+      reason: z.string().trim().min(1).max(500),
+    })).max(1000),
+    limits: corePolicyLimitsSchema.nullable(),
+    limitsExpiresAt: z.string().datetime().nullable().optional(),
+    limitsReason: z.string().trim().min(1).max(500).optional(),
+    reason: z.string().trim().min(1).max(500),
+  }).strict().safeParse(body.data);
+  if (!parsed.success || !userId || userId.length > 128) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const now = new Date();
+  const actor = c.get("user").id;
+  const seen = new Set<string>();
+  for (const rule of parsed.data.capabilities) {
+    const key = rule.subjectType + ":" + rule.subjectId;
+    if (seen.has(key)) return c.json({ ok: false, error: "duplicate_capability_override" }, 400);
+    seen.add(key);
+    if (rule.expiresAt && Date.parse(rule.expiresAt) <= now.getTime()) return c.json({ ok: false, error: "override_expiry_must_be_future" }, 400);
+  }
+  if (parsed.data.limitsExpiresAt && Date.parse(parsed.data.limitsExpiresAt) <= now.getTime()) {
+    return c.json({ ok: false, error: "override_expiry_must_be_future" }, 400);
+  }
+  if (parsed.data.limits && !parsed.data.limitsReason) return c.json({ ok: false, error: "limits_reason_required" }, 400);
+
+  const auditMeta = {
+    reason: parsed.data.reason,
+    capabilityOverrideCount: parsed.data.capabilities.length,
+    limitsOverride: parsed.data.limits !== null,
+  };
+  const limitsJson = parsed.data.limits ? JSON.stringify(parsed.data.limits) : null;
+
+  if (isPg()) {
+    const exists = await pg().query("SELECT id FROM users WHERE id=$1 LIMIT 1", [userId]);
+    if (!exists.rowCount) return c.json({ ok: false, error: "user_not_found" }, 404);
+    await tx(async (cx) => {
+      await cx.query("DELETE FROM core_user_capability_overrides WHERE user_id=$1", [userId]);
+      for (const rule of parsed.data.capabilities) {
+        await cx.query(
+          `INSERT INTO core_user_capability_overrides(
+             user_id,subject_type,subject_id,access_level,enabled,expires_at,reason,created_by,updated_at
+           ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [userId, rule.subjectType, rule.subjectId, rule.accessLevel, rule.enabled,
+           rule.expiresAt ? new Date(rule.expiresAt) : null, rule.reason, actor, now],
+        );
+      }
+      if (parsed.data.limits && limitsJson) {
+        await cx.query(
+          `INSERT INTO core_user_limit_overrides(user_id,limits_json,expires_at,reason,created_by,updated_at)
+           VALUES($1,$2::jsonb,$3,$4,$5,$6)
+           ON CONFLICT(user_id) DO UPDATE SET limits_json=EXCLUDED.limits_json,expires_at=EXCLUDED.expires_at,
+             reason=EXCLUDED.reason,created_by=EXCLUDED.created_by,updated_at=EXCLUDED.updated_at`,
+          [userId, limitsJson, parsed.data.limitsExpiresAt ? new Date(parsed.data.limitsExpiresAt) : null,
+           parsed.data.limitsReason, actor, now],
+        );
+      } else {
+        await cx.query("DELETE FROM core_user_limit_overrides WHERE user_id=$1", [userId]);
+      }
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'core.user_policy.updated','user',$3,$4::jsonb,$5)`,
+        [randomUUID(), actor, userId, JSON.stringify(auditMeta), now],
+      );
+    });
+    return c.json({ ok: true, userId, capabilityOverrideCount: parsed.data.capabilities.length });
+  }
+
+  const exists = state.sqlite.prepare("SELECT id FROM users WHERE id=? LIMIT 1").get(userId);
+  if (!exists) return c.json({ ok: false, error: "user_not_found" }, 404);
+  state.sqlite.transaction(() => {
+    state.sqlite.prepare("DELETE FROM core_user_capability_overrides WHERE user_id=?").run(userId);
+    const insertRule = state.sqlite.prepare(
+      `INSERT INTO core_user_capability_overrides(
+         user_id,subject_type,subject_id,access_level,enabled,expires_at,reason,created_by,updated_at
+       ) VALUES(?,?,?,?,?,?,?,?,?)`,
+    );
+    for (const rule of parsed.data.capabilities) {
+      insertRule.run(userId, rule.subjectType, rule.subjectId, rule.accessLevel, rule.enabled ? 1 : 0,
+        rule.expiresAt ? Date.parse(rule.expiresAt) : null, rule.reason, actor, now.getTime());
+    }
+    if (parsed.data.limits && limitsJson) {
+      state.sqlite.prepare(
+        `INSERT INTO core_user_limit_overrides(user_id,limits_json,expires_at,reason,created_by,updated_at)
+         VALUES(?,?,?,?,?,?)
+         ON CONFLICT(user_id) DO UPDATE SET limits_json=excluded.limits_json,expires_at=excluded.expires_at,
+           reason=excluded.reason,created_by=excluded.created_by,updated_at=excluded.updated_at`,
+      ).run(userId, limitsJson, parsed.data.limitsExpiresAt ? Date.parse(parsed.data.limitsExpiresAt) : null,
+        parsed.data.limitsReason, actor, now.getTime());
+    } else {
+      state.sqlite.prepare("DELETE FROM core_user_limit_overrides WHERE user_id=?").run(userId);
+    }
+    state.sqlite.prepare(
+      "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
+    ).run(randomUUID(), actor, "core.user_policy.updated", "user", userId, JSON.stringify(auditMeta), now.getTime());
+  }).immediate();
+  return c.json({ ok: true, userId, capabilityOverrideCount: parsed.data.capabilities.length });
+});
