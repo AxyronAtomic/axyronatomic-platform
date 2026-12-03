@@ -95,7 +95,7 @@ const querySchema = z.object({
 
 function capabilityResourceMatches(granted: string, requested: string): boolean {
   if (granted === requested) return true;
-  if (granted.endsWith(":*") && (granted.match(/:/g) || []).length >= 2 && (granted.match(/\\*/g) || []).length === 1) {
+  if (granted.endsWith(":*") && (granted.match(/:/g) || []).length >= 2 && (granted.match(/\*/g) || []).length === 1) {
     const prefix = granted.slice(0, -1);
     return requested.length > prefix.length && requested.startsWith(prefix);
   }
@@ -144,6 +144,16 @@ railwayCloud.post("/railway/query", async (c) => {
   const parsed = querySchema.safeParse(body.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
 
+  const requested = parsed.data;
+  const user = c.get("user");
+  if (!hasPermission(String(user.role), "admin:read")) {
+    let authorized = false;
+    try { authorized = await hasCoreCloudManagerGrant(user.id, requested); } catch {
+      return c.json({ ok: false, error: "core_capability_store_unavailable" }, 503);
+    }
+    if (!authorized) return c.json({ ok: false, error: "cloud_manager_capability_denied" }, 403);
+  }
+
   try {
     const scopeData = await railwayQuery("query { projectToken { projectId environmentId } }");
     const tokenScope = scopeData.projectToken;
@@ -153,15 +163,6 @@ railwayCloud.post("/railway/query", async (c) => {
       return c.json({ ok: false, error: "railway_project_scope_unavailable" }, 503);
     }
 
-    const requested = parsed.data;
-    const user = c.get("user");
-    if (!hasPermission(String(user.role), "admin:read")) {
-      let authorized = false;
-      try { authorized = await hasCoreCloudManagerGrant(user.id, requested); } catch {
-        return c.json({ ok: false, error: "core_capability_store_unavailable" }, 503);
-      }
-      if (!authorized) return c.json({ ok: false, error: "cloud_manager_capability_denied" }, 403);
-    }
     if (requested.project_id && requested.project_id !== scopedProjectId) {
       return c.json({ ok: false, error: "project_outside_credential_scope" }, 403);
     }
