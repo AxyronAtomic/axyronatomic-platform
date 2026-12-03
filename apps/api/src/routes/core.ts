@@ -8,6 +8,7 @@ import { readJsonBodySafe } from "../lib/safe-json.ts";
 import { hashToken, makeToken } from "../lib/auth.ts";
 
 export const core = new Hono<Authed>();
+const FREE_PLAN_ID = "00000000-0000-4000-8000-000000000011";
 // The PKCE code exchange is intentionally public: the native client has no bearer token yet.
  // All other Core endpoints still require an authenticated AXYRON ATOMIC session.
 core.use("*", async (c, next) => {
@@ -46,8 +47,9 @@ async function currentEntitlement(userId: string) {
        JOIN plans p ON p.id=s.plan_id
        JOIN core_plan_entitlements e ON e.plan_id=p.id AND e.enabled=true
        WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end > now()
+         AND p.id<>$2
        ORDER BY s.current_period_end DESC LIMIT 1`,
-      [userId],
+      [userId, FREE_PLAN_ID],
     );
     return r.rows[0] ?? null;
   }
@@ -58,8 +60,9 @@ async function currentEntitlement(userId: string) {
      JOIN plans p ON p.id=s.plan_id
      JOIN core_plan_entitlements e ON e.plan_id=p.id AND e.enabled=1
      WHERE s.user_id=? AND s.status='active' AND s.current_period_end > ?
+       AND p.id<>?
      ORDER BY s.current_period_end DESC LIMIT 1`,
-  ).get(userId, Date.now()) ?? null;
+  ).get(userId, Date.now(), FREE_PLAN_ID) ?? null;
 }
 
 function validLoopbackRedirect(value: string): boolean {
