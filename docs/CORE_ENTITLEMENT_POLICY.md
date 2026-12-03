@@ -91,3 +91,6 @@ No plan's agent/skill/tool matrix should be populated until the exact catalog an
 - No tests, typechecks, or manual deployment actions were run in this work segment. The repository's Railway automatic deployment workflow remains the configured delivery path.
 
 - Core now checks the plan's agent and skill rules before catalog skill dispatch, then checks the exact agent/skill/tool/action/resource grant and tool risk at the executor boundary. Missing policy or a risk mismatch fails closed.
+
+- Stale active/past_due paid subscriptions are marked expired before Free restoration; Free is restored on successful login and immediately after user/admin cancellation. QvaPay and Trust Wallet new-subscription paths exclude Free/expired rows, and verified payment activation expires the Free row.
+- Production admin bootstrap scripts also ensure Free assignment. The user Billing UI displays Free without offering renewal or cancellation actions.
