@@ -343,9 +343,22 @@ V.modelos = async el => {
 };
 V.inferencias = LV('Inferencias', 'Registro de solicitudes a modelos.', 'inferences', ['ID', 'Fecha', 'Usuario', 'Modelo', 'Tokens', 'Créditos', 'Latencia', 'Estado'], i => [e(i.id), fd(i.date), e(i.user), e(i.model), n(i.tokens), n(i.credits), (i.latency == null ? '—' : i.latency + ' ms'), B(i.status)], { top: () => `<section class="panel"><h3>Recuperación de trabajos atascados</h3><p class="muted">Revisa y recupera trabajos antiguos que quedaron sin heartbeat. La acción puede reencolar trabajos y queda registrada en auditoría.</p><form class="form aform" data-api="inferences|POST|/recover" data-confirm="Se ejecutará la recuperación de trabajos de inferencia antiguos. ¿Continuar?" data-ok="Recuperación ejecutada" data-reset><label>Antigüedad mínima (minutos)<input name="olderThanMinutes" type="number" min="1" max="10080" value="30" required></label><label>Límite de trabajos<input name="limit" type="number" min="1" max="500" value="50" required></label><button class="btn btn-primary">Ejecutar recuperación</button></form></section>` });
 V.core = async el => {
-  const d = await api('core', { query: { page: 1, limit: 100 } });
+  const [d, installations] = await Promise.all([
+    api('core', { query: { page: 1, limit: 100 } }),
+    api('coreInstallations', { query: { limit: 100, offset: 0 } })
+  ]);
   const releaseReady = d.items.some(x => x.releaseReady);
-  el.innerHTML = head('AXYRON-CYBER-CORE · Licencias', 'Suscripciones y dispositivos del producto local de ciberseguridad.') +
+  const installRows = installations.items.map(x => [
+    `<code>${e(x.id)}</code>`,
+    `<code>${e(x.userId)}</code>`,
+    e(x.deviceName),
+    e(x.platform),
+    e(x.version),
+    x.status === 'Activo' ? B('Activo', 'ok') : B(x.status),
+    fd(x.created),
+    fd(x.lastSeen)
+  ]);
+  el.innerHTML = head('AXYRON-CYBER-CORE · Licencias', 'Suscripciones, dispositivos e instalaciones del producto local de ciberseguridad.') +
     `<section class="panel"><h3>Control de disponibilidad comercial</h3><p class="muted">${releaseReady ? 'La comprobación de preparación de licencias está habilitada en este entorno.' : 'Habilitación bloqueada: no activar planes para clientes hasta completar el instalador firmado, la distribución confiable de la clave pública y la validación del runtime local. En producción se requiere AXYRON_CORE_LICENSE_RELEASE_READY=true y una clave privada Ed25519 válida.'}</p></section>` +
     `<section class="panel"><h3>Derechos de Cyber Core por plan</h3>${table(
       ['Plan', 'Cyber Core', 'Máx. dispositivos', 'Gracia sin conexión', 'Última actualización', 'Acciones'],
@@ -361,6 +374,10 @@ V.core = async el => {
           ok: 'Permisos del plan actualizados'
         }) : B('Bloqueado hasta release', 'warn')
       ])
+    )}</section>` +
+    `<section class="panel"><div class="row-actions"><h3>Instalaciones registradas</h3>${B(String(installations.total) + ' registros')}</div><p class="muted">Listado administrativo de solo lectura. Los identificadores permiten vincular una autorización a una instalación concreta; no se muestran secretos del dispositivo.</p>${table(
+      ['Installation ID', 'User ID', 'Dispositivo', 'Plataforma', 'Versión', 'Estado', 'Registrada', 'Última actividad'],
+      installRows
     )}</section>`;
 };
 V.soporte = async el => {
