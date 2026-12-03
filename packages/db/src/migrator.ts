@@ -893,6 +893,46 @@ CREATE TABLE IF NOT EXISTS core_capability_events (
 CREATE INDEX IF NOT EXISTS core_capability_events_installation_idx
   ON core_capability_events(installation_id, created_at DESC);
 `) },
+  { id: "0042_core_plan_capability_entitlements", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS core_plan_capability_rules (
+  plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  subject_type TEXT NOT NULL CHECK (subject_type IN ('agent','tool','skill')),
+  subject_id TEXT NOT NULL,
+  access_level TEXT NOT NULL CHECK (access_level IN ('none','read','execute','controlled')),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY(plan_id, subject_type, subject_id)
+);
+CREATE INDEX IF NOT EXISTS core_plan_capability_rules_subject_idx
+  ON core_plan_capability_rules(subject_type, subject_id, enabled);
+CREATE TABLE IF NOT EXISTS core_plan_limits (
+  plan_id TEXT PRIMARY KEY REFERENCES plans(id) ON DELETE CASCADE,
+  limits_json TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS core_user_capability_overrides (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subject_type TEXT NOT NULL CHECK (subject_type IN ('agent','tool','skill')),
+  subject_id TEXT NOT NULL,
+  access_level TEXT NOT NULL CHECK (access_level IN ('none','read','execute','controlled')),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  expires_at INTEGER,
+  reason TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY(user_id, subject_type, subject_id)
+);
+CREATE INDEX IF NOT EXISTS core_user_capability_overrides_expiry_idx
+  ON core_user_capability_overrides(user_id, expires_at);
+CREATE TABLE IF NOT EXISTS core_user_limit_overrides (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  limits_json TEXT NOT NULL,
+  expires_at INTEGER,
+  reason TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  updated_at INTEGER NOT NULL
+);
+  `) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
