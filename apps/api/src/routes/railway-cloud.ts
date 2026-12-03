@@ -103,8 +103,9 @@ function capabilityResourceMatches(granted: string, requested: string): boolean 
 }
 
 async function hasCoreCloudManagerGrant(userId: string, input: z.infer<typeof querySchema>): Promise<boolean> {
-  const { installation_id, agent_id, skill_id, resource } = input;
-  if (!installation_id || !agent_id || !skill_id || !resource) return false;
+  const { installation_id, agent_id, skill_id, resource, project_id } = input;
+  if (!installation_id || !agent_id || !skill_id || !resource || !project_id) return false;
+  if (resource !== `railway:project:${project_id}`) return false;
   const allowedSkills = new Set([
     "skill.cloud_infrastructure.infrastructure_provisioning",
     "skill.cloud_infrastructure.cloud_resource_management",
