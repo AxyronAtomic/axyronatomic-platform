@@ -1286,7 +1286,7 @@ async function run(el, form) {
       main.prepend(tokenPanel);
       tokenPanel.querySelector('[data-copy-worker-token]').addEventListener('click', () => navigator.clipboard.writeText(r.workerTokenOnce).then(() => toast('Token copiado')).catch(() => toast('No se pudo copiar; selecciona el token manualmente.', 'err')));
     }
-    toast(r && r.pendingReview ? 'Reembolso registrado; la reversión queda pendiente de saldo suficiente.' : el.dataset.ok, r && r.pendingReview ? 'err' : 'ok');
+    toast(r && r.pendingReview ? 'Caso registrado; la reversión de créditos queda pendiente de saldo suficiente.' : el.dataset.ok, r && r.pendingReview ? 'err' : 'ok');
     if (r && r.url && /^https:/.test(r.url)) location.href = r.url;
     if (form && 'reset' in el.dataset) form.reset();
     if ('reload' in el.dataset && !(r && (r.workerTokenOnce || r.received !== undefined || r.workerRecovery !== undefined))) show();
