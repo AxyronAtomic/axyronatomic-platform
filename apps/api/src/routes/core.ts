@@ -532,7 +532,7 @@ core.get("/policy", async (c) => {
 
   const planLimitsObject = decodePolicyObject(planLimits);
   const overrideLimitsObject = userLimits ? decodePolicyObject(userLimits.limits_json) : null;
-  const effectiveLimits = overrideLimitsObject ?? planLimitsObject;
+  const effectiveLimits = clampCoreLimits(planLimitsObject, overrideLimitsObject);
   return c.json({
     ok: true, status: "active", planId: entitlement.plan_id,
     subscriptionId: entitlement.subscription_id,
@@ -625,6 +625,12 @@ core.post("/usage/reservations", async (c) => {
     const result = isPg()
       ? await tx(async (cx) => {
           await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
+          const stillEntitled = await cx.query(
+            `SELECT s.id FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=true
+             WHERE s.user_id=$1 AND s.plan_id=$2 AND s.status='active' AND s.current_period_end>$3 LIMIT 1 FOR SHARE`,
+            [userId, entitlement.plan_id, now],
+          );
+          if (!stillEntitled.rowCount) return { error: "active_core_subscription_required" as const };
           const installation = await cx.query(
             "SELECT id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1",
             [parsed.data.installationId, userId],
@@ -640,10 +646,10 @@ core.post("/usage/reservations", async (c) => {
             return { reservationId: row.id, status: row.status, deduped: true };
           }
           const counts = await cx.query(
-            `SELECT COALESCE(SUM(request_units),0)::bigint AS requests,
-                    COALESCE(SUM(execution_units),0)::bigint AS executions,
-                    COUNT(*) FILTER (WHERE status='reserved' AND created_at>$3)::int AS concurrent
-             FROM core_usage_reservations WHERE user_id=$1 AND period_key=$2`,
+            `SELECT
+               (SELECT COALESCE(SUM(request_units),0)::bigint FROM core_usage_reservations WHERE user_id=$1 AND period_key=$2) AS requests,
+               (SELECT COALESCE(SUM(execution_units),0)::bigint FROM core_usage_reservations WHERE user_id=$1 AND period_key=$2) AS executions,
+               (SELECT COUNT(*)::int FROM core_usage_reservations WHERE user_id=$1 AND status='reserved' AND created_at>$3) AS concurrent`,
             [userId, periodKey, staleBefore],
           );
           const used = counts.rows[0];
@@ -660,6 +666,11 @@ core.post("/usage/reservations", async (c) => {
         })
       : state.sqlite.transaction(() => {
           state.sqlite.prepare("SELECT id FROM users WHERE id=?").get(userId);
+          const stillEntitled = state.sqlite.prepare(
+            `SELECT s.id FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=1
+             WHERE s.user_id=? AND s.plan_id=? AND s.status='active' AND s.current_period_end>? LIMIT 1`,
+          ).get(userId,entitlement.plan_id,now.getTime());
+          if (!stillEntitled) return { error: "active_core_subscription_required" as const };
           const installation = state.sqlite.prepare("SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1").get(parsed.data.installationId,userId);
           if (!installation) return { error: "active_installation_not_found" as const };
           const existing = state.sqlite.prepare("SELECT id,installation_id,agent_id,skill_id,status FROM core_usage_reservations WHERE user_id=? AND idempotency_key=? LIMIT 1").get(userId,parsed.data.idempotencyKey) as any;
@@ -668,10 +679,11 @@ core.post("/usage/reservations", async (c) => {
             return { reservationId: existing.id, status: existing.status, deduped: true };
           }
           const counts = state.sqlite.prepare(
-            `SELECT COALESCE(SUM(request_units),0) AS requests,COALESCE(SUM(execution_units),0) AS executions,
-                    SUM(CASE WHEN status='reserved' AND created_at>? THEN 1 ELSE 0 END) AS concurrent
-             FROM core_usage_reservations WHERE user_id=? AND period_key=?`,
-          ).get(staleBefore.getTime(),userId,periodKey) as any;
+            `SELECT
+               (SELECT COALESCE(SUM(request_units),0) FROM core_usage_reservations WHERE user_id=? AND period_key=?) AS requests,
+               (SELECT COALESCE(SUM(execution_units),0) FROM core_usage_reservations WHERE user_id=? AND period_key=?) AS executions,
+               (SELECT COUNT(*) FROM core_usage_reservations WHERE user_id=? AND status='reserved' AND created_at>?) AS concurrent`,
+          ).get(userId,periodKey,userId,periodKey,userId,staleBefore.getTime()) as any;
           if (Number(counts.requests) + 1 > requestsLimit) return { error: "request_limit_reached" as const };
           if (Number(counts.executions) + 1 > executionsLimit) return { error: "execution_limit_reached" as const };
           if (Number(counts.concurrent ?? 0) + 1 > concurrentLimit) return { error: "concurrency_limit_reached" as const };
