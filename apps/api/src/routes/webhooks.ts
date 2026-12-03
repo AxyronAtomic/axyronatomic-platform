@@ -218,6 +218,9 @@ webhooks.post("/qvapay", async (c) => {
           if (!plan) return { ok: false, error: "subscription_plan_missing" };
         }
         let subscriptionId: string | null = null;
+        let subscriptionPeriodStart: Date | null = null;
+        let subscriptionPeriodEnd: Date | null = null;
+        const settlementAt = new Date();
         const periodDays = Number(meta.periodDays ?? 30);
         if (inv.kind === "subscription") {
           if (!["new", "renewal"].includes(String(meta.subscriptionAction)) || !meta.planId ||
@@ -225,13 +228,16 @@ webhooks.post("/qvapay", async (c) => {
             return { ok: false, error: "invalid_subscription_invoice_metadata" };
           }
           if (meta.subscriptionAction === "renewal") {
-            const sub = (await cx.query(`SELECT id,status,plan_id FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE`, [String(meta.subscriptionId || ""), inv.user_id])).rows[0];
+            const sub = (await cx.query(`SELECT id,status,plan_id,current_period_end FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE`, [String(meta.subscriptionId || ""), inv.user_id])).rows[0];
             if (!sub || !["active", "past_due"].includes(String(sub.status))) return { ok: false, error: "subscription_not_renewable" };
             // The invoice snapshots its plan at intent creation. If the
             // subscription was switched while payment was pending, do not
             // charge/grant the old plan while extending the new one.
             if (String(sub.plan_id) !== String(meta.planId)) return { ok: false, error: "subscription_plan_changed" };
             subscriptionId = String(sub.id);
+            const priorEnd = sub.current_period_end ? new Date(sub.current_period_end) : settlementAt;
+            subscriptionPeriodStart = Number.isFinite(priorEnd.getTime()) && priorEnd > settlementAt ? priorEnd : settlementAt;
+            subscriptionPeriodEnd = new Date(subscriptionPeriodStart.getTime() + periodDays * 86400_000);
           } else {
             const plan = (await cx.query(`SELECT id FROM plans WHERE id=$1 LIMIT 1`, [String(meta.planId)])).rows[0];
             if (!plan) return { ok: false, error: "subscription_plan_missing" };
@@ -243,21 +249,27 @@ webhooks.post("/qvapay", async (c) => {
             );
             if (active.rowCount) return { ok: false, error: "active_subscription_exists" };
             subscriptionId = randomUUID();
+            subscriptionPeriodStart = settlementAt;
+            subscriptionPeriodEnd = new Date(settlementAt.getTime() + periodDays * 86400_000);
           }
         } else if (inv.kind !== "credits") {
           return { ok: false, error: "unsupported_invoice_kind" };
         }
-        const transitioned = await cx.query(`UPDATE invoices SET status='paid', paid_at=$1, meta_json=$2::jsonb WHERE id=$3 AND status='pending' RETURNING id`, [new Date(), JSON.stringify({ ...meta, webhookStatus: status, txId: body.tx_id ?? null }), inv.id]);
+        const settledMeta = { ...meta, webhookStatus: status, txId: body.tx_id ?? null,
+          ...(subscriptionPeriodStart && subscriptionPeriodEnd ? { periodStart: subscriptionPeriodStart.toISOString(), periodEnd: subscriptionPeriodEnd.toISOString(), subscriptionId } : {}) };
+        const transitioned = await cx.query(`UPDATE invoices SET status='paid', paid_at=$1, meta_json=$2::jsonb WHERE id=$3 AND status='pending' RETURNING id`, [settlementAt, JSON.stringify(settledMeta), inv.id]);
         if (transitioned.rowCount !== 1) throw new Error("invoice_payment_state_conflict");
         if (inv.kind === "subscription" && subscriptionId) {
           if (meta.subscriptionAction === "renewal") {
-            await cx.query(`UPDATE subscriptions SET status='active', current_period_end=GREATEST(current_period_end,$1) + ($2::int * interval '1 day') WHERE id=$3 AND user_id=$4`, [new Date(), periodDays, subscriptionId, inv.user_id]);
+            if (!subscriptionPeriodEnd) throw new Error("subscription_period_not_resolved");
+            await cx.query(`UPDATE subscriptions SET status='active', current_period_end=$1 WHERE id=$2 AND user_id=$3`, [subscriptionPeriodEnd, subscriptionId, inv.user_id]);
           } else {
             await cx.query(
               "UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id=$2 AND status='active'",
               [inv.user_id, FREE_PLAN_ID],
             );
-            await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,'active',$4,$5)`, [subscriptionId, inv.user_id, String(meta.planId), new Date(Date.now() + periodDays * 86400_000), new Date()]);
+            if (!subscriptionPeriodEnd) throw new Error("subscription_period_not_resolved");
+            await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,'active',$4,$5)`, [subscriptionId, inv.user_id, String(meta.planId), subscriptionPeriodEnd, settlementAt]);
           }
         }
         if (credits > 0) {
@@ -407,6 +419,9 @@ webhooks.post("/qvapay", async (c) => {
         throw new Error("invalid_invoice_credit_metadata");
       }
       let currentSubscriptionId: string | null = null;
+      let currentPeriodStart: Date | null = null;
+      let currentPeriodEnd: Date | null = null;
+      const settlementAt = new Date();
       const periodDays = Number(currentMeta.periodDays ?? 30);
       if (current.kind === "subscription") {
         if (!["new", "renewal"].includes(String(currentMeta.subscriptionAction)) || !currentMeta.planId ||
@@ -421,6 +436,9 @@ webhooks.post("/qvapay", async (c) => {
             return;
           }
           currentSubscriptionId = sub.id;
+          const priorEnd = new Date(sub.currentPeriodEnd);
+          currentPeriodStart = Number.isFinite(priorEnd.getTime()) && priorEnd > settlementAt ? priorEnd : settlementAt;
+          currentPeriodEnd = new Date(currentPeriodStart.getTime() + periodDays * 86400_000);
         } else {
           const plan = state.db.select().from(plans).where(eq(plans.id, String(currentMeta.planId))).get();
           if (!plan) throw new Error("subscription_plan_missing");
@@ -428,11 +446,14 @@ webhooks.post("/qvapay", async (c) => {
             .find((item: any) => (item.status === "active" || item.status === "past_due") && item.planId !== FREE_PLAN_ID && new Date(item.currentPeriodEnd).getTime() > Date.now());
           if (active) throw new Error("active_subscription_exists");
           currentSubscriptionId = randomUUID();
+          currentPeriodStart = settlementAt;
+          currentPeriodEnd = new Date(settlementAt.getTime() + periodDays * 86400_000);
         }
       }
       if (Number(current.amountCents) !== expectedAmountCents) throw new Error("invoice_amount_changed");
       const updated = state.db.update(invoices)
-        .set({ status: "paid", paidAt: new Date(), metaJson: JSON.stringify({ ...currentMeta, webhookStatus: status, txId: body.tx_id ?? null }) })
+        .set({ status: "paid", paidAt: settlementAt, metaJson: JSON.stringify({ ...currentMeta, webhookStatus: status, txId: body.tx_id ?? null,
+          ...(currentPeriodStart && currentPeriodEnd ? { periodStart: currentPeriodStart.toISOString(), periodEnd: currentPeriodEnd.toISOString(), subscriptionId: currentSubscriptionId } : {}) }) })
         .where(and(eq(invoices.id, current.id), eq(invoices.status, "pending"))).run();
       const changes = Number((updated as any)?.changes ?? 0);
       if (changes !== 1) throw new Error("invoice_payment_state_conflict");
@@ -440,14 +461,14 @@ webhooks.post("/qvapay", async (c) => {
         if (currentMeta.subscriptionAction === "renewal") {
           const sub = state.db.select().from(subscriptions).where(eq(subscriptions.id, currentSubscriptionId)).get();
           if (!sub) throw new Error("subscription_not_found");
-          const base = Math.max(new Date(sub.currentPeriodEnd).getTime(), Date.now());
-          state.db.update(subscriptions).set({ status: "active", currentPeriodEnd: new Date(base + periodDays * 86400_000) }).where(eq(subscriptions.id, currentSubscriptionId)).run();
+          if (!currentPeriodEnd) throw new Error("subscription_period_not_resolved");
+          state.db.update(subscriptions).set({ status: "active", currentPeriodEnd: currentPeriodEnd }).where(eq(subscriptions.id, currentSubscriptionId)).run();
         } else {
           state.db.update(subscriptions).set({ status: "expired" })
             .where(and(eq(subscriptions.userId, current.userId), eq(subscriptions.planId, FREE_PLAN_ID), eq(subscriptions.status, "active"))).run();
           state.db.insert(subscriptions).values({
             id: currentSubscriptionId, userId: current.userId, planId: String(currentMeta.planId),
-            status: "active", currentPeriodEnd: new Date(Date.now() + periodDays * 86400_000), createdAt: new Date(),
+            status: "active", currentPeriodEnd: currentPeriodEnd!, createdAt: settlementAt,
           }).run();
         }
       }
