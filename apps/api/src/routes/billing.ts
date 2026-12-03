@@ -687,7 +687,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
         if (pendingInvoice.rowCount) throw new Error("pending_subscription_invoice_exists");
         if (!renewalSubscription) {
           const active = await cx.query(
-            "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1", [userId],
+            "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') AND plan_id<>'00000000-0000-4000-8000-000000000011' LIMIT 1", [userId],
           );
           if (active.rowCount) throw new Error("active_subscription_exists");
         }
@@ -706,7 +706,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
       state.sqlite.transaction(() => {
         if (!renewalSubscription) {
           const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).all()
-            .find((item: any) => item.status === "active" || item.status === "past_due");
+            .find((item: any) => (item.status === "active" || item.status === "past_due") && item.planId !== FREE_PLAN_ID);
           if (active) throw new Error("active_subscription_exists");
         }
         state.db.insert(invoices).values({
@@ -895,7 +895,7 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
         );
       } else {
         const active = await cx.query(
-          "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
+          "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') AND plan_id<>'00000000-0000-4000-8000-000000000011' LIMIT 1",
           [userId],
         );
         if (active.rowCount) throw new Error("active_subscription_exists");
@@ -980,8 +980,8 @@ billing.post("/subscriptions/checkout", async (c) => {
   // The backend decides sellability; the client cannot bypass the safety gates.
   if (!isPlanContractable(plan)) return c.json({ ok: false, error: "plan_not_contractable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   const activeSubscription = isPg()
-    ? (await pg().query("SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1", [c.get("user").id])).rows[0]
-    : state.db.select().from(subscriptions).where(eq(subscriptions.userId, c.get("user").id)).all().find((sub: any) => sub.status === "active" || sub.status === "past_due");
+    ? (await pg().query("SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') AND plan_id<>'00000000-0000-4000-8000-000000000011' LIMIT 1", [c.get("user").id])).rows[0]
+    : state.db.select().from(subscriptions).where(eq(subscriptions.userId, c.get("user").id)).all().find((sub: any) => (sub.status === "active" || sub.status === "past_due") && sub.planId !== FREE_PLAN_ID);
   if (activeSubscription) return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   try {
     const invoice = await createSubscriptionInvoice(c.get("user").id, plan, undefined, parsed.data.promoCode);
