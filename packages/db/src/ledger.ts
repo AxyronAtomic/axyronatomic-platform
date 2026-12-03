@@ -4,7 +4,7 @@ import type { AppDb } from "./client.ts";
 import { getSqlite } from "./client.ts";
 import { creditLedger, gpuJobs } from "./schema.ts";
 
-export type LedgerType = "grant_subscription" | "grant_purchase" | "reserve" | "consume" | "release" | "refund" | "adjust_admin";
+export type LedgerType = "grant_subscription" | "grant_purchase" | "reserve" | "consume" | "release" | "refund" | "adjust_admin" | "purchase_plan";
 export type LedgerSource = "subscription" | "purchase" | "admin" | "system";
 export type InferenceJobStatus = "reserved" | "queued" | "running" | "succeeded" | "failed" | "canceled";
 
@@ -32,7 +32,7 @@ function readBalance(db: AppDb, userId: string): number {
   let bal = 0;
   for (const r of rows) {
     if (CREDIT_TYPES.has(r.type as LedgerType)) bal += r.amount;
-    if (r.type === "reserve") bal -= r.amount;
+    if (r.type === "reserve" || r.type === "purchase_plan") bal -= r.amount;
     else if (r.type === "consume") bal -= 0; // reserved credits already debited by reserve; consume records actual usage against that reservation
     if (!Number.isSafeInteger(bal)) throw new Error("ledger_balance_exceeds_safe_integer");
   }
@@ -78,6 +78,7 @@ function insertLedgerRaw(db: AppDb, input: LedgerInput): LedgerResult {
 
 export function addLedger(db: AppDb, input: LedgerInput): LedgerResult {
   if (LIFECYCLE_TYPES.has(input.type)) throw new Error("use_sqlite_reservation_lifecycle");
+  if (input.type === "purchase_plan") throw new Error("use_atomic_wallet_plan_checkout");
   // Refunds must be tied to an original settled purchase and bounded cumulatively.
   // No such workflow is exposed yet, so the generic ledger writer must not mint them.
   if (input.type === "refund") throw new Error("use_validated_refund_workflow");
