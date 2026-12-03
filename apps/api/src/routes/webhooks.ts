@@ -145,7 +145,7 @@ webhooks.post("/qvapay", async (c) => {
             const active = await cx.query(
               `SELECT s.id FROM subscriptions s
                WHERE s.user_id=$1 AND s.status IN ('active','past_due')
-                 AND s.plan_id<>$2 LIMIT 1`,
+                 AND s.plan_id<>$2 AND s.current_period_end>NOW() LIMIT 1`,
               [inv.user_id, FREE_PLAN_ID],
             );
             if (active.rowCount) return { ok: false, error: "active_subscription_exists" };
@@ -309,7 +309,7 @@ webhooks.post("/qvapay", async (c) => {
           const plan = state.db.select().from(plans).where(eq(plans.id, String(currentMeta.planId))).get();
           if (!plan) throw new Error("subscription_plan_missing");
           const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, current.userId)).all()
-            .find((item: any) => (item.status === "active" || item.status === "past_due") && item.planId !== FREE_PLAN_ID);
+            .find((item: any) => (item.status === "active" || item.status === "past_due") && item.planId !== FREE_PLAN_ID && new Date(item.currentPeriodEnd).getTime() > Date.now());
           if (active) throw new Error("active_subscription_exists");
           currentSubscriptionId = randomUUID();
         }
