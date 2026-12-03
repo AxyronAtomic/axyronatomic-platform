@@ -836,6 +836,9 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
     const plan = (await pg().query(`SELECT * FROM plans WHERE id=$1 LIMIT 1`, [parsed.data.planId])).rows[0];
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     await tx(async (cx) => {
+      if (parsed.data.status === "active" && plan.id !== "00000000-0000-4000-8000-000000000011") {
+        await cx.query("UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id=$2 AND status='active'", [parsed.data.userId, "00000000-0000-4000-8000-000000000011"]);
+      }
       await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,$4,$5,$6)`, [id, parsed.data.userId, plan.id, parsed.data.status, new Date(now.getTime() + parsed.data.periodDays * 86400_000), now]);
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.assigned','subscription',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), now]);
       if (parsed.data.status === "active" && Number(plan.included_credits) > 0) {
@@ -847,6 +850,10 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
     const plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     state.sqlite.transaction(() => {
+      if (parsed.data.status === "active" && plan.id !== "00000000-0000-4000-8000-000000000011") {
+        state.db.update(subscriptions).set({ status: "expired" })
+          .where(and(eq(subscriptions.userId, parsed.data.userId), eq(subscriptions.planId, "00000000-0000-4000-8000-000000000011"), eq(subscriptions.status, "active"))).run();
+      }
       state.db.insert(subscriptions).values({ id, userId: parsed.data.userId, planId: plan.id, status: parsed.data.status, currentPeriodEnd: new Date(now.getTime() + parsed.data.periodDays * 86400_000), createdAt: now }).run();
       if (parsed.data.status === "active" && plan.includedCredits > 0) {
         // Synchronous ledger write is nested in this SQLite transaction; subscription,
