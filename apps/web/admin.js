@@ -1269,8 +1269,8 @@ async function run(el, form) {
   let body = el.dataset.body ? JSON.parse(el.dataset.body) : undefined;
   if (form) { body = {}; new FormData(form).forEach((v, k) => body[k] = v); $$('input[type=checkbox]', form).forEach(c => body[c.name] = c.checked); $$('input[type=number]', form).forEach(c => body[c.name] = +c.value); }
   if (el.dataset.reason !== undefined) { const r = prompt('Motivo (quedará registrado en la auditoría):'); if (!r || !r.trim()) return toast('El motivo es obligatorio.', 'err'); body = { ...(body || {}), reason: r.trim() }; }
-  if (el.dataset.ask) { const v = prompt(el.dataset.ask); if (v === null || !v.trim()) return; body = { ...(body || {}), [el.dataset.key]: isNaN(+v) ? v.trim() : +v }; }
-  if (el.dataset.ask2) { const v = prompt(el.dataset.ask2); if (v === null || !v.trim()) return; body = { ...(body || {}), [el.dataset.key2]: isNaN(+v) ? v.trim() : +v }; }
+  if (el.dataset.ask) { const v = prompt(el.dataset.ask); if (v === null || !v.trim()) return; body = { ...(body || {}), [el.dataset.key]: v.trim() }; }
+  if (el.dataset.ask2) { const v = prompt(el.dataset.ask2); if (v === null || !v.trim()) return; body = { ...(body || {}), [el.dataset.key2]: v.trim() }; }
   const b = el.tagName === 'FORM' ? $('button', el) : el; if (b) b.disabled = true;
   try {
     const r = await api(key, { method, path, body });
