@@ -5,7 +5,7 @@
 - La liquidación `paid`, la activación de suscripción, la concesión del ledger y el recibo se escriben dentro de la misma transacción; los reintentos revalidan importe, `tx_id` disponible e invariantes del ledger.
 - Los recibos duplicados con una huella distinta se rechazan; las cancelaciones también dejan recibo terminal.
 - La clave es derivada (`transaction_uuid:status`) porque no se ha confirmado un identificador único de entrega en el contrato merchant documentado. No se presenta como ID oficial de QvaPay.
-- Una cancelación fuera de orden después de un pago queda registrada como `ignored_after_paid`; no cambia el estado pagado ni revierte créditos.
+- Una cancelación fuera de orden después de un pago queda registrada como `ignored_after_paid`; no cambia el estado pagado ni revierte créditos. Un pago fuera de orden tras una cancelación se registra como `rejected_after_cancellation` y exige reconciliación autenticada; no reactiva la factura ni concede créditos automáticamente.
 - **Pruebas/typecheck/build:** no ejecutados. **CI/Actions:** no utilizados. **Pagos reales:** no ejecutados. **Producción:** despliegue automático en curso; aún no verificado para este HEAD.
 
 ### Chat: contexto conversacional en el prompt y typecheck de web — 2026-11-30
