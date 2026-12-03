@@ -274,7 +274,12 @@ async function api(key, o = {}) {
       ticket: {
         id: t.id, user: t.email || t.userId || '—', subject: t.subject || '—',
         priority: ({ low: 'Baja', normal: 'Normal', high: 'Alta', urgent: 'Urgente' })[t.priority] || t.priority,
-        status: ({ open: 'Abierto', pending: 'En espera', resolved: 'Resuelto' })[t.status] || t.status
+        status: ({ open: 'Abierto', pending: 'En espera', resolved: 'Resuelto' })[t.status] || t.status,
+        refundRequest: t.refundRequest ? {
+          invoiceId: t.refundRequest.invoiceId, status: t.refundRequest.status,
+          requestReason: t.refundRequest.requestReason || '', decisionReason: t.refundRequest.decisionReason || '',
+          externalRefundReference: t.refundRequest.externalRefundReference || ''
+        } : null
       },
       messages: (r.messages || []).map(m => ({
         author: m.authorEmail || (m.userId ? 'Usuario' : 'Sistema'),
@@ -299,9 +304,19 @@ async function api(key, o = {}) {
       id: t.id, user: t.email || t.userId || '—', subject: t.subject || '—',
       priority: ({ low: 'Baja', normal: 'Normal', high: 'Alta', urgent: 'Urgente' })[t.priority] || t.priority,
       status: ({ open: 'Abierto', pending: 'En espera', resolved: 'Resuelto' })[t.status] || t.status,
+      refundStatus: t.refundStatus || null,
       date: dateValue(t.createdAt), updated: dateValue(t.updatedAt)
     }));
     return paginate(rows, o.query || {});
+  }
+  if (key === 'tickets' && method === 'POST' && path.endsWith('/refund-decision')) {
+    const id = path.startsWith('/') ? path.slice(1, -16) : path.slice(0, -16);
+    const decision = String(o.body?.decision || '');
+    const reason = String(o.body?.reason || '').trim();
+    if (!id || !['approved', 'rejected'].includes(decision) || reason.length < 5 || reason.length > 1000) {
+      throw new ApiError(400, 'Decisión y motivo administrativo obligatorios.', 'invalid_input');
+    }
+    return request('/admin/support/tickets/' + encodeURIComponent(id) + '/refund-decision', { method: 'POST', body: { decision, reason } });
   }
   if (key === 'tickets' && method === 'POST' && path.endsWith('/replies')) {
     const id = path.startsWith('/') ? path.slice(1, -8) : path.slice(0, -8);
@@ -349,13 +364,14 @@ async function api(key, o = {}) {
   }
   if (key === 'payments' && method === 'POST' && path.endsWith('/refund')) {
     const id = path.slice(1, -7);
+    const ticketId = String(o.body?.ticketId || '').trim();
     const externalRefundReference = String(o.body?.externalRefundReference || '').trim();
     const reason = String(o.body?.reason || '').trim();
-    if (!id || externalRefundReference.length < 6 || externalRefundReference.length > 200 || reason.length < 3 || reason.length > 500) {
-      throw new ApiError(400, 'La referencia externa y el motivo son obligatorios.', 'invalid_input');
+    if (!id || !ticketId || externalRefundReference.length < 6 || externalRefundReference.length > 200 || reason.length < 3 || reason.length > 500) {
+      throw new ApiError(400, 'Ticket aprobado, referencia externa y motivo son obligatorios.', 'invalid_input');
     }
     const result = await request('/admin/invoices/' + encodeURIComponent(id) + '/refund', {
-      method: 'POST', body: { externalRefundReference, reason }
+      method: 'POST', body: { ticketId, externalRefundReference, reason }
     });
     summaryCache.clear();
     return result;
