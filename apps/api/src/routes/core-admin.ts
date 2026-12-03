@@ -168,7 +168,7 @@ coreAdmin.get("/catalog", async (c) => {
     (!parentAgentId || row.parent_agent_id === parentAgentId) &&
     (!query || row.subject_id.toLowerCase().includes(query) || row.name.toLowerCase().includes(query))
   ).sort((a,b) => a.subject_type.localeCompare(b.subject_type) || a.subject_id.localeCompare(b.subject_id));
-  return c.json({ ok: true, sourceVersion: items[0]?.source_version ?? null, counts: {
+  return c.json({ ok: true, sourceVersion: [...catalog.values()][0]?.source_version ?? null, counts: {
     agents: [...catalog.values()].filter(x => x.subject_type === "agent").length,
     skills: [...catalog.values()].filter(x => x.subject_type === "skill").length,
     tools: [...catalog.values()].filter(x => x.subject_type === "tool").length,
