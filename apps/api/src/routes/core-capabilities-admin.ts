@@ -24,6 +24,37 @@ const grantSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 }).strict();
 
+type CatalogRow = { subject_type: string; subject_id: string; parent_agent_id: string | null; risk_level: string | null; allowed_tools_json: unknown; review_required: boolean | number };
+async function readCatalogIndex(): Promise<Map<string, CatalogRow>> {
+  const rows: CatalogRow[] = isPg()
+    ? (await pg().query("SELECT subject_type,subject_id,parent_agent_id,risk_level,allowed_tools_json,review_required FROM core_catalog_subjects")).rows
+    : state.sqlite.prepare("SELECT subject_type,subject_id,parent_agent_id,risk_level,allowed_tools_json,review_required FROM core_catalog_subjects").all() as CatalogRow[];
+  return new Map(rows.map(row => [row.subject_type + ":" + row.subject_id, row]));
+}
+function catalogToolList(row: CatalogRow): string[] {
+  const value = typeof row.allowed_tools_json === "string" ? JSON.parse(row.allowed_tools_json) : row.allowed_tools_json;
+  return Array.isArray(value) && value.every(item => typeof item === "string") ? value : [];
+}
+function validateGrantAgainstCatalog(
+  input: z.infer<typeof grantSchema>,
+  catalog: Map<string, CatalogRow>,
+): string | null {
+  const agent = catalog.get("agent:" + input.agentId);
+  const skill = catalog.get("skill:" + input.skillId);
+  const tool = catalog.get("tool:" + input.toolId);
+  if (!agent || !skill || !tool) return "unknown_catalog_subject";
+  if (skill.parent_agent_id !== input.agentId) return "skill_agent_mismatch";
+  if (Boolean(skill.review_required)) return "skill_tool_mapping_requires_review";
+  if (!catalogToolList(skill).includes(input.toolId) || !catalogToolList(agent).includes(input.toolId)) return "tool_not_declared_for_skill";
+  if (tool.risk_level === "unknown") return "catalog_tool_risk_unclassified";
+  const requiredRisk = tool.risk_level === "read_only" ? "read_only" :
+    (tool.risk_level === "mutating" || tool.risk_level === "active_external") ? "controlled_write" : null;
+  if (!requiredRisk) return "catalog_tool_risk_unclassified";
+  if (input.riskLevel !== requiredRisk) return "catalog_tool_risk_mismatch";
+  if (requiredRisk === "controlled_write" && !input.approvalRequired) return "high_risk_tool_requires_approval";
+  return null;
+}
+
 function expiryDate(value: string): Date | null {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return null;
@@ -76,6 +107,9 @@ coreCapabilitiesAdmin.post("/", async (c) => {
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const expiresAt = expiryDate(parsed.data.expiresAt);
   if (!expiresAt) return c.json({ ok: false, error: "grant_expiry_must_be_future_and_within_30_days" }, 400);
+  const catalog = await readCatalogIndex();
+  const catalogError = validateGrantAgainstCatalog(parsed.data, catalog);
+  if (catalogError) return c.json({ ok: false, error: catalogError }, 400);
 
   const id = randomUUID();
   const actor = c.get("user").id;
