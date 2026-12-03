@@ -38,6 +38,9 @@ export function createQvaPayReconciliationRunner(
   if (!enabled(env.AXYRON_QVAPAY_RECONCILIATION_ENABLED)) return null;
   const auth = qvapayAuthFromEnv(env);
   if (!auth || auth.mode !== "app") throw new Error("qvapay_reconciliation_requires_app_credentials");
+  // Capture the narrowed secret before entering nested async functions; TypeScript
+  // does not preserve the union narrowing for the captured auth object in closures.
+  const appSecret = auth.appSecret;
 
   const intervalMs = Number(env.AXYRON_QVAPAY_RECONCILIATION_INTERVAL_MS ?? DEFAULT_INTERVAL_MS);
   const pollDelayMs = Number(env.AXYRON_QVAPAY_RECONCILIATION_POLL_DELAY_MS ?? DEFAULT_POLL_DELAY_MS);
@@ -159,7 +162,7 @@ export function createQvaPayReconciliationRunner(
       amount: String(transaction.amount),
     });
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const signature = "sha256=" + createHmac("sha256", auth.appSecret).update(payload).digest("hex");
+    const signature = "sha256=" + createHmac("sha256", appSecret).update(payload).digest("hex");
     const applied = await webhooks.request("/qvapay", {
       method: "POST",
       headers: { "content-type": "application/json", "x-qvapay-signature": signature, "x-qvapay-timestamp": timestamp },
