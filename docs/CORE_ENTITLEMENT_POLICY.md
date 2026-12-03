@@ -55,3 +55,18 @@ Empty policy tables grant nothing. The migration does not seed any plan, does no
 - Validate PostgreSQL and SQLite migrations and end-to-end behavior before enabling paid plans.
 
 No plan's agent/skill/tool matrix should be populated until the exact catalog and its risk metadata have been extracted and reviewed.
+
+## Implemented in the current main-branch changes
+
+- Migration `0042_core_plan_capability_entitlements` adds plan capability rules, plan limits, per-user capability overrides, and per-user limit overrides. SQLite and PostgreSQL definitions are included.
+- `GET/PUT /api/admin/core/plan-policies/:planId` lets administrators read and replace plan rules and validated limit profiles. Writes require `billing:manage` and are audited.
+- `GET/PUT /api/admin/core/user-policies/:userId` lets administrators read and replace user-specific exceptions. Writes require `billing:manage`, require a reason, support optional expiry, and are audited.
+- `GET /api/core/policy?installationId=<uuid>` returns the effective plan rules plus active user overrides, but only for an authenticated owner of an active installation with a current Core-entitled subscription.
+- Local Core now fetches this policy during capability refresh. Agent, skill, and tool policy rules are checked as an additional ceiling on explicit per-installation capability grants. A missing/invalid policy snapshot denies execution. A Free/inactive entitlement clears cached grants and is treated as an entitlement denial, not a network outage.
+
+## Still not complete
+
+- The Platform API currently accepts administrator-supplied subject IDs; authoritative synchronization and validation against the live 80-agent / 400-skill / 70-tool catalog is still required before populating production matrices.
+- The policy `limits` profile is stored and returned, but period counters, credit/model-cost accounting, storage/retention enforcement, concurrency semaphores, and advanced-security feature gates are not yet connected to their service boundaries.
+- Automatic Free assignment during password and OAuth registration has not yet been implemented. The current commercial seed does not contain a Free plan; this must be addressed before treating account onboarding as complete.
+- No migrations were run, no tests or typechecks were run, and no deployment was performed as part of these changes.
