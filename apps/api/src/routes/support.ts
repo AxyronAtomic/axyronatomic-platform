@@ -419,6 +419,8 @@ adminSupport.post("/tickets/:id/refund-decision", requirePermission("billing:man
         if (!invoice || String(invoice.user_id) !== ownerId) throw new Error("refund_invoice_not_found");
         if (parsed.data.decision === "approved") {
           if (invoice.status !== "paid") throw new Error("refund_invoice_not_paid");
+          const financialCase = (await cx.query("SELECT invoice_id FROM invoice_financial_cases WHERE invoice_id=$1 LIMIT 1", [invoiceId])).rows[0];
+          if (financialCase) throw new Error("invoice_refund_already_recorded");
           const invoiceMeta = parseJsonObject(invoice.meta_json);
           if (invoiceMeta.refund && typeof invoiceMeta.refund === "object") throw new Error("invoice_refund_already_recorded");
         }
@@ -446,6 +448,8 @@ adminSupport.post("/tickets/:id/refund-decision", requirePermission("billing:man
         if (!invoice || String(invoice.user_id) !== ownerId) throw new Error("refund_invoice_not_found");
         if (parsed.data.decision === "approved") {
           if (invoice.status !== "paid") throw new Error("refund_invoice_not_paid");
+          const financialCase = state.sqlite.prepare("SELECT invoice_id FROM invoice_financial_cases WHERE invoice_id=? LIMIT 1").get(invoiceId);
+          if (financialCase) throw new Error("invoice_refund_already_recorded");
           const invoiceMeta = parseJsonObject(invoice.metaJson);
           if (invoiceMeta.refund && typeof invoiceMeta.refund === "object") throw new Error("invoice_refund_already_recorded");
         }
