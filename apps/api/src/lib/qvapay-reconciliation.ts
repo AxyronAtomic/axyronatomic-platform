@@ -14,7 +14,7 @@ function enabled(value: string | undefined): boolean {
 
 function safeError(value: unknown): string {
   return (value instanceof Error ? value.message : String(value))
-    .replace(/[\\r\\n\\t]+/g, " ")
+    .replace(/[\r\n\t]+/g, " ")
     .slice(0, 300);
 }
 
