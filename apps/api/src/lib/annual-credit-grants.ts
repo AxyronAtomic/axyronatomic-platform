@@ -115,6 +115,26 @@ export async function grantDueAnnualCredits(
       const termStartMs = endMs - YEAR_DAYS * DAY_MS;
       const termIndex = Math.max(0, Math.floor((termStartMs - createdMs) / (YEAR_DAYS * DAY_MS)));
       const termEndMs = endMs;
+      const periodStartIso = new Date(termStartMs).toISOString();
+      const periodEndIso = new Date(termEndMs).toISOString();
+      // A refund/chargeback must be able to trace every monthly grant to the
+      // exact paid invoice that funded this annual term. Never guess from the
+      // subscription ID: it spans multiple renewals.
+      const sourceInvoices = await client.query<{ id: string }>(
+        `SELECT id FROM invoices
+         WHERE kind='subscription' AND status='paid'
+           AND meta_json->>'subscriptionId'=$1
+           AND meta_json->>'periodStart'=$2
+           AND meta_json->>'periodEnd'=$3
+         ORDER BY paid_at DESC,id DESC LIMIT 2`,
+        [sub.id, periodStartIso, periodEndIso],
+      );
+      if (sourceInvoices.rowCount !== 1) {
+        await client.query("ROLLBACK");
+        skipped++;
+        continue;
+      }
+      const sourceInvoiceId = String(sourceInvoices.rows[0].id);
       const currentMonth = Math.floor((nowMs - termStartMs) / (MONTH_DAYS * DAY_MS));
       const maxMonth = Math.min(11, Math.floor((termEndMs - termStartMs) / (MONTH_DAYS * DAY_MS)) - 1);
 
@@ -137,7 +157,8 @@ export async function grantDueAnnualCredits(
            RETURNING id`,
           [sub.user_id, credits, sub.id, key,
             JSON.stringify({ annual: true, planId: String(sub.plan_id), termIndex, monthIndex: month,
-              periodStart: periodStart.toISOString(), annualTermStart: new Date(termStartMs).toISOString(), periodDays: MONTH_DAYS }), now],
+              periodStart: periodStart.toISOString(), annualTermStart: new Date(termStartMs).toISOString(),
+              periodDays: MONTH_DAYS, sourceInvoiceId, annualTermEnd: new Date(termEndMs).toISOString() }), now],
         );
 
         if (inserted.rowCount === 1) {
