@@ -33,6 +33,17 @@ Referencia: https://www.qvapay.com/docs/merchants/topup-webhook
 - No asumir que un webhook de TopUp es merchant invoice.
 - No se ha verificado una implementación completa de reconciliación ni reembolsos.
 
+## Pagos confirmados después de cancelar una factura
+
+- Política aprobada por el propietario: permitir liquidación únicamente mediante autorización administrativa explícita.
+- `POST /api/admin/invoices/:id/reconcile` acepta facturas `canceled` solo si el administrador envía `authorizeLatePayment: true` y un motivo obligatorio.
+- La API consulta el detalle autenticado de QvaPay y verifica UUID, `remote_id`, estado `paid` e importe exacto antes de registrar la autorización.
+- La autorización queda en metadata de la factura y en `audit_log` (`qvapay.late_payment_authorized`). La liquidación posterior utiliza el procesador común de webhook, con la misma transacción de factura/suscripción/ledger e idempotencia.
+- El recibo del evento registra `settled_after_admin_authorization` si anteriormente el mismo pago se había rechazado por llegar después de la cancelación.
+- El panel administrativo solicita un motivo y una confirmación adicional para esta operación.
+- No se ejecuta un reembolso automático: el contrato merchant de reembolsos no está verificado. Tampoco se realiza liquidación automática de facturas canceladas desde el worker; requieren acción administrativa.
+- Implementación en código no equivale a validación productiva. No se hicieron consultas autenticadas ni pagos reales; no se ejecutaron pruebas/builds/typechecks/CI y el despliegue debe confirmarse en Railway.
+
 ## Renovaciones y reembolsos
 
 - Las renovaciones deben comenzar como facturas nuevas/manuales con idempotencia local.
