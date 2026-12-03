@@ -369,7 +369,10 @@ async function api(key, o = {}) {
         ticket: {
           id: t.id, subject: t.subject || '—', priority: t.priority || 'normal',
           status: t.status || 'open', createdAt: t.createdAt || t.created_at,
-          updatedAt: t.updatedAt || t.updated_at
+          updatedAt: t.updatedAt || t.updated_at,
+          category: t.category || 'general', refundStatus: t.refundRequest?.status || t.refundStatus || null,
+          refundInvoiceId: t.refundRequest?.invoiceId || t.refundInvoiceId || null,
+          refundReason: t.refundRequest?.requestReason || '', refundDecisionReason: t.refundRequest?.decisionReason || ''
         },
         messages: (r.messages || []).map(m => ({
           id: m.id, author: m.authorEmail || 'Soporte',
@@ -382,7 +385,8 @@ async function api(key, o = {}) {
       return { items: (r.tickets || []).map(t => ({
         id: t.id, subject: t.subject || '—', priority: t.priority || 'normal',
         status: t.status || 'open', date: t.createdAt || t.created_at,
-        updated: t.updatedAt || t.updated_at
+        updated: t.updatedAt || t.updated_at, category: t.category || 'general',
+        refundStatus: t.refundStatus || null, refundInvoiceId: t.refundInvoiceId || null
       })) };
     }
     if (method === 'POST' && /\/replies$/.test(path)) {
@@ -395,10 +399,15 @@ async function api(key, o = {}) {
       const subject = String(o.body?.subject || '').trim();
       const message = String(o.body?.message || '').trim();
       const priority = String(o.body?.priority || 'normal');
+      const refundInvoiceId = String(o.body?.refundInvoiceId || '').trim();
+      const refundReason = String(o.body?.refundReason || '').trim();
       if (subject.length < 5 || subject.length > 160 || message.length < 10 || message.length > 5000 || !['low', 'normal', 'high', 'urgent'].includes(priority)) {
         throw new ApiError(400, 'El asunto debe tener 5–160 caracteres y el mensaje 10–5000 caracteres.', 'invalid_input');
       }
-      return request('/support/tickets', { method: 'POST', body: { subject, message, priority } });
+      if ((refundInvoiceId && (!/^[0-9a-f-]{36}$/i.test(refundInvoiceId) || refundReason.length < 10 || refundReason.length > 2000)) || (!refundInvoiceId && refundReason)) {
+        throw new ApiError(400, 'Para solicitar un reembolso, selecciona una factura y explica el motivo (10–2000 caracteres).', 'invalid_refund_request');
+      }
+      return request('/support/tickets', { method: 'POST', body: { subject, message, priority, ...(refundInvoiceId ? { refundRequest: { invoiceId: refundInvoiceId, reason: refundReason } } : {}) } });
     }
     throw new ApiError(405, 'Operación de ticket no permitida.', 'method_not_allowed');
   }
