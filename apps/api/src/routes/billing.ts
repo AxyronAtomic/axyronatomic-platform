@@ -955,6 +955,8 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
         throw new Error("invalid_crypto_subscription_period");
       }
       let subscriptionId: string;
+      let subscriptionPeriodStart: Date;
+      let subscriptionPeriodEnd: Date;
       if (lockedMeta.subscriptionAction === "renewal" && lockedMeta.subscriptionId) {
         const existingSubscription = (await cx.query(
           "SELECT id,user_id,plan_id,status,current_period_end FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",
@@ -969,7 +971,9 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
         const currentEnd = existingSubscription.current_period_end
           ? new Date(existingSubscription.current_period_end) : now;
         const base = Number.isFinite(currentEnd.getTime()) && currentEnd > now ? currentEnd : now;
+        subscriptionPeriodStart = base;
         const nextEnd = new Date(base.getTime() + periodDays * 86400_000);
+        subscriptionPeriodEnd = nextEnd;
         await cx.query(
           "UPDATE subscriptions SET status='active',current_period_end=$1 WHERE id=$2 AND user_id=$3",
           [nextEnd, subscriptionId, userId],
@@ -985,13 +989,16 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
           [userId, FREE_PLAN_ID],
         );
         subscriptionId = randomUUID();
+        subscriptionPeriodStart = now;
+        subscriptionPeriodEnd = new Date(now.getTime() + periodDays * 86400_000);
         await cx.query(
           `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
            VALUES($1,$2,$3,'active',$4,$5)`,
-          [subscriptionId, userId, planId, new Date(Date.now() + periodDays * 86400_000), now],
+          [subscriptionId, userId, planId, subscriptionPeriodEnd, now],
         );
       }
       const paidMeta = JSON.stringify({ ...lockedMeta, providerStatus: "confirmed", subscriptionId,
+        periodStart: subscriptionPeriodStart.toISOString(), periodEnd: subscriptionPeriodEnd.toISOString(),
         crypto: { ...lockedCrypto, txHash: parsed.data.txHash.toLowerCase(), confirmations: verification.confirmations } });
       const paid = await cx.query(
         "UPDATE invoices SET status='paid',paid_at=$1,meta_json=$2::jsonb WHERE id=$3 AND status='pending' RETURNING id",
