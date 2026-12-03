@@ -6,6 +6,7 @@ import { createApiAeeWorkerMaintenanceRunner, syncApiAeeWorkerCatalog } from "./
 import { createInferenceWorkerRecoveryRunner } from "./lib/inference-worker-recovery.ts";
 import { createSupportNotificationOutboxRunner } from "./lib/support-notification-outbox.ts";
 import { createAnnualCreditGrantRunner } from "./lib/annual-credit-grants.ts";
+import { createQvaPayReconciliationRunner } from "./lib/qvapay-reconciliation.ts";
 import {
   assertProductionEmailConfiguration,
   assertProductionOAuthConfiguration,
@@ -54,11 +55,15 @@ async function main() {
   const annualCreditGrantRunner = runtime.mode === "postgres" && runtime.pg
     ? createAnnualCreditGrantRunner(runtime.pg)
     : null;
+  const qvaPayReconciliationRunner = runtime.mode === "postgres" && runtime.pg
+    ? createQvaPayReconciliationRunner(runtime.pg)
+    : null;
   const server = serve({ fetch: app.fetch, port });
   workerMaintenance?.start();
   inferenceWorkerRecovery?.start();
   supportNotificationOutbox?.start();
   annualCreditGrantRunner?.start();
+  qvaPayReconciliationRunner?.start();
   console.log(`AXYRON ATOMIC API listening on http://localhost:${port}`);
 
   let shuttingDown = false;
@@ -69,6 +74,7 @@ async function main() {
     void (async () => {
       // Stop scheduling first and let the active pass settle before closing
       // the PostgreSQL pool it uses.
+      await qvaPayReconciliationRunner?.stopAndWait();
       await annualCreditGrantRunner?.stopAndWait();
       await supportNotificationOutbox?.stopAndWait();
       await inferenceWorkerRecovery?.stopAndWait();
