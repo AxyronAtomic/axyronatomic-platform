@@ -366,6 +366,70 @@ adminSupport.get("/tickets/:id", requirePermission("admin:read"), async (c) => {
   return c.json({ ok: true, ticket: ticketDto(ticket), messages: messages.map(messageDto) });
 });
 
+adminSupport.post("/tickets/:id/refund-decision", requirePermission("billing:manage"), async (c) => {
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    decision: z.enum(["approved", "rejected"]),
+    reason: z.string().trim().min(5).max(1000),
+  }).strict().safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const ticketId = c.req.param("id"), actor = c.get("user").id, now = new Date();
+  let ownerId = "", invoiceId = "", changed = false;
+  try {
+    if (isPg()) {
+      await tx(async (cx) => {
+        const ticket = (await cx.query("SELECT id,user_id FROM support_tickets WHERE id=$1 FOR UPDATE", [ticketId])).rows[0];
+        if (!ticket) throw new Error("ticket_not_found");
+        ownerId = String(ticket.user_id);
+        const request = (await cx.query("SELECT status,invoice_id FROM support_refund_requests WHERE ticket_id=$1 FOR UPDATE", [ticketId])).rows[0];
+        if (!request) throw new Error("refund_request_not_found");
+        if (request.status !== "pending") throw new Error("refund_request_already_decided");
+        invoiceId = String(request.invoice_id);
+        await cx.query("UPDATE support_refund_requests SET status=$1,decision_reason=$2,decided_by=$3,decided_at=$4,updated_at=$4 WHERE ticket_id=$5 AND status='pending'",
+          [parsed.data.decision,parsed.data.reason,actor,now,ticketId]);
+        await cx.query("UPDATE support_tickets SET status=$1,updated_at=$2 WHERE id=$3",
+          [parsed.data.decision === "rejected" ? "resolved" : "pending",now,ticketId]);
+        await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,$3,'support_ticket',$4,$5::jsonb,$6)",
+          [randomUUID(),actor,parsed.data.decision === "approved" ? "support.refund_approved" : "support.refund_rejected",ticketId,JSON.stringify({ invoiceId, reason: parsed.data.reason }),now]);
+        await cx.query("INSERT INTO support_notification_outbox(id,kind,title,message,href,created_at,audience,recipient_user_id) VALUES($1,'support_refund_decision',$2,$3,'/app/support',$4,'user',$5)",
+          ["support:refund-decision:"+ticketId+":"+parsed.data.decision,parsed.data.decision === "approved" ? "Solicitud de reembolso aprobada" : "Solicitud de reembolso rechazada",
+           parsed.data.decision === "approved" ? "Tu solicitud fue aprobada. El reembolso aún debe ser ejecutado y registrado por el equipo." : "Tu solicitud de reembolso fue rechazada. Consulta el motivo en tu ticket.",now,ownerId]);
+        changed = true;
+      });
+    } else {
+      state.sqlite.transaction(() => {
+        const ticket = state.sqlite.prepare("SELECT id,user_id AS userId FROM support_tickets WHERE id=?").get(ticketId) as any;
+        if (!ticket) throw new Error("ticket_not_found");
+        ownerId = String(ticket.userId);
+        const request = state.sqlite.prepare("SELECT status,invoice_id AS invoiceId FROM support_refund_requests WHERE ticket_id=?").get(ticketId) as any;
+        if (!request) throw new Error("refund_request_not_found");
+        if (request.status !== "pending") throw new Error("refund_request_already_decided");
+        invoiceId = String(request.invoiceId);
+        state.sqlite.prepare("UPDATE support_refund_requests SET status=?,decision_reason=?,decided_by=?,decided_at=?,updated_at=? WHERE ticket_id=? AND status='pending'")
+          .run(parsed.data.decision,parsed.data.reason,actor,now.getTime(),now.getTime(),ticketId);
+        state.sqlite.prepare("UPDATE support_tickets SET status=?,updated_at=? WHERE id=?")
+          .run(parsed.data.decision === "rejected" ? "resolved" : "pending",now.getTime(),ticketId);
+        state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?, ?,?)")
+          .run(randomUUID(),actor,parsed.data.decision === "approved" ? "support.refund_approved" : "support.refund_rejected","support_ticket",ticketId,JSON.stringify({ invoiceId, reason: parsed.data.reason }),now.getTime());
+        persistNotificationRecord({
+          id:"support:refund-decision:"+ticketId+":"+parsed.data.decision,userId:ownerId,kind:"support_refund_decision",
+          title:parsed.data.decision === "approved" ? "Solicitud de reembolso aprobada" : "Solicitud de reembolso rechazada",
+          message:parsed.data.decision === "approved" ? "Tu solicitud fue aprobada. El reembolso aún debe ser ejecutado y registrado por el equipo." : "Tu solicitud de reembolso fue rechazada. Consulta el motivo en tu ticket.",
+          href:"/app/support",
+        },now.getTime());
+        changed = true;
+      }).immediate();
+    }
+  } catch (error) {
+    const code = String((error as Error)?.message || "unknown_error");
+    const status = code === "ticket_not_found" || code === "refund_request_not_found" ? 404 : code === "refund_request_already_decided" ? 409 : 500;
+    if (status !== 500) return c.json({ ok:false,error:code },status as any);
+    throw error;
+  }
+  return c.json({ ok:true,changed,decision:parsed.data.decision,invoiceId });
+});
+
 adminSupport.get("/tickets/:id/audit", requirePermission("admin:read"), async (c) => {
   const id = c.req.param("id");
   if (isPg()) {
