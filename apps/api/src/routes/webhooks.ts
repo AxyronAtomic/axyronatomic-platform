@@ -25,6 +25,7 @@ async function notifyInvoiceEvent(input: { invoiceId: string; userId: string; pr
 
 
 export const webhooks = new Hono();
+const FREE_PLAN_ID = "00000000-0000-4000-8000-000000000011";
 
 function safeEqualHex(a: string, b: string) {
   if (a.length !== b.length) return false;
@@ -142,8 +143,10 @@ webhooks.post("/qvapay", async (c) => {
             const plan = (await cx.query(`SELECT id FROM plans WHERE id=$1 LIMIT 1`, [String(meta.planId)])).rows[0];
             if (!plan) return { ok: false, error: "subscription_plan_missing" };
             const active = await cx.query(
-              "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
-              [inv.user_id],
+              `SELECT s.id FROM subscriptions s
+               WHERE s.user_id=$1 AND s.status IN ('active','past_due')
+                 AND s.plan_id<>$2 LIMIT 1`,
+              [inv.user_id, FREE_PLAN_ID],
             );
             if (active.rowCount) return { ok: false, error: "active_subscription_exists" };
             subscriptionId = randomUUID();
@@ -157,6 +160,10 @@ webhooks.post("/qvapay", async (c) => {
           if (meta.subscriptionAction === "renewal") {
             await cx.query(`UPDATE subscriptions SET status='active', current_period_end=GREATEST(current_period_end,$1) + ($2::int * interval '1 day') WHERE id=$3 AND user_id=$4`, [new Date(), periodDays, subscriptionId, inv.user_id]);
           } else {
+            await cx.query(
+              "UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id=$2 AND status='active'",
+              [inv.user_id, FREE_PLAN_ID],
+            );
             await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,'active',$4,$5)`, [subscriptionId, inv.user_id, String(meta.planId), new Date(Date.now() + periodDays * 86400_000), new Date()]);
           }
         }
@@ -302,7 +309,7 @@ webhooks.post("/qvapay", async (c) => {
           const plan = state.db.select().from(plans).where(eq(plans.id, String(currentMeta.planId))).get();
           if (!plan) throw new Error("subscription_plan_missing");
           const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, current.userId)).all()
-            .find((item: any) => item.status === "active" || item.status === "past_due");
+            .find((item: any) => (item.status === "active" || item.status === "past_due") && item.planId !== FREE_PLAN_ID);
           if (active) throw new Error("active_subscription_exists");
           currentSubscriptionId = randomUUID();
         }
@@ -320,6 +327,8 @@ webhooks.post("/qvapay", async (c) => {
           const base = Math.max(new Date(sub.currentPeriodEnd).getTime(), Date.now());
           state.db.update(subscriptions).set({ status: "active", currentPeriodEnd: new Date(base + periodDays * 86400_000) }).where(eq(subscriptions.id, currentSubscriptionId)).run();
         } else {
+          state.db.update(subscriptions).set({ status: "expired" })
+            .where(and(eq(subscriptions.userId, current.userId), eq(subscriptions.planId, FREE_PLAN_ID), eq(subscriptions.status, "active"))).run();
           state.db.insert(subscriptions).values({
             id: currentSubscriptionId, userId: current.userId, planId: String(currentMeta.planId),
             status: "active", currentPeriodEnd: new Date(Date.now() + periodDays * 86400_000), createdAt: new Date(),
