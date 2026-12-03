@@ -1,3 +1,11 @@
+### Reembolsos: orden de bloqueo e idempotencia del ticket — 2026-12-03
+
+- El registro administrativo de un reembolso exige un ticket aprobado y ahora bloquea los recursos en el mismo orden que la decisión administrativa: ticket, solicitud y factura. Esto reduce el riesgo de interbloqueos entre aprobación y registro concurrentes en PostgreSQL.
+- Se comprueba que el ticket, la solicitud y la factura estén enlazados al mismo usuario y a la misma factura; no basta con proporcionar un identificador de ticket válido.
+- Si el movimiento de ledger ya existe y coincide exactamente con actor, referencia, motivo, usuario, importe e idempotency key, el reintento idempotente también termina de marcar la solicitud como reembolsada y el ticket como resuelto en PostgreSQL y SQLite.
+- La operación sigue siendo un registro posterior a una devolución externa ya ejecutada; no llama a proveedores ni mueve dinero.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni operaciones reales de reembolso. El despliegue del backend debe confirmarse por separado.
+
 ### Soporte: aprobación de reembolsos vinculada a factura vigente — 2026-12-03
 
 - El usuario solo puede **solicitar** un reembolso desde un ticket; no existe una acción de ejecución de reembolso para el usuario.
