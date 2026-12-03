@@ -945,6 +945,9 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   if (isPg()) {
     const plan = (await pg().query(`SELECT * FROM plans WHERE id=$1 LIMIT 1`, [parsed.data.planId])).rows[0];
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+    if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
+      return c.json({ ok: false, error: "annual_subscription_requires_365_days", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    }
     await tx(async (cx) => {
       if (parsed.data.status === "active" && plan.id !== "00000000-0000-4000-8000-000000000011") {
         await cx.query("UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id=$2 AND status='active'", [parsed.data.userId, "00000000-0000-4000-8000-000000000011"]);
@@ -959,6 +962,9 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   } else {
     const plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+    if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
+      return c.json({ ok: false, error: "annual_subscription_requires_365_days", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    }
     state.sqlite.transaction(() => {
       if (parsed.data.status === "active" && plan.id !== "00000000-0000-4000-8000-000000000011") {
         state.db.update(subscriptions).set({ status: "expired" })
