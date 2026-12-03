@@ -126,6 +126,9 @@ export async function grantDueAnnualCredits(
            AND meta_json->>'subscriptionId'=$1
            AND meta_json->>'periodStart'=$2
            AND meta_json->>'periodEnd'=$3
+           AND NOT EXISTS (
+             SELECT 1 FROM subscription_period_revocations r WHERE r.invoice_id=invoices.id
+           )
          ORDER BY paid_at DESC,id DESC LIMIT 2`,
         [sub.id, periodStartIso, periodEndIso],
       );
