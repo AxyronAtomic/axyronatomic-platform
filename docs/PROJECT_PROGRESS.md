@@ -926,3 +926,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Core-originated NanoGPT chat (conversation title prefix `AXYRON-CORE `) now requires an active paid Core entitlement and preflights period credit/model-cost ceilings using `NANOGPT_MAX_COST_USD_PER_REQUEST`; the existing ledger still reserves estimated credits before inference. These per-period model checks still need a transaction-level reservation to eliminate races between simultaneous inference requests.
 - **Still open:** transactionally reserve per-period model credits/USD across concurrent chat requests; enforce storage-byte limits, log retention, and advanced-security feature gates at their owning services; automatically synchronize the Core catalog when its source changes; reclassify historical grants; review the special Platform inference agent mapping.
 - No tests, typechecks, or builds were run. The configured Railway automatic deployment remains enabled for `main` as chosen by the project owner.
+
+
+### Wallet balance is the source of truth for credits — 2026-12-03
+
+- Clarified the billing model: a user's `credit_ledger` balance is the spendable wallet used for paid model requests; it is not a separate `creditsPerPeriod` Core quota.
+- Removed the duplicate `creditsPerPeriod` preflight ceiling from Core-originated NanoGPT chat. Paid model inference remains gated by the actual wallet balance and the existing durable inference credit reservation/settlement ledger.
+- Kept `modelCostUsdPerPeriod` as a separate provider-cost protection ceiling, distinct from the user's wallet balance.
+- **Still open:** add wallet-funded subscription checkout. Existing subscription checkout still creates QvaPay/Trust Wallet payment intents; wallet-funded plan activation must atomically debit the same ledger before creating/activating the paid subscription. No early credit grants or display-only balance changes.
