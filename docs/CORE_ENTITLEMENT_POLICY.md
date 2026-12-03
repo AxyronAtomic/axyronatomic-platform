@@ -108,3 +108,11 @@ No plan's agent/skill/tool matrix should be populated until the exact catalog an
 - `creditsPerPeriod` is not a separate Core allowance and must not be used to cap inference independently of the wallet. Core inference no longer applies that duplicate per-period credit ceiling. The actual wallet balance and reservation ledger decide whether a paid model request can proceed.
 - `modelCostUsdPerPeriod` remains a separate provider-cost safety ceiling, not a second user credit balance.
 - Plan checkout currently uses the configured external payment flows (QvaPay/Trust Wallet). Paying for a subscription directly from the user's existing wallet balance is a distinct billing workflow and remains to be implemented; it must debit the same ledger atomically and grant the plan only after the debit is committed. Do not simulate this by changing the displayed balance or by granting subscription credits early.
+
+## Wallet-funded subscription purchases
+
+Subscription purchases may be funded from the same spendable user wallet used for paid model inference. The wallet remains the existing `credit_ledger`; it is not duplicated as a Core-specific credit allowance.
+
+Wallet checkout records a dedicated positive-amount `purchase_plan` ledger entry whose effect on available balance is negative. It is not an administrative adjustment. The debit and subscription activation occur in one transaction, with a user lock in PostgreSQL and an immediate transaction in SQLite. A successful purchase also grants the plan's configured included credits into the same wallet, after the debit and activation are included in that transaction. The operation is idempotent and rolls back as a unit on failure.
+
+USD cents are converted using only `CREDITS_PRICE_CENTS_PER_CREDIT`, with upward rounding to avoid undercharging. If that setting is missing or invalid, wallet checkout is unavailable. QvaPay and Trust Wallet remain alternative payment rails. Source implementation is not equivalent to production verification; no test suite or runtime verification has been run for this addition.
