@@ -28,7 +28,7 @@ coreAdmin.get("/installations", async (c) => {
   const limitRaw = Number(c.req.query("limit") ?? 50);
   const offsetRaw = Number(c.req.query("offset") ?? 0);
   const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, Math.trunc(limitRaw))) : 50;
-  const offset = Number.isFinite(offsetRaw) ? Math.max(0, Math.trunc(offsetRaw)) : 0;
+  const offset = Number.isFinite(offsetRaw) ? Math.min(1_000_000, Math.max(0, Math.trunc(offsetRaw))) : 0;
   if (status && !["active", "revoked"].includes(status)) return c.json({ ok: false, error: "invalid_status" }, 400);
   if (userId && userId.length > 128) return c.json({ ok: false, error: "invalid_user_id" }, 400);
 
