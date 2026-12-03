@@ -950,3 +950,14 @@ Implemented an authenticated `POST /api/billing/subscriptions/wallet-checkout` f
 - OpenAPI lists the new endpoint.
 
 Verification status: source changes are committed to `main`; no tests, typechecks, builds, CI, or production runtime verification were run by instruction. Do not mark this flow production-verified until those checks are explicitly authorized and completed. Railway automatic deployment remains configured by the user.
+
+## Wallet checkout ledger audit follow-up — 2026-12-03
+
+A subsequent ledger audit found and corrected two compatibility gaps before this flow can be considered ready:
+
+- PostgreSQL's public balance reader now subtracts `purchase_plan` entries, matching the transaction-local balance calculation. This prevents the displayed wallet balance from being overstated after a plan purchase.
+- SQLite's append-only ledger integrity trigger now explicitly allows the new ledger type. Forward migration `0046_wallet_plan_debit_ledger` replaces the existing trigger on databases that already applied migration 0005; the fresh-install trigger definition is updated too.
+- Wallet checkout rechecks the plan's price, currency, interval and included-credit amount after acquiring the plan lock. If those values changed between catalog read and transaction, it rejects the purchase instead of charging a stale amount.
+- Expired paid subscription rows are marked expired in the checkout transaction. Pending Trust Wallet invoices with missing expiry metadata block wallet checkout, matching SQLite's fail-closed behavior.
+
+Still unverified: concurrent promotional-offer redemption across every payment rail and live production behavior. No tests, typechecks, builds, CI or manual database migration were run.
