@@ -1130,3 +1130,15 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - **Estado:** auditoría de código completada; implementación de correlación, modelo único refund/chargeback y UI de suscripciones todavía pendiente. No se añadió un botón de reembolso de suscripción porque hoy la relación invoice → término → grants no es suficientemente explícita.
 - No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions, migraciones manuales, llamadas a proveedores ni movimientos de dinero.
 
+
+
+## Correlación invoice → período de suscripción → créditos anuales — 2026-12-03
+
+- QvaPay (PostgreSQL y SQLite): al liquidar una factura de suscripción se calcula una sola vez el intervalo exacto financiado. Para renovaciones, el inicio es `max(current_period_end, paidAt)`; para altas nuevas, es el instante de liquidación. Se guardan `periodStart` y `periodEnd` ISO-8601 en los metadatos de la factura pagada.
+- Trust Wallet: al confirmar el recibo on-chain, la liquidación guarda el mismo intervalo exacto en la factura, junto con la suscripción y la referencia de transacción existente.
+- Compra de suscripción con saldo interno: la factura pagada también guarda `periodStart` y `periodEnd`; no queda fuera de la correlación anual.
+- Worker anual: antes de conceder cualquier crédito mensual, busca la factura pagada de suscripción que coincida exactamente con `subscriptionId + periodStart + periodEnd`. Solo continúa si encuentra exactamente una factura. Los términos históricos sin metadatos de período quedan omitidos de forma segura; no se infiere una factura por el ID de suscripción.
+- Cada grant mensual nuevo incorpora `sourceInvoiceId` y `annualTermEnd` en sus metadatos, manteniendo la clave idempotente previa y el bloqueo/serialización del ledger.
+- Esto establece trazabilidad para los nuevos períodos, pero **no implementa aún** reembolsos ni contracargos de suscripción. Todavía faltan el caso financiero único por factura, el débito idempotente del grant inicial y mensual, el tratamiento de saldo insuficiente, la política de acceso para el período afectado, la UI y la revisión manual de términos históricos ambiguos.
+- Commits de código: `ea0d5c3fbc3fa1086c39d7daa701726786dfd1c8`, `2a89b55fb260336aefaf282f826fdf6c252e79b6`, `89218ad7d1f1562d08b0371de33dd0331d596e1e`, `5f9b149510a727f5ef8b548e23d442897f49e7f9`.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions, llamadas a proveedores, movimientos de dinero ni migraciones manuales. Los despliegues automáticos de Railway estaban en curso al registrar esta entrada; el estado final se debe confirmar por servicio y commit.
