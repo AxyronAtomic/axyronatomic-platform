@@ -144,12 +144,13 @@ function normalizeInvoices(rows, users) {
       amount: pick(i, 'amount_cents', 'amountCents') == null ? null : Number(pick(i, 'amount_cents', 'amountCents')) / 100,
       currency: pick(i, 'currency'),
       method: pick(i, 'provider') || '—',
-      status: refund?.status === 'recorded_externally' ? 'Reembolsado' : statusLabel(i.status),
+      status: refund?.status === 'recorded_externally' ? 'Reembolsado' : refund?.status === 'pending_credit_review' ? 'Revisión de créditos' : statusLabel(i.status),
       rawStatus: String(i.status || '').toLowerCase(),
       kind: pick(i, 'kind'),
       provider: pick(i, 'provider'),
       providerInvoiceId: pick(i, 'provider_invoice_id', 'providerInvoiceId'),
       refunded: refund?.status === 'recorded_externally',
+      refundPending: refund?.status === 'pending_credit_review',
       refundReference: refund?.reference || ''
     };
   });
