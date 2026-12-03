@@ -177,7 +177,7 @@ CREATE TRIGGER IF NOT EXISTS trg_credit_ledger_insert_guard
 BEFORE INSERT ON credit_ledger
 WHEN NEW.amount < 0
   OR NEW.amount != CAST(NEW.amount AS INTEGER)
-  OR NEW.type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin')
+  OR NEW.type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin','purchase_plan')
   OR NEW.source NOT IN ('subscription','purchase','admin','system')
   OR (NEW.balance_after IS NOT NULL AND (NEW.balance_after < 0 OR NEW.balance_after != CAST(NEW.balance_after AS INTEGER)))
 BEGIN SELECT RAISE(ABORT, 'credit_ledger_integrity_violation'); END;
@@ -1017,6 +1017,19 @@ CREATE INDEX IF NOT EXISTS core_catalog_subjects_parent_idx ON core_catalog_subj
     const now = Date.now();
     for (const row of rows) insert.run(...row, now);
   } },
+
+
+  { id: "0046_wallet_plan_debit_ledger", up: sqlite => sqlite.exec(`
+DROP TRIGGER IF EXISTS trg_credit_ledger_insert_guard;
+CREATE TRIGGER trg_credit_ledger_insert_guard
+BEFORE INSERT ON credit_ledger
+WHEN NEW.amount < 0
+  OR NEW.amount != CAST(NEW.amount AS INTEGER)
+  OR NEW.type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin','purchase_plan')
+  OR NEW.source NOT IN ('subscription','purchase','admin','system')
+  OR (NEW.balance_after IS NOT NULL AND (NEW.balance_after < 0 OR NEW.balance_after != CAST(NEW.balance_after AS INTEGER)))
+BEGIN SELECT RAISE(ABORT, 'credit_ledger_integrity_violation'); END;
+`) },
 
 ];
 
