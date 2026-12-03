@@ -22,6 +22,9 @@ function ticketDto(row: any) {
   return {
     id: row.id, userId: row.userId ?? row.user_id, email: row.email ?? null,
     subject: row.subject, priority: row.priority, status: row.status,
+    category: row.category ?? (row.refundStatus ? "refund_request" : "general"),
+    refundStatus: row.refundStatus ?? row.refund_status ?? null,
+    refundInvoiceId: row.refundInvoiceId ?? row.refund_invoice_id ?? null,
     createdAt: row.createdAt ?? row.created_at, updatedAt: row.updatedAt ?? row.updated_at,
   };
 }
@@ -124,13 +127,22 @@ support.post("/tickets", async (c) => {
     subject: z.string().trim().min(5).max(160),
     message: z.string().trim().min(10).max(5000),
     priority: priority.default("normal"),
+    refundRequest: z.object({ invoiceId: z.string().uuid(), reason: z.string().trim().min(10).max(2000) }).optional(),
   }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const userId = c.get("user").id, now = new Date(), ticketId = randomUUID(), messageId = randomUUID();
   if (isPg()) {
     await tx(async (cx) => {
+      if (parsed.data.refundRequest) {
+        const invoice = (await cx.query("SELECT id,status,user_id FROM invoices WHERE id=$1 FOR UPDATE", [parsed.data.refundRequest.invoiceId])).rows[0];
+        if (!invoice || String(invoice.user_id) !== userId) throw new Error("refund_invoice_not_found");
+        if (invoice.status !== "paid") throw new Error("refund_invoice_not_paid");
+        const active = (await cx.query("SELECT ticket_id FROM support_refund_requests WHERE invoice_id=$1 AND status IN ('pending','approved','refund_pending_credit_review') LIMIT 1", [invoice.id])).rows[0];
+        if (active) throw new Error("refund_request_already_open");
+      }
       await cx.query("INSERT INTO support_tickets(id,user_id,subject,priority,status,created_at,updated_at) VALUES($1,$2,$3,$4,'open',$5,$5)", [ticketId,userId,parsed.data.subject,parsed.data.priority,now]);
       await cx.query("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES($1,$2,$3,$4,FALSE,$5)", [messageId,ticketId,userId,parsed.data.message,now]);
+      if (parsed.data.refundRequest) await cx.query("INSERT INTO support_refund_requests(ticket_id,invoice_id,user_id,status,request_reason,created_at,updated_at) VALUES($1,$2,$3,'pending',$4,$5,$5)", [ticketId,parsed.data.refundRequest.invoiceId,userId,parsed.data.refundRequest.reason,now]);
       await cx.query(
         "INSERT INTO support_notification_outbox(id,kind,title,message,href,created_at) VALUES($1,$2,$3,$4,$5,$6)",
         ["support:new:" + ticketId, "support_new_ticket", "Nuevo ticket de soporte", "Un cliente ha abierto el ticket " + ticketId + ": " + parsed.data.subject, "/admin.html", now],
@@ -138,8 +150,16 @@ support.post("/tickets", async (c) => {
     });
   } else {
     state.sqlite.transaction(() => {
+      if (parsed.data.refundRequest) {
+        const invoice = state.sqlite.prepare("SELECT id,status,user_id FROM invoices WHERE id=?").get(parsed.data.refundRequest.invoiceId) as any;
+        if (!invoice || String(invoice.user_id) !== userId) throw new Error("refund_invoice_not_found");
+        if (invoice.status !== "paid") throw new Error("refund_invoice_not_paid");
+        const active = state.sqlite.prepare("SELECT ticket_id FROM support_refund_requests WHERE invoice_id=? AND status IN ('pending','approved','refund_pending_credit_review') LIMIT 1").get(invoice.id);
+        if (active) throw new Error("refund_request_already_open");
+      }
       state.sqlite.prepare("INSERT INTO support_tickets(id,user_id,subject,priority,status,created_at,updated_at) VALUES(?,?,?,?, 'open',?,?)").run(ticketId,userId,parsed.data.subject,parsed.data.priority,now.getTime(),now.getTime());
       state.sqlite.prepare("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES(?,?,?,?,0,?)").run(messageId,ticketId,userId,parsed.data.message,now.getTime());
+      if (parsed.data.refundRequest) state.sqlite.prepare("INSERT INTO support_refund_requests(ticket_id,invoice_id,user_id,status,request_reason,created_at,updated_at) VALUES(?,?,?,'pending',?,?,?)").run(ticketId,parsed.data.refundRequest.invoiceId,userId,parsed.data.refundRequest.reason,now.getTime(),now.getTime());
       persistSqliteActiveAdminNotifications({
         eventId: "support:new:" + ticketId,
         kind: "support_new_ticket",
@@ -157,14 +177,14 @@ support.post("/tickets", async (c) => {
       message: "Un cliente ha abierto el ticket " + ticketId + ": " + parsed.data.subject,
     });
   }
-  return c.json({ ok: true, ticket: { id: ticketId, subject: parsed.data.subject, priority: parsed.data.priority, status: "open", createdAt: now } }, 201);
+  return c.json({ ok: true, ticket: { id: ticketId, subject: parsed.data.subject, priority: parsed.data.priority, status: "open", category: parsed.data.refundRequest ? "refund_request" : "general", refundStatus: parsed.data.refundRequest ? "pending" : null, refundInvoiceId: parsed.data.refundRequest?.invoiceId ?? null, createdAt: now } }, 201);
 });
 
 support.get("/tickets", async (c) => {
   const userId = c.get("user").id;
   const rows = isPg()
-    ? (await pg().query("SELECT id,user_id AS \"userId\",subject,priority,status,created_at AS \"createdAt\",updated_at AS \"updatedAt\" FROM support_tickets WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 100", [userId])).rows
-    : state.sqlite.prepare("SELECT id,user_id AS userId,subject,priority,status,created_at AS createdAt,updated_at AS updatedAt FROM support_tickets WHERE user_id=? ORDER BY updated_at DESC LIMIT 100").all(userId);
+    ? (await pg().query("SELECT t.id,t.user_id AS \"userId\",t.subject,t.priority,t.status,t.created_at AS \"createdAt\",t.updated_at AS \"updatedAt\",r.status AS \"refundStatus\",r.invoice_id AS \"refundInvoiceId\" FROM support_tickets t LEFT JOIN support_refund_requests r ON r.ticket_id=t.id WHERE t.user_id=$1 ORDER BY t.updated_at DESC LIMIT 100", [userId])).rows
+    : state.sqlite.prepare("SELECT t.id,t.user_id AS userId,t.subject,t.priority,t.status,t.created_at AS createdAt,t.updated_at AS updatedAt,r.status AS refundStatus,r.invoice_id AS refundInvoiceId FROM support_tickets t LEFT JOIN support_refund_requests r ON r.ticket_id=t.id WHERE t.user_id=? ORDER BY t.updated_at DESC LIMIT 100").all(userId);
   return c.json({ ok: true, tickets: rows.map(ticketDto) });
 });
 
@@ -329,8 +349,8 @@ adminSupport.get("/tickets", requirePermission("admin:read"), async (c) => {
   const rawLimit = Number(c.req.query("limit") || 100);
   if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
   const rows = isPg()
-    ? (await pg().query("SELECT t.id,t.user_id AS \"userId\",u.email,t.subject,t.priority,t.status,t.created_at AS \"createdAt\",t.updated_at AS \"updatedAt\" FROM support_tickets t JOIN users u ON u.id=t.user_id ORDER BY t.updated_at DESC LIMIT $1", [rawLimit])).rows
-    : state.sqlite.prepare("SELECT t.id,t.user_id AS userId,u.email,t.subject,t.priority,t.status,t.created_at AS createdAt,t.updated_at AS updatedAt FROM support_tickets t JOIN users u ON u.id=t.user_id ORDER BY t.updated_at DESC LIMIT ?").all(rawLimit);
+    ? (await pg().query("SELECT t.id,t.user_id AS \"userId\",u.email,t.subject,t.priority,t.status,t.created_at AS \"createdAt\",t.updated_at AS \"updatedAt\",r.status AS \"refundStatus\",r.invoice_id AS \"refundInvoiceId\" FROM support_tickets t JOIN users u ON u.id=t.user_id LEFT JOIN support_refund_requests r ON r.ticket_id=t.id ORDER BY t.updated_at DESC LIMIT $1", [rawLimit])).rows
+    : state.sqlite.prepare("SELECT t.id,t.user_id AS userId,u.email,t.subject,t.priority,t.status,t.created_at AS createdAt,t.updated_at AS updatedAt,r.status AS refundStatus,r.invoice_id AS refundInvoiceId FROM support_tickets t JOIN users u ON u.id=t.user_id LEFT JOIN support_refund_requests r ON r.ticket_id=t.id ORDER BY t.updated_at DESC LIMIT ?").all(rawLimit);
   return c.json({ ok: true, tickets: rows.map(ticketDto) });
 });
 
