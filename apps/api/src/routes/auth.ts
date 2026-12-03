@@ -505,6 +505,7 @@ auth.post("/login", async (c) => {
           [randomUUID(), email, ip, authenticated, now],
         );
         if (!authenticated || !token || !sessionId) return { rateLimited: false };
+        await ensureFreeSubscriptionPg(cx, String(user.id), now);
         await cx.query(
           "INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)",
           [sessionId, user.id, hashToken(token), new Date(now.getTime() + 7 * 86400_000), now],
@@ -520,6 +521,7 @@ auth.post("/login", async (c) => {
           id: randomUUID(), email, ip, ok: authenticated, createdAt: now,
         }).run();
         if (!authenticated || !token || !sessionId) return { rateLimited: false };
+        ensureFreeSubscriptionSqlite(String(user.id), now);
         state.db.insert(sessions).values({
           id: sessionId, userId: user.id, tokenHash: hashToken(token),
           expiresAt: new Date(now.getTime() + 7 * 86400_000), createdAt: now,
