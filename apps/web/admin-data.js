@@ -629,9 +629,10 @@ async function api(key, o = {}) {
     else rows = normalizeAudit(s.audit || []);
     const page = paginate(rows, o.query || {});
     if (key === 'payments') {
-      const [receiptData, reconciliationData] = await Promise.all([
+      const [receiptData, reconciliationData, qvapayAutoReconciliation] = await Promise.all([
         request('/admin/crypto-receipts?limit=100'),
-        request('/admin/crypto-reconciliation?limit=100').catch(() => ({ items: [], summary: {}, unavailable: true }))
+        request('/admin/crypto-reconciliation?limit=100').catch(() => ({ items: [], summary: {}, unavailable: true })),
+        request('/admin/qvapay/reconciliation-state').catch(() => ({ enabled: false, credentialsConfigured: false, summary: [], items: [], unavailable: true }))
       ]);
       const reconciliationRows = reconciliationData.reconciliations || reconciliationData.items || [];
       const cryptoReconciliation = reconciliationRows.map(item => {
@@ -708,7 +709,7 @@ async function api(key, o = {}) {
         created: dateValue(pick(receipt, 'createdAt', 'created_at')),
         verified: dateValue(pick(receipt, 'verifiedAt', 'verified_at'))
       }));
-      return { ...page, cryptoReceipts, cryptoReconciliation, cryptoReconciliationSummary, cryptoReconciliationUnavailable: reconciliationData.unavailable === true };
+      return { ...page, cryptoReceipts, cryptoReconciliation, cryptoReconciliationSummary, cryptoReconciliationUnavailable: reconciliationData.unavailable === true, qvapayAutoReconciliation };
     }
     if (key === 'subscriptions') {
       const plans = s.plans || [];
