@@ -362,6 +362,21 @@ async function api(key, o = {}) {
     summaryCache.clear();
     return result;
   }
+  if (key === 'payments' && method === 'POST' && /\\/chargeback$/.test(path)) {
+    const id = path.replace(/^\\//, '').replace(/\\/chargeback$/, '');
+    if (!id || !['open', 'won', 'lost'].includes(String(o.body?.decision || ''))) throw new ApiError(400, 'Decisión o factura no válidas.', 'invalid_input');
+    const externalReference = String(o.body?.externalReference || '').trim();
+    const reason = String(o.body?.reason || '').trim();
+    const evidenceReference = String(o.body?.evidenceReference || '').trim();
+    if (externalReference.length < 6 || externalReference.length > 200 || reason.length < 3 || reason.length > 1000 || (evidenceReference && (evidenceReference.length < 6 || evidenceReference.length > 500))) {
+      throw new ApiError(400, 'Referencia, motivo o evidencia no válidos.', 'invalid_input');
+    }
+    const result = await request('/admin/invoices/' + encodeURIComponent(id) + '/chargeback', {
+      method: 'POST', body: { decision: o.body.decision, externalReference, reason, ...(evidenceReference ? { evidenceReference } : {}) }
+    });
+    summaryCache.clear();
+    return result;
+  }
   if (key === 'payments' && method === 'POST' && path.endsWith('/refund')) {
     const id = path.slice(1, -7);
     const ticketId = String(o.body?.ticketId || '').trim();
@@ -668,11 +683,14 @@ async function api(key, o = {}) {
     else rows = normalizeAudit(s.audit || []);
     const page = paginate(rows, o.query || {});
     if (key === 'payments') {
-      const [receiptData, reconciliationData, qvapayAutoReconciliation] = await Promise.all([
+      const [receiptData, reconciliationData, qvapayAutoReconciliation, financialCaseData] = await Promise.all([
         request('/admin/crypto-receipts?limit=100'),
         request('/admin/crypto-reconciliation?limit=100').catch(() => ({ items: [], summary: {}, unavailable: true })),
-        request('/admin/qvapay/reconciliation-state').catch(() => ({ enabled: false, credentialsConfigured: false, summary: [], items: [], unavailable: true }))
+        request('/admin/qvapay/reconciliation-state').catch(() => ({ enabled: false, credentialsConfigured: false, summary: [], items: [], unavailable: true })),
+        request('/admin/financial-cases?limit=200').catch(() => ({ cases: [] }))
       ]);
+      const financialCasesByInvoice = new Map((financialCaseData.cases || []).map(item => [String(item.invoiceId), item]));
+      page.items = page.items.map(item => ({ ...item, financialCase: financialCasesByInvoice.get(String(item.id)) || null }));
       const reconciliationRows = reconciliationData.reconciliations || reconciliationData.items || [];
       const cryptoReconciliation = reconciliationRows.map(item => {
         const rawStatus = item.reconciliationStatus || 'unknown';
