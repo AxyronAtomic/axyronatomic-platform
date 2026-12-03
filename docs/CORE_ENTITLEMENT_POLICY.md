@@ -116,3 +116,14 @@ Subscription purchases may be funded from the same spendable user wallet used fo
 Wallet checkout records a dedicated positive-amount `purchase_plan` ledger entry whose effect on available balance is negative. It is not an administrative adjustment. The debit and subscription activation occur in one transaction, with a user lock in PostgreSQL and an immediate transaction in SQLite. A successful purchase also grants the plan's configured included credits into the same wallet, after the debit and activation are included in that transaction. The operation is idempotent and rolls back as a unit on failure.
 
 USD cents are converted using only `CREDITS_PRICE_CENTS_PER_CREDIT`, with upward rounding to avoid undercharging. If that setting is missing or invalid, wallet checkout is unavailable. QvaPay and Trust Wallet remain alternative payment rails. Source implementation is not equivalent to production verification; no test suite or runtime verification has been run for this addition.
+
+## Wallet checkout ledger integrity follow-up
+
+A subsequent ledger audit found and corrected two compatibility gaps before this flow can be considered ready:
+
+- PostgreSQL's public balance reader now subtracts `purchase_plan` entries, matching the transaction-local balance calculation. This prevents the displayed wallet balance from being overstated after a plan purchase.
+- SQLite's append-only ledger integrity trigger now explicitly allows the new ledger type. Forward migration `0046_wallet_plan_debit_ledger` replaces the existing trigger on databases that already applied migration 0005; the fresh-install trigger definition is updated too.
+- Wallet checkout rechecks the plan's price, currency, interval and included-credit amount after acquiring the plan lock. If those values changed between catalog read and transaction, it rejects the purchase instead of charging a stale amount.
+- Expired paid subscription rows are marked expired in the checkout transaction. Pending Trust Wallet invoices with missing expiry metadata block wallet checkout, matching SQLite's fail-closed behavior.
+
+Still unverified: concurrent promotional-offer redemption across every payment rail and live production behavior. No tests, typechecks, builds, CI or manual database migration were run.
