@@ -973,3 +973,12 @@ Still unverified: concurrent promotional-offer redemption across every payment r
 - This protects redemptions across all three payment rails rather than only the wallet checkout path.
 
 **Verification status:** source changes committed to main. No tests, typechecks, builds, CI/Actions, manual migrations, or production runtime checks were run. Railway automatic deployment remains configured; no manual deployment was initiated. The concurrency guarantee is based on the transaction/row-lock implementation and remains unverified by an executed concurrent integration test.
+
+## API deployment incident review — 2026-12-03
+
+- Railway reported one failed API deployment for commit 08639b4d625f132cc64380f8706e9423297e96ac (promotion redemption concurrency change). The failure stage was BUILD_IMAGE; Railway's diagnosis did not expose a more specific cause or build error.
+- A later API deployment for commit 02f3be284a0c70b768b76b792697b6e42dc732a7 completed with SUCCESS. Railway environment status then reported @axyron/api online with 1/1 replicas running and no active warning or critical notifications.
+- External health probes returned /api/system/live with live=true and /api/system/ready with ready=true. The readiness response reported PostgreSQL and object storage as ok.
+- The most recent frontend-only commit 9ce665bb9b7dcfdce4f6a0674040d1e23e56cc46 was SKIPPED by the API service's configured watch patterns; this is expected because it only changes apps/web.
+- Exact root cause of the earlier image-build failure remains undetermined: RailQL/log access is not enabled for this Railway account, and the generated deployment diagnosis contained no build-log details. Do not attribute it to TypeScript or application runtime without those logs.
+- Current API health is verified at the time of this check; this does not prove all billing paths or promotion concurrency behavior. No tests, builds, typechecks, or manual deployment were run during this incident review.
