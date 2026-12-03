@@ -102,6 +102,17 @@ function capabilityResourceMatches(granted: string, requested: string): boolean 
   return false;
 }
 
+function capabilityLimitsSupported(value: unknown): boolean {
+  let limits = value;
+  if (typeof limits === "string") {
+    try { limits = JSON.parse(limits); } catch { return false; }
+  }
+  if (limits === null || typeof limits !== "object" || Array.isArray(limits)) return false;
+  // max_calls is currently enforced by the local runtime only; never accept it
+  // as a server entitlement until the API has a durable atomic usage counter.
+  return !Object.prototype.hasOwnProperty.call(limits, "max_calls");
+}
+
 async function hasCoreCloudManagerGrant(userId: string, input: z.infer<typeof querySchema>): Promise<boolean> {
   const { installation_id, agent_id, skill_id, resource, project_id } = input;
   if (!installation_id || !agent_id || !skill_id || !resource || !project_id) return false;
@@ -122,14 +133,18 @@ async function hasCoreCloudManagerGrant(userId: string, input: z.infer<typeof qu
     );
     if (!installation.rowCount) return false;
     const result = await pg().query(
-      `SELECT resource FROM core_capability_grants
+      `SELECT resource,limits_json FROM core_capability_grants
        WHERE user_id=$1 AND installation_id=$2 AND agent_id=$3 AND skill_id=$4
          AND tool_id='cloud_manager' AND action='tool.execute'
          AND risk_level='read_only' AND approval_required=false
          AND revoked_at IS NULL AND expires_at > now()`,
       [userId, installation_id, agent_id, skill_id],
     );
-    return result.rows.some((row: any) => typeof row.resource === "string" && capabilityResourceMatches(row.resource, resource));
+    return result.rows.some((row: any) =>
+      typeof row.resource === "string" &&
+      capabilityLimitsSupported(row.limits_json) &&
+      capabilityResourceMatches(row.resource, resource)
+    );
   }
 
   const installation = state.sqlite.prepare(
@@ -143,7 +158,11 @@ async function hasCoreCloudManagerGrant(userId: string, input: z.infer<typeof qu
        AND risk_level='read_only' AND approval_required=0
        AND revoked_at IS NULL AND expires_at > ?`,
   ).all(userId, installation_id, agent_id, skill_id, Date.now()) as Array<{ resource: string }>;
-  return rows.some((row) => typeof row.resource === "string" && capabilityResourceMatches(row.resource, resource));
+  return rows.some((row: any) =>
+    typeof row.resource === "string" &&
+    capabilityLimitsSupported(row.limits_json) &&
+    capabilityResourceMatches(row.resource, resource)
+  );
 }
 
 railwayCloud.post("/railway/query", async (c) => {
