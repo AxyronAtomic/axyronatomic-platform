@@ -1142,3 +1142,11 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - Esto establece trazabilidad para los nuevos períodos, pero **no implementa aún** reembolsos ni contracargos de suscripción. Todavía faltan el caso financiero único por factura, el débito idempotente del grant inicial y mensual, el tratamiento de saldo insuficiente, la política de acceso para el período afectado, la UI y la revisión manual de términos históricos ambiguos.
 - Commits de código: `ea0d5c3fbc3fa1086c39d7daa701726786dfd1c8`, `2a89b55fb260336aefaf282f826fdf6c252e79b6`, `89218ad7d1f1562d08b0371de33dd0331d596e1e`, `5f9b149510a727f5ef8b548e23d442897f49e7f9`.
 - No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions, llamadas a proveedores, movimientos de dinero ni migraciones manuales. Los despliegues automáticos de Railway estaban en curso al registrar esta entrada; el estado final se debe confirmar por servicio y commit.
+
+
+### Despliegue de correlación de períodos — actualización 2026-12-03
+
+- Railway API: commit `5f9b149510a727f5ef8b548e23d442897f49e7f9` terminó en `SUCCESS`; servicio `@axyron/api` Online, 1/1 réplicas.
+- `@axyron/web`, `@axyron/admin`, `@axyron/inference-agent` y PostgreSQL permanecen Online con sus despliegues activos en SUCCESS; sin avisos críticos ni warnings activos en la lectura final.
+- Los contadores de despliegues fallidos que Railway muestra corresponden a intentos anteriores; no son fallos del despliegue activo.
+- Los cambios de documentación se omiten por los patrones de despliegue, como se espera.
