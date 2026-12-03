@@ -22,6 +22,7 @@ import {
 } from "../lib/pricing.ts";
 
 export const billing = new Hono<Authed>();
+const FREE_PLAN_ID = "00000000-0000-4000-8000-000000000011";
 
 async function loadOffers(planIds: string[]): Promise<any[]> {
   if (!planIds.length) return [];
@@ -398,8 +399,10 @@ async function createSubscriptionInvoice(
         if (pendingInvoice.rowCount) throw new Error("pending_subscription_invoice_exists");
         if (!renewalSubscriptionId) {
           const active = await cx.query(
-            "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
-            [userId],
+            `SELECT s.id FROM subscriptions s
+             WHERE s.user_id=$1 AND s.status IN ('active','past_due')
+               AND s.plan_id<>$2 LIMIT 1`,
+            [userId, FREE_PLAN_ID],
           );
           if (active.rowCount) throw new Error("active_subscription_exists");
         } else {
@@ -442,7 +445,7 @@ async function createSubscriptionInvoice(
         if (hasBlockingPendingInvoice) throw new Error("pending_subscription_invoice_exists");
         if (!renewalSubscriptionId) {
           const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).all()
-            .find((item: any) => item.status === "active" || item.status === "past_due");
+            .find((item: any) => (item.status === "active" || item.status === "past_due") && item.planId !== FREE_PLAN_ID);
           if (active) throw new Error("active_subscription_exists");
         } else {
           const current = state.db.select().from(subscriptions)
