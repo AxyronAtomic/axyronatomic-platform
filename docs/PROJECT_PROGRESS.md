@@ -1,3 +1,14 @@
+## Ciclo operativo de contracargos — 2026-12-03
+
+- Se incorporó el historial inmutable de eventos por caso financiero: apertura, resolución favorable/desfavorable y metadatos de evidencia. PostgreSQL y SQLite tienen migraciones separadas; el esquema Drizzle refleja la tabla y la referencia de evidencia del caso.
+- Nuevas rutas administrativas: consulta del caso y su historial, listado de casos, apertura de disputa y resolución como ganada o perdida. Requieren `billing:manage`; no hay acciones disponibles para el usuario final.
+- Abrir una disputa solo registra el caso: no revoca acceso ni retira créditos. Resolverla como ganada cierra el caso sin clawback.
+- La pérdida confirmada aplica una sola reversión idempotente mediante `chargeback-loss:<invoiceId>`. Para suscripciones, la revocación se limita al período exacto de la factura; las renovaciones posteriores permanecen intactas. Si el saldo no alcanza, el período se revoca y el caso queda en `pending_credit_review`; no se crea saldo negativo y el administrador puede reintentar con el motivo original.
+- La factura conserva un único caso financiero, por lo que un reembolso y un contracargo no pueden generar dos recuperaciones sobre el mismo pago.
+- El panel Pagos incorpora acciones administrativas para abrir, ganar, perder y reintentar la revisión de créditos de un contracargo. La referencia de disputa se conserva al resolver; cada decisión exige motivo.
+- Límites deliberados: las facturas de créditos solo admiten la correlación QvaPay ya validada; los períodos de suscripción con metadata/grants ausentes o ambiguos se bloquean en vez de inferirlos. No se llama a proveedores ni se mueve dinero.
+- No se ejecutaron tests, builds, typechecks, lint, CI/Actions ni llamadas reales. El despliegue automático debe confirmarse por separado; no se declara facturación cerrada hasta revisar el estado de Railway y completar la auditoría de acceso de todos los productos/servicios.
+
 ### Cierre de brecha de acceso tras reembolso de suscripción — 2026-12-03
 
 - La revisión de todas las consultas de entitlement de AXYRON Core encontró tres comprobaciones que no consultaban `subscription_period_revocations`: registro/reactivación de instalaciones en PostgreSQL y SQLite, y revalidación transaccional de reservas de uso en ambos motores.
