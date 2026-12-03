@@ -134,6 +134,18 @@ export const invoiceFinancialCases = sqliteTable("invoice_financial_cases", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+export const invoiceFinancialCaseEvents = sqliteTable("invoice_financial_case_events", {
+  id: text("id").primaryKey(),
+  invoiceId: text("invoice_id").notNull().references(() => invoiceFinancialCases.invoiceId, { onDelete: "restrict" }),
+  eventType: text("event_type", { enum: ["opened", "evidence_updated", "chargeback_won", "chargeback_lost", "credit_review_completed"] }).notNull(),
+  externalReference: text("external_reference").notNull(),
+  reason: text("reason").notNull(),
+  evidenceReference: text("evidence_reference"),
+  actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
+  metadataJson: text("metadata_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const subscriptionPeriodRevocations = sqliteTable("subscription_period_revocations", {
   invoiceId: text("invoice_id").primaryKey().references(() => invoices.id, { onDelete: "restrict" }),
   subscriptionId: text("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "restrict" }),
