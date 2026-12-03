@@ -1,3 +1,11 @@
+### Estado de despliegue de la conciliación QvaPay — 2026-12-03
+
+- El último despliegue API que intentó incluir la nueva ruta de estado (`3149c0c4ac97e5d2a8b8922bbe70b9f1cec13905`) terminó `FAILED` en `BUILD_IMAGE`.
+- Railway mantiene la API en línea con el despliegue anterior exitoso `716272ab-57a9-4ce3-beea-0ac2b6015646`; ese despliegue no contiene el worker automático nuevo.
+- Railway no expone logs de build en esta cuenta (RailQL no habilitado) y el diagnóstico automático no entregó causa raíz. No atribuir el fallo a un archivo concreto sin evidencia.
+- La variable `AXYRON_QVAPAY_RECONCILIATION_ENABLED` no se ha creado ni activado. No se han iniciado consultas autenticadas a QvaPay ni se han procesado facturas.
+- No se ejecutaron pruebas, builds, typechecks ni CI/Actions. La siguiente verificación necesaria es diagnosticar el fallo de build antes de activar el worker.
+
 ### QvaPay: worker de conciliación automática — 2026-12-03
 
 - Añadido `qvapay_reconciliation_state` con migración PostgreSQL `0047_qvapay_reconciliation_state.sql` y SQLite `0048_qvapay_reconciliation_state`.
