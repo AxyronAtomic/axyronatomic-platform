@@ -88,7 +88,7 @@ export const subscriptions = sqliteTable("subscriptions", {
 export const creditLedger = sqliteTable("credit_ledger", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id),
-  type: text("type", { enum: ["grant_subscription", "grant_purchase", "reserve", "consume", "release", "refund", "adjust_admin"] }).notNull(),
+  type: text("type", { enum: ["grant_subscription", "grant_purchase", "reserve", "consume", "release", "refund", "adjust_admin", "purchase_plan"] }).notNull(),
   source: text("source", { enum: ["subscription", "purchase", "admin", "system"] }).notNull(),
   amount: integer("amount").notNull(),
   balanceAfter: integer("balance_after"),
