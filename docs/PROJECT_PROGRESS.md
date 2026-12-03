@@ -961,3 +961,15 @@ A subsequent ledger audit found and corrected two compatibility gaps before this
 - Expired paid subscription rows are marked expired in the checkout transaction. Pending Trust Wallet invoices with missing expiry metadata block wallet checkout, matching SQLite's fail-closed behavior.
 
 Still unverified: concurrent promotional-offer redemption across every payment rail and live production behavior. No tests, typechecks, builds, CI or manual database migration were run.
+
+## Promotional redemption concurrency hardening — 2026-12-03
+
+- Added one shared transactional promotion revalidation path for QvaPay subscription invoices, Trust Wallet crypto intents, and wallet-funded plan purchases.
+- PostgreSQL locks the selected plan_offers row with FOR UPDATE, then recounts invoices whose status is not failed or canceled using the same meta_json.offerId rule as the catalog's exhaustion check. The invoice/debit is written before that transaction commits, so a competing buyer sees the committed redemption after waiting for the offer lock.
+- SQLite repeats the same active-window, plan binding, promotional price and redemption-cap validation inside its existing immediate write transaction.
+- All three checkout methods reject a stale/consumed displayed quote with HTTP 409 offer_no_longer_available; they do not silently fall back to the normal plan price.
+- The billing UI now sends the displayed offer ID (including explicit null when no promotion was displayed) and final price to the checkout APIs. A stale offer therefore cannot be replaced with a different price without the user refreshing the catalog.
+- Idempotency replay paths were preserved: QvaPay reuses its existing provider invoice and immutable amount; Trust Wallet looks up the existing invoice before resolving a fresh offer; wallet checkout replays its already-paid invoice before checking current offer availability.
+- This protects redemptions across all three payment rails rather than only the wallet checkout path.
+
+**Verification status:** source changes committed to main. No tests, typechecks, builds, CI/Actions, manual migrations, or production runtime checks were run. Railway automatic deployment remains configured; no manual deployment was initiated. The concurrency guarantee is based on the transaction/row-lock implementation and remains unverified by an executed concurrent integration test.
