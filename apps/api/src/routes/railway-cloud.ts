@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod/v3";
 import { requireAuth, hasPermission, type Authed } from "../middleware/auth.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
-import { isPg, pg } from "../lib/db.ts";
+import { isPg, pg, tx } from "../lib/db.ts";
 import { state } from "../lib/state.ts";
 
 export const railwayCloud = new Hono<Authed>();
@@ -102,18 +103,16 @@ function capabilityResourceMatches(granted: string, requested: string): boolean 
   return false;
 }
 
-function capabilityLimitsSupported(value: unknown): boolean {
+function parseCapabilityLimits(value: unknown): Record<string, unknown> | null {
   let limits = value;
   if (typeof limits === "string") {
-    try { limits = JSON.parse(limits); } catch { return false; }
+    try { limits = JSON.parse(limits); } catch { return null; }
   }
-  if (limits === null || typeof limits !== "object" || Array.isArray(limits)) return false;
-  // max_calls is currently enforced by the local runtime only; never accept it
-  // as a server entitlement until the API has a durable atomic usage counter.
-  return !Object.prototype.hasOwnProperty.call(limits, "max_calls");
+  if (limits === null || typeof limits !== "object" || Array.isArray(limits)) return null;
+  return limits as Record<string, unknown>;
 }
 
-async function hasCoreCloudManagerGrant(userId: string, input: z.infer<typeof querySchema>): Promise<boolean> {
+async function consumeCoreCloudManagerGrant(userId: string, input: z.infer<typeof querySchema>): Promise<boolean> {
   const { installation_id, agent_id, skill_id, resource, project_id } = input;
   if (!installation_id || !agent_id || !skill_id || !resource || !project_id) return false;
   if (resource !== `railway:project:${project_id}`) return false;
@@ -127,42 +126,84 @@ async function hasCoreCloudManagerGrant(userId: string, input: z.infer<typeof qu
   if (agent_id !== "agent.cloud_infrastructure_agent" || !allowedSkills.has(skill_id)) return false;
 
   if (isPg()) {
-    const installation = await pg().query(
-      "SELECT id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1",
-      [installation_id, userId],
-    );
-    if (!installation.rowCount) return false;
-    const result = await pg().query(
-      `SELECT resource,limits_json FROM core_capability_grants
-       WHERE user_id=$1 AND installation_id=$2 AND agent_id=$3 AND skill_id=$4
-         AND tool_id='cloud_manager' AND action='tool.execute'
-         AND risk_level='read_only' AND approval_required=false
-         AND revoked_at IS NULL AND expires_at > now()`,
-      [userId, installation_id, agent_id, skill_id],
-    );
-    return result.rows.some((row: any) =>
-      typeof row.resource === "string" &&
-      capabilityLimitsSupported(row.limits_json) &&
-      capabilityResourceMatches(row.resource, resource)
-    );
+    return tx(async (cx) => {
+      const installation = await cx.query(
+        "SELECT id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1",
+        [installation_id, userId],
+      );
+      if (!installation.rowCount) return false;
+      const result = await cx.query(
+        `SELECT id,resource,limits_json FROM core_capability_grants
+         WHERE user_id=$1 AND installation_id=$2 AND agent_id=$3 AND skill_id=$4
+           AND tool_id='cloud_manager' AND action='tool.execute'
+           AND risk_level='read_only' AND approval_required=false
+           AND revoked_at IS NULL AND expires_at > now()
+         ORDER BY created_at DESC
+         FOR UPDATE`,
+        [userId, installation_id, agent_id, skill_id],
+      );
+      for (const grant of result.rows) {
+        if (typeof grant.resource !== "string" || !capabilityResourceMatches(grant.resource, resource)) continue;
+        const limits = parseCapabilityLimits(grant.limits_json);
+        if (!limits) continue;
+        if (Object.prototype.hasOwnProperty.call(limits, "max_calls")) {
+          const maxCalls = limits.max_calls;
+          if (!Number.isInteger(maxCalls) || typeof maxCalls !== "number" || maxCalls < 1) continue;
+          const used = await cx.query(
+            "SELECT count(*)::int AS used FROM core_capability_events WHERE grant_id=$1 AND event_type='consumed'",
+            [grant.id],
+          );
+          if (Number(used.rows[0]?.used ?? 0) >= maxCalls) continue;
+        }
+        await cx.query(
+          `INSERT INTO core_capability_events(id,grant_id,user_id,installation_id,actor_user_id,event_type,meta_json,created_at)
+           VALUES($1,$2,$3,$4,$5,'consumed',$6::jsonb,$7)`,
+          [randomUUID(), grant.id, userId, installation_id, userId,
+           JSON.stringify({ toolId: "cloud_manager", action: "tool.execute", resource, projectId: project_id }), new Date()],
+        );
+        return true;
+      }
+      return false;
+    });
   }
 
-  const installation = state.sqlite.prepare(
-    "SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1",
-  ).get(installation_id, userId);
-  if (!installation) return false;
-  const rows = state.sqlite.prepare(
-    `SELECT resource FROM core_capability_grants
-     WHERE user_id=? AND installation_id=? AND agent_id=? AND skill_id=?
-       AND tool_id='cloud_manager' AND action='tool.execute'
-       AND risk_level='read_only' AND approval_required=0
-       AND revoked_at IS NULL AND expires_at > ?`,
-  ).all(userId, installation_id, agent_id, skill_id, Date.now()) as Array<{ resource: string }>;
-  return rows.some((row: any) =>
-    typeof row.resource === "string" &&
-    capabilityLimitsSupported(row.limits_json) &&
-    capabilityResourceMatches(row.resource, resource)
-  );
+  return state.sqlite.transaction(() => {
+    const installation = state.sqlite.prepare(
+      "SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1",
+    ).get(installation_id, userId);
+    if (!installation) return false;
+    const rows = state.sqlite.prepare(
+      `SELECT id,resource,limits_json FROM core_capability_grants
+       WHERE user_id=? AND installation_id=? AND agent_id=? AND skill_id=?
+         AND tool_id='cloud_manager' AND action='tool.execute'
+         AND risk_level='read_only' AND approval_required=0
+         AND revoked_at IS NULL AND expires_at > ?
+       ORDER BY created_at DESC`,
+    ).all(userId, installation_id, agent_id, skill_id, Date.now()) as Array<{ id: string; resource: string; limits_json: unknown }>;
+    for (const grant of rows) {
+      if (typeof grant.resource !== "string" || !capabilityResourceMatches(grant.resource, resource)) continue;
+      const limits = parseCapabilityLimits(grant.limits_json);
+      if (!limits) continue;
+      if (Object.prototype.hasOwnProperty.call(limits, "max_calls")) {
+        const maxCalls = limits.max_calls;
+        if (!Number.isInteger(maxCalls) || typeof maxCalls !== "number" || maxCalls < 1) continue;
+        const used = state.sqlite.prepare(
+          "SELECT count(*) AS used FROM core_capability_events WHERE grant_id=? AND event_type='consumed'",
+        ).get(grant.id) as { used: number };
+        if (Number(used?.used ?? 0) >= maxCalls) continue;
+      }
+      state.sqlite.prepare(
+        `INSERT INTO core_capability_events(id,grant_id,user_id,installation_id,actor_user_id,event_type,meta_json,created_at)
+         VALUES(?,?,?,?,?,'consumed',?,?)`,
+      ).run(
+        randomUUID(), grant.id, userId, installation_id, userId,
+        JSON.stringify({ toolId: "cloud_manager", action: "tool.execute", resource, projectId: project_id }),
+        Date.now(),
+      );
+      return true;
+    }
+    return false;
+  }).immediate();
 }
 
 railwayCloud.post("/railway/query", async (c) => {
@@ -175,7 +216,7 @@ railwayCloud.post("/railway/query", async (c) => {
   const user = c.get("user");
   if (!hasPermission(String(user.role), "admin:read")) {
     let authorized = false;
-    try { authorized = await hasCoreCloudManagerGrant(user.id, requested); } catch {
+    try { authorized = await consumeCoreCloudManagerGrant(user.id, requested); } catch {
       return c.json({ ok: false, error: "core_capability_store_unavailable" }, 503);
     }
     if (!authorized) return c.json({ ok: false, error: "cloud_manager_capability_denied" }, 403);
