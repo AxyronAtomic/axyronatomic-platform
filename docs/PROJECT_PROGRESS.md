@@ -1,3 +1,12 @@
+### QvaPay: recibos durables y deduplicación de eventos — 2026-12-03
+
+- Añadida la tabla `provider_webhook_events` mediante migración PostgreSQL `0046_qvapay_webhook_event_receipts.sql` y migración SQLite `0047_qvapay_webhook_event_receipts`.
+- El webhook merchant genera una clave estable por factura/estado y persiste una huella SHA-256 de los campos relevantes, sin almacenar el cuerpo completo.
+- La liquidación `paid`, la activación de suscripción, la concesión del ledger y el recibo se escriben dentro de la misma transacción; los reintentos revalidan importe, `tx_id` disponible e invariantes del ledger.
+- Los recibos duplicados con una huella distinta se rechazan; las cancelaciones también dejan recibo terminal.
+- La clave es derivada (`transaction_uuid:status`) porque no se ha confirmado un identificador único de entrega en el contrato merchant documentado. No se presenta como ID oficial de QvaPay.
+- **Pruebas/typecheck/build:** no ejecutados. **CI/Actions:** no utilizados. **Pagos reales:** no ejecutados. **Producción:** despliegue automático en curso; aún no verificado para este HEAD.
+
 ### Chat: contexto conversacional en el prompt y typecheck de web — 2026-11-30
 
 - El prompt de chat incorpora ahora el historial persistido de la conversación (hasta 20 mensajes, 40 en la capa de prompt y 16 000 caracteres) entre el bloque de sistema/contexto y el mensaje actual. Solo se incluyen mensajes del asistente cuyo trabajo GPU terminó en `succeeded` o que no dependen de un trabajo, para no enviar placeholders en curso.
