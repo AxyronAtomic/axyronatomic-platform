@@ -57,6 +57,7 @@ export const openApiLite = {
     "/api/admin/support/tickets/{id}": { get: { security: [{ bearerAuth: [] }] }, patch: { security: [{ bearerAuth: [] }] } },
     "/api/admin/support/tickets/{id}/audit": { get: { security: [{ bearerAuth: [] }], description: "Admin-only audit history for a single support ticket; returns metadata and actor identity only." } },
     "/api/admin/support/tickets/{id}/replies": { post: { security: [{ bearerAuth: [] }] } },
+    "/api/admin/cloud/railway/query": { post: { security: [{ bearerAuth: [] }], description: "Admin-only Railway project, service and deployment reads through the server-held project token. Read-only; no Railway mutations." } },
     "/api/core/session": { get: { security: [{ bearerAuth: [] }] } },
     "/api/core/oauth/authorize": { post: { security: [{ bearerAuth: [] }] } },
     "/api/core/oauth/token": { post: { security: [] } },
