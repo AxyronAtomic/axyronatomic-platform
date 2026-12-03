@@ -1457,6 +1457,111 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
 });
 
 
+
+async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId: string, actorId: string, now: Date,
+  input: { externalRefundReference: string; reason: string }, parseMeta: (value: unknown) => Record<string, any>) {
+  if (invoice.status !== "paid") throw new Error("invoice_not_paid");
+  if (String(invoice.currency).toUpperCase() !== "USD" || !Number.isSafeInteger(Number(invoice.amount_cents)) || Number(invoice.amount_cents) <= 0) throw new Error("invoice_refund_amount_not_supported");
+  const meta = parseMeta(invoice.meta_json);
+  const subscriptionId = String(meta.subscriptionId ?? "");
+  const periodStartIso = String(meta.periodStart ?? ""), periodEndIso = String(meta.periodEnd ?? "");
+  const periodStart = new Date(periodStartIso), periodEnd = new Date(periodEndIso);
+  if (!z.string().uuid().safeParse(subscriptionId).success || !Number.isFinite(periodStart.getTime()) || !Number.isFinite(periodEnd.getTime())
+    || periodEnd <= periodStart || periodStart.toISOString() !== periodStartIso || periodEnd.toISOString() !== periodEndIso) throw new Error("subscription_refund_period_unverifiable");
+  const sub = (await cx.query("SELECT id FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE", [subscriptionId,invoice.user_id])).rows[0];
+  if (!sub) throw new Error("subscription_refund_subscription_mismatch");
+  const oldRefund = meta.refund && typeof meta.refund === "object" ? meta.refund : null;
+  if (oldRefund && (oldRefund.status !== "pending_credit_review" || oldRefund.reference !== input.externalRefundReference || oldRefund.reason !== input.reason)) throw new Error("invoice_refund_already_recorded");
+
+  let initialGrantKey = "";
+  if (invoice.provider === "qvapay" && invoice.provider_invoice_id) initialGrantKey = "qvapay:" + String(invoice.provider_invoice_id);
+  else if (invoice.provider === "wallet") initialGrantKey = "wallet-plan-grant:" + String(invoice.id);
+  else if (invoice.provider === "trust_wallet") {
+    const receipts = await cx.query("SELECT network,tx_hash FROM crypto_payment_receipts WHERE invoice_id=$1 AND user_id=$2 AND status='confirmed' ORDER BY created_at DESC", [invoice.id,invoice.user_id]);
+    if (receipts.rowCount !== 1) throw new Error("subscription_refund_payment_receipt_ambiguous");
+    initialGrantKey = "trust_wallet:" + String(receipts.rows[0].network) + ":" + String(receipts.rows[0].tx_hash).toLowerCase();
+    const cryptoMeta = meta.crypto && typeof meta.crypto === "object" ? meta.crypto : {};
+    if (String(cryptoMeta.txHash ?? "").toLowerCase() !== String(receipts.rows[0].tx_hash).toLowerCase()) throw new Error("subscription_refund_payment_receipt_mismatch");
+  } else throw new Error("invoice_refund_not_supported");
+
+  const initialCredits = Number(meta.credits ?? meta.expectedCredits ?? 0);
+  if (!Number.isSafeInteger(initialCredits) || initialCredits < 0) throw new Error("invoice_credit_metadata_invalid");
+  let totalCredits = 0;
+  if (initialCredits > 0) {
+    const grant = (await cx.query("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1", [initialGrantKey])).rows[0];
+    if (!grant || String(grant.user_id)!==String(invoice.user_id) || grant.type!=="grant_subscription" || grant.source!=="subscription"
+      || Number(grant.amount)!==initialCredits || grant.ref_type!=="subscription" || String(grant.ref_id)!==subscriptionId) throw new Error("subscription_refund_initial_grant_mismatch");
+    totalCredits += initialCredits;
+  }
+  const termInvoices = await cx.query("SELECT id FROM invoices WHERE kind='subscription' AND status='paid' AND meta_json->>'subscriptionId'=$1 AND meta_json->>'periodStart'=$2 AND meta_json->>'periodEnd'=$3", [subscriptionId,periodStartIso,periodEndIso]);
+  if (termInvoices.rowCount !== 1 || String(termInvoices.rows[0].id)!==String(invoice.id)) throw new Error("subscription_refund_period_invoice_ambiguous");
+  const grants = await cx.query("SELECT id,amount,meta_json FROM credit_ledger WHERE user_id=$1 AND type='grant_subscription' AND source='subscription' AND ref_type='subscription' AND ref_id=$2", [invoice.user_id,subscriptionId]);
+  for (const grant of grants.rows) {
+    const gm = parseMeta(grant.meta_json);
+    if (gm.annual !== true) continue;
+    const sameTerm = String(gm.annualTermStart ?? "")===periodStartIso && String(gm.annualTermEnd ?? "")===periodEndIso;
+    if (gm.sourceInvoiceId===String(invoice.id)) {
+      if (!sameTerm || !Number.isSafeInteger(Number(grant.amount)) || Number(grant.amount)<=0) throw new Error("subscription_refund_annual_grant_mismatch");
+      totalCredits += Number(grant.amount);
+    } else if (sameTerm) throw new Error("subscription_refund_annual_grant_ambiguous");
+  }
+  if (!Number.isSafeInteger(totalCredits) || totalCredits<0) throw new Error("subscription_refund_credit_total_invalid");
+  const account = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [invoice.user_id]);
+  if (account.rowCount!==1) throw new Error("invoice_user_not_found");
+
+  const revocation = (await cx.query("SELECT subscription_id,user_id,period_start,period_end,reason,external_refund_reference FROM subscription_period_revocations WHERE invoice_id=$1 FOR UPDATE", [invoice.id])).rows[0];
+  if (revocation) {
+    if (String(revocation.subscription_id)!==subscriptionId || String(revocation.user_id)!==String(invoice.user_id)
+      || new Date(revocation.period_start).getTime()!==periodStart.getTime() || new Date(revocation.period_end).getTime()!==periodEnd.getTime()
+      || revocation.reason!==input.reason || revocation.external_refund_reference!==input.externalRefundReference) throw new Error("subscription_refund_revocation_conflict");
+  } else {
+    await cx.query("INSERT INTO subscription_period_revocations(invoice_id,subscription_id,user_id,period_start,period_end,reason,external_refund_reference,revoked_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      [invoice.id,subscriptionId,invoice.user_id,periodStart,periodEnd,input.reason,input.externalRefundReference,actorId,now]);
+  }
+  const refundKey = "subscription-invoice-refund:" + String(invoice.id);
+  const existing = (await cx.query("SELECT id,user_id,type,source,amount,ref_type,ref_id,meta_json FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1", [refundKey])).rows[0];
+  if (existing) {
+    const dm = parseMeta(existing.meta_json);
+    if (String(existing.user_id)!==String(invoice.user_id) || existing.type!=="adjust_admin" || existing.source!=="admin"
+      || Number(existing.amount)!==-totalCredits || existing.ref_type!=="invoice_refund" || String(existing.ref_id)!==String(invoice.id)
+      || dm.actorId!==actorId || dm.reason!==input.reason || dm.externalRefundReference!==input.externalRefundReference) throw new Error("refund_idempotency_payload_mismatch");
+    await cx.query("UPDATE support_refund_requests SET status='refunded',external_refund_reference=$1,refunded_by=$2,refunded_at=COALESCE(refunded_at,$3),updated_at=$3 WHERE ticket_id=$4 AND invoice_id=$5",
+      [input.externalRefundReference,actorId,now,ticketId,invoice.id]);
+    await cx.query("UPDATE support_tickets SET status='resolved',updated_at=$1 WHERE id=$2", [now,ticketId]);
+    return { idempotent:true,refundedCredits:totalCredits,subscriptionPeriodRevoked:true };
+  }
+  const bal = await cx.query("SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1", [invoice.user_id]);
+  const available = Number(bal.rows[0]?.balance ?? 0);
+  if (!Number.isSafeInteger(available) || available<0) throw new Error("ledger_balance_invariant_failed");
+  if (available<totalCredits) {
+    const pendingMeta={...meta,refund:{status:"pending_credit_review",reference:input.externalRefundReference,reason:input.reason,
+      createdBy:oldRefund?.createdBy??actorId,recordedAt:oldRefund?.recordedAt??now.toISOString(),requiredCredits:totalCredits,
+      availableCredits:available,amountCents:Number(invoice.amount_cents),subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,entitlementRevoked:true}};
+    await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(pendingMeta),invoice.id]);
+    await cx.query("UPDATE support_refund_requests SET status='refund_pending_credit_review',external_refund_reference=$1,updated_at=$2 WHERE ticket_id=$3 AND invoice_id=$4",
+      [input.externalRefundReference,now,ticketId,invoice.id]);
+    await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice.subscription_refund_pending_credit_review','invoice',$3,$4::jsonb,$5)",
+      [randomUUID(),actorId,invoice.id,JSON.stringify({subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,amountCents:Number(invoice.amount_cents),requiredCredits:totalCredits,availableCredits:available,externalRefundReference:input.externalRefundReference,reason:input.reason}),now]);
+    return {idempotent:Boolean(revocation),refundedCredits:0,pendingReview:true,requiredCredits:totalCredits,availableCredits:available,subscriptionPeriodRevoked:true};
+  }
+  const ledgerId=totalCredits>0?randomUUID():null;
+  if(totalCredits>0){
+    await cx.query("INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'adjust_admin','admin',$3,'invoice_refund',$4,$5,$6::jsonb,$7)",
+      [ledgerId,invoice.user_id,-totalCredits,invoice.id,refundKey,JSON.stringify({actorId,reason:input.reason,externalRefundReference:input.externalRefundReference,invoiceId:String(invoice.id),direction:"subscription_refund_debit"}),now]);
+    await cx.query("UPDATE credit_ledger SET balance_after=$1 WHERE id=$2", [available-totalCredits,ledgerId]);
+  }
+  const finalMeta={...meta,refund:{status:"recorded_externally",reference:input.externalRefundReference,reason:input.reason,
+    createdBy:oldRefund?.createdBy??actorId,finalizedBy:actorId,recordedAt:now.toISOString(),ledgerId,creditsReversed:totalCredits,
+    amountCents:Number(invoice.amount_cents),subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,entitlementRevoked:true}};
+  await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(finalMeta),invoice.id]);
+  await cx.query("UPDATE support_refund_requests SET status='refunded',external_refund_reference=$1,refunded_by=$2,refunded_at=$3,updated_at=$3 WHERE ticket_id=$4 AND invoice_id=$5",
+    [input.externalRefundReference,actorId,now,ticketId,invoice.id]);
+  await cx.query("UPDATE support_tickets SET status='resolved',updated_at=$1 WHERE id=$2", [now,ticketId]);
+  await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice.subscription_refund_recorded','invoice',$3,$4::jsonb,$5)",
+    [randomUUID(),actorId,invoice.id,JSON.stringify({subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,amountCents:Number(invoice.amount_cents),creditsReversed:totalCredits,refundLedgerId:ledgerId,externalRefundReference:input.externalRefundReference,reason:input.reason}),now]);
+  return {idempotent:false,refundedCredits:totalCredits,subscriptionPeriodRevoked:true};
+}
+
 admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c) => {
   const invoiceId = c.req.param("id");
   const rid = c.res.headers.get("x-request-id");
@@ -1510,6 +1615,9 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
         const invoice = locked.rows[0];
         if (!invoice) throw new Error("invoice_not_found");
         if (String(invoice.user_id) !== String(ticket.user_id)) throw new Error("refund_ticket_approval_required");
+        if (invoice.kind === "subscription") {
+          return await recordSubscriptionInvoiceRefundPg(cx, invoice, parsed.data.ticketId, actorId, now, parsed.data, parseMeta);
+        }
         if (invoice.kind !== "credits" || invoice.provider !== "qvapay" || !invoice.provider_invoice_id) {
           throw new Error("invoice_refund_not_supported");
         }
@@ -1773,6 +1881,11 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
     const code = String((error as Error)?.message ?? "");
     const status = code === "invoice_not_found" || code === "invoice_user_not_found" ? 404
       : code === "invoice_refund_not_supported" || code === "invoice_not_paid"
+        || code === "subscription_refund_period_unverifiable" || code === "subscription_refund_subscription_mismatch"
+        || code === "subscription_refund_payment_receipt_ambiguous" || code === "subscription_refund_payment_receipt_mismatch"
+        || code === "subscription_refund_initial_grant_mismatch" || code === "subscription_refund_period_invoice_ambiguous"
+        || code === "subscription_refund_annual_grant_mismatch" || code === "subscription_refund_annual_grant_ambiguous"
+        || code === "subscription_refund_credit_total_invalid" || code === "subscription_refund_revocation_conflict"
         || code === "invoice_credit_metadata_invalid" || code === "invoice_credit_grant_mismatch"
         || code === "invoice_refund_amount_not_supported" || code === "invoice_refund_state_conflict"
         || code === "invoice_refund_already_recorded" || code === "refund_idempotency_payload_mismatch" ? 409 : 500;
