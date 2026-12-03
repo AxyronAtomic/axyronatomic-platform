@@ -62,6 +62,7 @@ export const openApiLite = {
     "/api/core/session": { get: { security: [{ bearerAuth: [] }] } },
     "/api/core/oauth/authorize": { post: { security: [{ bearerAuth: [] }] } },
     "/api/core/oauth/token": { post: { security: [] } },
+    "/api/admin/core/installations": { get: { security: [{ bearerAuth: [] }], description: "Admin-only paginated list of registered AXYRON-CYBER-CORE installations. Requires billing:manage; returns installation and owner identifiers, never device secrets." } },
     "/api/core/license": { get: { security: [{ bearerAuth: [] }] } },
     "/api/core/installations": { post: { security: [{ bearerAuth: [] }] } },
     "/api/core/installations/{id}": { delete: { security: [{ bearerAuth: [] }] } },
