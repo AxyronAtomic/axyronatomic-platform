@@ -139,6 +139,7 @@ export function Billing() {
         const billingErrors: Record<string, string> = {
           pending_subscription_invoice_exists: "Ya existe una factura de suscripción pendiente. Resuélvela o espera su cancelación antes de crear otra para evitar cobros duplicados.",
           insufficient_credits: "El saldo disponible no alcanza para comprar este plan. Añade créditos o elige otro método de pago.",
+          plan_pricing_changed: "El precio o la configuración del plan cambió durante la compra. Actualiza la página y vuelve a intentarlo.",
           credit_pricing_not_configured: "El precio del crédito no está configurado en el servidor. El pago con saldo permanece deshabilitado.",
           subscription_renewal_invoice_pending: "No se puede cancelar todavía: hay una factura de renovación pendiente. Primero debe resolverse esa factura para evitar un pago sin aplicar.",
         };
