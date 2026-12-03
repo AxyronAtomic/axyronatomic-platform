@@ -1088,6 +1088,24 @@ CREATE INDEX IF NOT EXISTS support_refund_requests_status_created_idx
   ON support_refund_requests(status,created_at DESC);
 `) },
 
+  { id: "0050_subscription_period_revocations", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS subscription_period_revocations (
+  invoice_id TEXT PRIMARY KEY REFERENCES invoices(id) ON DELETE RESTRICT,
+  subscription_id TEXT NOT NULL REFERENCES subscriptions(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  period_start INTEGER NOT NULL,
+  period_end INTEGER NOT NULL,
+  reason TEXT NOT NULL CHECK (length(trim(reason)) BETWEEN 3 AND 500),
+  external_refund_reference TEXT NOT NULL CHECK (length(trim(external_refund_reference)) BETWEEN 6 AND 200),
+  revoked_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  CHECK (period_end > period_start)
+);
+CREATE INDEX IF NOT EXISTS subscription_period_revocations_lookup_idx
+  ON subscription_period_revocations(subscription_id,period_start,period_end);
+`) },
+
+
 ];
 
 export function migrateAee(sqlite: Database.Database) {
