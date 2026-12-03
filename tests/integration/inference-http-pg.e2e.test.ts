@@ -71,7 +71,7 @@ async function grantCredits(userId: string, amount: number, key: string) {
 
 async function balance(userId: string) {
   const pg = getPg();
-  const r = await pg.query(`SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type='reserve' THEN -amount ELSE 0 END),0)::bigint AS b FROM credit_ledger WHERE user_id=$1`, [userId]);
+  const r = await pg.query(`SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0)::bigint AS b FROM credit_ledger WHERE user_id=$1`, [userId]);
   return Number(r.rows[0].b);
 }
 
