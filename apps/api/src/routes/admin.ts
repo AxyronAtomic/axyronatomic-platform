@@ -1651,6 +1651,7 @@ function recordSubscriptionInvoiceRefundSqlite(db: any, invoice: any, ticketId: 
       ||existing.ref_type!=="invoice_refund"||String(existing.ref_id)!==String(invoice.id)||dm.actorId!==actorId||dm.reason!==input.reason||dm.externalRefundReference!==input.externalRefundReference)throw new Error("refund_idempotency_payload_mismatch");
     db.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=COALESCE(refunded_at,?),updated_at=? WHERE ticket_id=? AND invoice_id=?").run(input.externalRefundReference,actorId,now.getTime(),now.getTime(),ticketId,invoice.id);
     db.prepare("UPDATE support_tickets SET status='resolved',updated_at=? WHERE id=?").run(now.getTime(),ticketId);
+    db.prepare("UPDATE invoice_financial_cases SET status='recorded_externally',updated_by=?,ledger_id=?,updated_at=? WHERE invoice_id=?").run(actorId,existing.id,now.getTime(),invoice.id);
     return {idempotent:true,refundedCredits:totalCredits,subscriptionPeriodRevoked:true};
   }
   if(oldRefund?.status==="recorded_externally"&&totalCredits===0){
