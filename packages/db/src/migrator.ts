@@ -971,6 +971,28 @@ WHERE NOT EXISTS (
     AND p.id<>'00000000-0000-4000-8000-000000000011'
 );
 `) },
+  { id: "0045_core_usage_reservations", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS core_usage_reservations (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  installation_id TEXT NOT NULL REFERENCES core_installations(id) ON DELETE CASCADE,
+  period_key TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  skill_id TEXT NOT NULL,
+  request_units INTEGER NOT NULL DEFAULT 1 CHECK (request_units >= 0),
+  execution_units INTEGER NOT NULL DEFAULT 1 CHECK (execution_units >= 0),
+  status TEXT NOT NULL CHECK (status IN ('reserved','completed','failed','canceled')),
+  idempotency_key TEXT NOT NULL,
+  outcome TEXT,
+  created_at INTEGER NOT NULL,
+  settled_at INTEGER,
+  UNIQUE(user_id,idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS core_usage_period_idx
+  ON core_usage_reservations(user_id,period_key,status);
+CREATE INDEX IF NOT EXISTS core_usage_active_idx
+  ON core_usage_reservations(user_id,installation_id,status,created_at);
+`) },
   { id: "0044_core_catalog_registry", up: sqlite => {
     sqlite.exec(`
 CREATE TABLE IF NOT EXISTS core_catalog_subjects (
