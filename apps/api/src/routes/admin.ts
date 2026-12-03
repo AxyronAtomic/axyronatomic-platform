@@ -954,8 +954,8 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
         // entitlement. Expire every previous paid subscription before inserting
         // the new one, so old annual workers cannot continue granting credits.
         await cx.query(
-          "UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND status IN ('active','past_due') AND plan_id<>$2",
-          [parsed.data.userId, plan.id],
+          "UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND status IN ('active','past_due')",
+          [parsed.data.userId],
         );
       }
       await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,$4,$5,$6)`, [id, parsed.data.userId, plan.id, parsed.data.status, new Date(now.getTime() + parsed.data.periodDays * 86400_000), now]);
@@ -978,7 +978,6 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
           .where(and(
             eq(subscriptions.userId, parsed.data.userId),
             inArray(subscriptions.status, ["active", "past_due"]),
-            ne(subscriptions.planId, plan.id),
           )).run();
       }
       state.db.insert(subscriptions).values({ id, userId: parsed.data.userId, planId: plan.id, status: parsed.data.status, currentPeriodEnd: new Date(now.getTime() + parsed.data.periodDays * 86400_000), createdAt: now }).run();
