@@ -27,6 +27,7 @@ export function Billing() {
   const [cryptoIntentKey, setCryptoIntentKey] = useState<string | null>(null);
   const [cryptoIntentFingerprint, setCryptoIntentFingerprint] = useState<string | null>(null);
   const [purchaseIntentKey, setPurchaseIntentKey] = useState<string | null>(null);
+  const [walletIntentKeys, setWalletIntentKeys] = useState<Record<string, string>>({});
 
   const amount = useMemo(() => {
     const unit = Number(pricing?.unitPriceCents);
@@ -153,6 +154,14 @@ export function Billing() {
   }
 
 
+  async function buyPlanWithWallet(planId: string) {
+    if (busy) return;
+    const key = walletIntentKeys[planId] || newIdempotencyKey("wallet-sub");
+    setWalletIntentKeys(previous => ({ ...previous, [planId]: key }));
+    const result = await action("/api/billing/subscriptions/wallet-checkout", { planId }, { "Idempotency-Key": key });
+    if (result?.ok) setWalletIntentKeys(previous => ({ ...previous, [planId]: "" }));
+  }
+
   async function createCryptoIntent(planId: string, subscriptionId?: string) {
     if (cryptoBusy || busy) return;
     setCryptoBusy(true); setMessage(""); setCryptoIntent(null); setCryptoTxHash("");
@@ -237,7 +246,7 @@ export function Billing() {
         <div>
           <span className="eyebrow">AXYRON ATOMIC / BILLING</span>
           <h1>Control financiero.</h1>
-          <p>Compra créditos, gestiona planes y consulta tus operaciones. El saldo solo cambia después de la confirmación del proveedor.</p>
+          <p>Compra créditos, paga planes con tu saldo disponible o utiliza QvaPay y Trust Wallet. Cada operación se registra en el mismo libro de créditos.</p>
         </div>
       </header>
 
@@ -311,6 +320,13 @@ export function Billing() {
                 )}
               </div>
               <div className="billing-plan-actions">
+                <button disabled={busy || cryptoBusy || balance == null || !Number.isSafeInteger(Number(pricing?.unitPriceCents)) || Number(pricing?.unitPriceCents) <= 0
+                  || !Number.isSafeInteger(Number(plan.finalPriceCents ?? plan.priceCents)) || Math.ceil(Number(plan.finalPriceCents ?? plan.priceCents) / Number(pricing?.unitPriceCents)) > balance}
+                  onClick={() => void buyPlanWithWallet(String(plan.id))}>
+                  Pagar con saldo ({Number.isSafeInteger(Number(pricing?.unitPriceCents)) && Number(pricing?.unitPriceCents) > 0
+                    ? Math.ceil(Number(plan.finalPriceCents ?? plan.priceCents) / Number(pricing.unitPriceCents)).toLocaleString() + " créditos"
+                    : "precio no configurado"})
+                </button>
                 <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Pagar con QvaPay</button>
                 <button disabled={cryptoBusy || busy || !cryptoMethods.some(method => method.network === cryptoNetwork && method.asset === cryptoAsset)} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>
               </div>
