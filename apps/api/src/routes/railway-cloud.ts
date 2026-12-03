@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
+import { requireAuth, hasPermission, type Authed } from "../middleware/auth.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
+import { isPg, pg } from "../lib/db.ts";
+import { state } from "../lib/state.ts";
 
 export const railwayCloud = new Hono<Authed>();
-railwayCloud.use("*", requireAuth, requirePermission("admin:read"));
+railwayCloud.use("*", requireAuth);
 
 const GRAPHQL_URL = "https://backboard.railway.com/graphql/v2";
 const MAX_RESPONSE_BYTES = 2_000_000;
@@ -84,7 +86,57 @@ const querySchema = z.object({
   environment_id: z.string().min(1).max(128).optional(),
   service_id: z.string().min(1).max(128).optional(),
   limit: z.number().int().min(1).max(25).default(10),
+  installation_id: z.string().uuid().optional(),
+  agent_id: z.string().min(1).max(128).optional(),
+  skill_id: z.string().min(1).max(128).optional(),
+  resource: z.string().min(1).max(512).optional(),
 }).strict();
+
+
+function capabilityResourceMatches(granted: string, requested: string): boolean {
+  if (granted === requested) return true;
+  if (granted.endsWith(":*") && (granted.match(/:/g) || []).length >= 2 && (granted.match(/\\*/g) || []).length === 1) {
+    const prefix = granted.slice(0, -1);
+    return requested.length > prefix.length && requested.startsWith(prefix);
+  }
+  return false;
+}
+
+async function hasCoreCloudManagerGrant(userId: string, input: z.infer<typeof querySchema>): Promise<boolean> {
+  const { installation_id, agent_id, skill_id, resource } = input;
+  if (!installation_id || !agent_id || !skill_id || !resource) return false;
+  if (agent_id !== "agent.cloud_infrastructure_agent" || skill_id.split(".").length !== 3 || !skill_id.startsWith("skill.cloud_infrastructure.")) return false;
+
+  if (isPg()) {
+    const installation = await pg().query(
+      "SELECT id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1",
+      [installation_id, userId],
+    );
+    if (!installation.rowCount) return false;
+    const result = await pg().query(
+      `SELECT resource FROM core_capability_grants
+       WHERE user_id=$1 AND installation_id=$2 AND agent_id=$3 AND skill_id=$4
+         AND tool_id='cloud_manager' AND action='tool.execute'
+         AND risk_level='read_only' AND approval_required=false
+         AND revoked_at IS NULL AND expires_at > now()`,
+      [userId, installation_id, agent_id, skill_id],
+    );
+    return result.rows.some((row: any) => typeof row.resource === "string" && capabilityResourceMatches(row.resource, resource));
+  }
+
+  const installation = state.sqlite.prepare(
+    "SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1",
+  ).get(installation_id, userId);
+  if (!installation) return false;
+  const rows = state.sqlite.prepare(
+    `SELECT resource FROM core_capability_grants
+     WHERE user_id=? AND installation_id=? AND agent_id=? AND skill_id=?
+       AND tool_id='cloud_manager' AND action='tool.execute'
+       AND risk_level='read_only' AND approval_required=0
+       AND revoked_at IS NULL AND expires_at > ?`,
+  ).all(userId, installation_id, agent_id, skill_id, Date.now()) as Array<{ resource: string }>;
+  return rows.some((row) => typeof row.resource === "string" && capabilityResourceMatches(row.resource, resource));
+}
 
 railwayCloud.post("/railway/query", async (c) => {
   const body = await readJsonBodySafe(c);
@@ -102,6 +154,14 @@ railwayCloud.post("/railway/query", async (c) => {
     }
 
     const requested = parsed.data;
+    const user = c.get("user");
+    if (!hasPermission(String(user.role), "admin:read")) {
+      let authorized = false;
+      try { authorized = await hasCoreCloudManagerGrant(user.id, requested); } catch {
+        return c.json({ ok: false, error: "core_capability_store_unavailable" }, 503);
+      }
+      if (!authorized) return c.json({ ok: false, error: "cloud_manager_capability_denied" }, 403);
+    }
     if (requested.project_id && requested.project_id !== scopedProjectId) {
       return c.json({ ok: false, error: "project_outside_credential_scope" }, 403);
     }
