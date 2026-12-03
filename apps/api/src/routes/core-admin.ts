@@ -131,6 +131,7 @@ coreAdmin.put("/plan-entitlements/:planId", async (c) => {
 type CoreCatalogSubject = {
   subject_type: string; subject_id: string; name: string; parent_agent_id: string | null;
   domain: string | null; risk_level: string | null; allowed_tools_json: unknown; review_required: boolean | number;
+  source_version: string;
 };
 async function loadCoreCatalog(): Promise<Map<string, CoreCatalogSubject>> {
   const rows: CoreCatalogSubject[] = isPg()
