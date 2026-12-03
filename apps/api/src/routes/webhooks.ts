@@ -150,6 +150,12 @@ webhooks.post("/qvapay", async (c) => {
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.correlation_mismatch','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ providerInvoiceId, remoteId }), new Date()]);
         return { ok: false, error: "invoice_correlation_mismatch" };
       }
+      // Serialize subscription activation against administrator entitlement replacement.
+      // Acquire the account lock before checking for another active subscription.
+      if (status === "paid" && inv.kind === "subscription") {
+        const accountLock = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [inv.user_id]);
+        if (accountLock.rowCount !== 1) return { ok: false, error: "subscription_user_not_found" };
+      }
       if (inv.status === "paid") {
         const paidMeta = inv.meta_json && typeof inv.meta_json === "object" ? inv.meta_json
           : inv.meta_json ? JSON.parse(String(inv.meta_json)) : {};
