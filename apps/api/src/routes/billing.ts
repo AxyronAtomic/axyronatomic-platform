@@ -443,12 +443,9 @@ async function createSubscriptionInvoice(
     existing = null;
   }
   if (existing) {
-    const raw = existing.meta_json ?? existing.metaJson;
-    const oldMeta = typeof raw === "string" ? JSON.parse(raw) : raw ?? {};
-    if (expectedOfferId !== undefined && (oldMeta.offerId ?? null) !== expectedOfferId) throw new Error("offer_no_longer_available");
-    if (expectedPriceCents !== undefined && Number(oldMeta.finalPriceCents ?? existing.amount_cents ?? existing.amountCents) !== expectedPriceCents) {
-      throw new Error("offer_no_longer_available");
-    }
+    // An existing pending/ambiguous provider invoice is the durable result of
+    // this idempotent operation. Reuse its immutable quote even if its own
+    // redemption now exhausts the offer shown in the refreshed catalog.
     return formatExistingInvoice(existing);
   }
   if (expectedOfferId !== undefined && (resolved.offerId ?? null) !== expectedOfferId) throw new Error("offer_no_longer_available");
