@@ -1102,3 +1102,14 @@ Still unverified: concurrent promotional-offer redemption across every payment r
 - La operación continúa limitada a facturas USD pagadas de compra de créditos QvaPay. No incluye reembolsos de suscripción, reembolsos parciales ni contracargos.
 - Commits: `773125ec37a56c675e8b91b414430e02b2fca2a8`, `3c0aab4a217c72f1faf68d2e3c9f5e97b24cd9a1`, `65b1a75a7bf7725ed0382c6064030a1b93ecbc83`, `f91b0a9dbb5c3b27051350d2d024d1b9b5facba7`.
 - No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni operaciones reales con proveedores.
+
+
+## Auditoría de reembolsos de suscripciones y contracargos — 2026-12-03
+
+- La reversión de una factura de suscripción no puede reutilizar el flujo de compras de créditos: el otorgamiento inicial se vincula a la suscripción (`ref_type='subscription'`, `ref_id=subscriptionId`), no a la factura. La clave QvaPay sí identifica la factura, pero los créditos anuales posteriores usan claves `annual-sub-grant:<subscriptionId>:<termStart>:<month>` y metadatos de período.
+- Trust Wallet confirma suscripciones con un recibo de cadena enlazado a la factura; el otorgamiento inicial también referencia la suscripción, y no se debe inferir su correspondencia solo por `ref_id`. Las asignaciones mensuales anuales tampoco apuntan a una factura individual.
+- Por tanto, una devolución de renovación exige reconstruir exactamente el término pagado y separar los créditos iniciales/mensuales de otros términos o renovaciones. Descontar todos los movimientos de la suscripción podría retirar créditos legítimos de pagos anteriores; descontar solo el primer grant dejaría parte de la asignación del término sin revertir.
+- La cancelación actual restaura Free y marca la suscripción como canceled, pero no es una operación de reembolso: no identifica la factura de origen ni registra una referencia externa de devolución. No se debe acoplar una devolución a una cancelación simple sin fijar qué período/entitlement se revoca.
+- No existe todavía un flujo completo de contracargo con referencia de disputa, estado, evidencia, bloqueo de doble tratamiento frente a reembolso y política de acceso/ledger. Se requiere un caso financiero único por factura que impida que refund y chargeback reviertan dos veces la misma concesión.
+- Siguiente trabajo: diseñar la correlación invoice → payment receipt/provider transaction → subscription term → initial/annual grants; luego implementar casos refund/chargeback idempotentes y auditados con decisión explícita de revocación de acceso. Hasta entonces no habilitar acciones de reembolso de suscripción ni contracargo.
+- Esta auditoría fue estática. No se ejecutaron pruebas, builds, typechecks, CI/Actions ni llamadas a proveedores.
