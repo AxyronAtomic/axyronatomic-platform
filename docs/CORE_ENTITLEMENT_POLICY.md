@@ -66,8 +66,11 @@ No plan's agent/skill/tool matrix should be populated until the exact catalog an
 
 ## Still not complete
 
-- The Platform API currently accepts administrator-supplied subject IDs; authoritative synchronization and validation against the live 80-agent / 400-skill / 70-tool catalog is still required before populating production matrices.
+- The Platform now stores a versioned snapshot of the Core runtime catalog from source commit `4331c07dca80906b674f581d3399fc4f9b913652`: 80 agents, 400 skills, 70 tools, 394 explicit skill-to-tool mappings, and 6 review-required skills. PostgreSQL migration `0044_core_catalog_registry.sql` and SQLite migration `0044_core_catalog_registry` seed it.
+- `GET /api/admin/core/catalog` exposes the snapshot. Plan policies and per-user overrides reject unknown IDs, review-required skills, and unclassified tool risks. Capability grants require a catalog-valid agent → skill → tool relationship and matching tool risk; active-external and mutating tools require `controlled_write` plus approval.
+- This is a versioned snapshot, not a live automatic cross-repository feed. A reviewed snapshot/migration is required when the Core registries change.
 - The policy `limits` profile is stored and returned, but period counters, credit/model-cost accounting, storage/retention enforcement, concurrency semaphores, and advanced-security feature gates are not yet connected to their service boundaries.
+- The catalog snapshot is now validated when creating new grants; previously created grants are not automatically rewritten. Core's local runtime additionally compares each grant's risk against the current local tool-risk catalog and fails closed on a mismatch.
 - Free tier assignment is now implemented for email/password registration, Google/GitHub OAuth account creation, and successful password/OAuth logins. Migration `0043_free_plan_default_assignment` seeds the non-billable Free catalog row and backfills users without an active paid subscription.
 - Free has an explicit disabled `core_plan_entitlements` row; migration removes any Free plan capability rules. The Core entitlement resolver independently excludes the Free plan, and the admin entitlement and plan-policy endpoints reject attempts to enable Core for it.
 - Paid checkout and verified payment settlement ignore the Free subscription when checking for an existing paid subscription. On paid activation, the Free subscription is expired. Administrator assignment of an active paid plan applies the same transition.
