@@ -1495,19 +1495,6 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
     }
     return {};
   };
-  const isMatchingReplay = (entry: any) => {
-    const oldMeta = parseMeta(entry.meta_json ?? entry.metaJson);
-    return String(entry.user_id ?? entry.userId) === String(entry.userIdExpected)
-      && entry.type === "adjust_admin"
-      && entry.source === "admin"
-      && Number(entry.amount) === -Number(entry.originalCredits)
-      && entry.ref_type === "invoice_refund"
-      && String(entry.ref_id) === invoiceId
-      && oldMeta.actorId === actorId
-      && oldMeta.reason === parsed.data.reason
-      && oldMeta.externalRefundReference === parsed.data.externalRefundReference;
-  };
-
   try {
     let result: { idempotent: boolean; refundedCredits: number };
     if (isPg()) {
