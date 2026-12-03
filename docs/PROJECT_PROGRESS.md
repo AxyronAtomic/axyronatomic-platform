@@ -1114,3 +1114,19 @@ Still unverified: concurrent promotional-offer redemption across every payment r
 - No existe todavía un flujo completo de contracargo con referencia de disputa, estado, evidencia, bloqueo de doble tratamiento frente a reembolso y política de acceso/ledger. Se requiere un caso financiero único por factura que impida que refund y chargeback reviertan dos veces la misma concesión.
 - Siguiente trabajo: diseñar la correlación invoice → payment receipt/provider transaction → subscription term → initial/annual grants; luego implementar casos refund/chargeback idempotentes y auditados con decisión explícita de revocación de acceso. Hasta entonces no habilitar acciones de reembolso de suscripción ni contracargo.
 - Esta auditoría fue estática. No se ejecutaron pruebas, builds, typechecks, CI/Actions ni llamadas a proveedores.
+
+
+## Correlación financiera de suscripciones: auditoría de período — 2026-12-03
+
+Se completó el rastreo de los caminos de cobro y de los otorgamientos para evitar una reversión incorrecta:
+
+- **QvaPay:** la factura conserva `provider_invoice_id`; el webhook valida esa identidad y crea el grant inicial con clave `qvapay:<providerInvoiceId>`. El grant apunta a `subscriptionId`, no a `invoiceId`. En renovaciones, el webhook extiende `current_period_end` desde `GREATEST(current_period_end, paidAt)` por `periodDays`.
+- **Trust Wallet:** `crypto_payment_receipts.invoice_id` es único y enlaza el recibo verificado con la factura. Los metadatos de la factura incluyen `subscriptionId`, `subscriptionAction`, `planId`, `periodDays` y datos de red; el grant inicial usa una clave basada en la transacción y referencia la suscripción.
+- **Créditos anuales:** el worker calcula el término actual como `current_period_end - 365 días`. Los grants mensuales incluyen `annualTermStart`, `periodStart`, `monthIndex` y `termIndex`, pero no guardan el ID de la factura que financió ese término.
+- **Riesgo corregido en el diseño:** no se debe retirar por `ref_id=subscriptionId` porque esa referencia agrupa grants iniciales y mensuales de diferentes renovaciones. Tampoco basta con buscar por hash de transacción en Trust Wallet o por UUID QvaPay si no se correlaciona cada grant mensual con el término facturado.
+- **Correlación objetivo para pagos nuevos:** al liquidar cada factura de suscripción, persistir en sus metadatos el intervalo exacto financiado (`periodStart`, `periodEnd`) y la suscripción; en cada grant anual mensual, persistir además `sourceInvoiceId` y el mismo identificador de término. Para QvaPay, la factura se resuelve por UUID de proveedor; para Trust Wallet, por `crypto_payment_receipts.invoice_id`. La coincidencia del término debe ser exacta, no aproximada.
+- **Datos históricos:** no se debe habilitar el reembolso automático de términos antiguos hasta demostrar que factura, período y grants se pueden asociar inequívocamente. Los casos históricos ambiguos deben quedar en revisión manual, sin debitar créditos ni revocar acceso automáticamente.
+- **Política de acceso necesaria en el siguiente bloque:** una devolución solo puede afectar el período que esa factura financió; nunca debe cancelar una renovación posterior ya pagada. Un contracargo abierto no equivale a uno perdido: su apertura se registra sin doble reversión; la pérdida confirmada requiere un único caso financiero por factura y una decisión auditada sobre el período correspondiente.
+- **Estado:** auditoría de código completada; implementación de correlación, modelo único refund/chargeback y UI de suscripciones todavía pendiente. No se añadió un botón de reembolso de suscripción porque hoy la relación invoice → término → grants no es suficientemente explícita.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions, migraciones manuales, llamadas a proveedores ni movimientos de dinero.
+
