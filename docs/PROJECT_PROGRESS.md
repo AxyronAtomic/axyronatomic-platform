@@ -934,3 +934,19 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Removed the duplicate `creditsPerPeriod` preflight ceiling from Core-originated NanoGPT chat. Paid model inference remains gated by the actual wallet balance and the existing durable inference credit reservation/settlement ledger.
 - Kept `modelCostUsdPerPeriod` as a separate provider-cost protection ceiling, distinct from the user's wallet balance.
 - **Still open:** add wallet-funded subscription checkout. Existing subscription checkout still creates QvaPay/Trust Wallet payment intents; wallet-funded plan activation must atomically debit the same ledger before creating/activating the paid subscription. No early credit grants or display-only balance changes.
+
+## Wallet-funded plan checkout — 2026-12-03
+
+Implemented an authenticated `POST /api/billing/subscriptions/wallet-checkout` flow and connected it to the existing billing page.
+
+- The user's existing `credit_ledger` balance is the only wallet. No separate Core credit wallet or `creditsPerPeriod` allowance was introduced.
+- Added the dedicated `purchase_plan` ledger movement. It debits the same available balance used by inference reservations; SQLite and PostgreSQL balance readers now subtract it.
+- Wallet checkout requires a valid `Idempotency-Key`, uses a payload fingerprint, and serializes PostgreSQL purchases with a user-row lock. SQLite uses an immediate transaction.
+- The debit, paid wallet invoice, Free-subscription expiry, paid subscription activation, included plan-credit grant, and audit event are committed in one database transaction. A failure rolls the entire transaction back.
+- Conversion uses only `CREDITS_PRICE_CENTS_PER_CREDIT` and rounds required credits upward. Missing or invalid configuration fails closed with HTTP 503. No conversion rate was invented.
+- The plan's included subscription credits are granted into the same wallet only after the debit and activation are safely part of the same transaction, matching the existing verified external-payment settlement behavior.
+- QvaPay and Trust Wallet flows remain separate and available as alternatives.
+- Billing UI now shows the required wallet credits per plan and disables wallet checkout when the balance or configured conversion is unavailable/insufficient.
+- OpenAPI lists the new endpoint.
+
+Verification status: source changes are committed to `main`; no tests, typechecks, builds, CI, or production runtime verification were run by instruction. Do not mark this flow production-verified until those checks are explicitly authorized and completed. Railway automatic deployment remains configured by the user.
