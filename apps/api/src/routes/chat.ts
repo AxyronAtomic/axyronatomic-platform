@@ -122,6 +122,10 @@ async function enforceCoreInferenceUsage(userId: string, estimatedCredits: numbe
          JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=true
          WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>NOW()
            AND s.plan_id<>'00000000-0000-4000-8000-000000000011'
+           AND NOT EXISTS (
+             SELECT 1 FROM subscription_period_revocations r
+             WHERE r.subscription_id=s.id AND NOW()>=r.period_start AND NOW()<r.period_end
+           )
          ORDER BY s.current_period_end DESC LIMIT 1`,[userId],
       )).rows[0]
     : state.sqlite.prepare(
@@ -129,8 +133,12 @@ async function enforceCoreInferenceUsage(userId: string, estimatedCredits: numbe
          JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=1
          WHERE s.user_id=? AND s.status='active' AND s.current_period_end>?
            AND s.plan_id<>'00000000-0000-4000-8000-000000000011'
+           AND NOT EXISTS (
+             SELECT 1 FROM subscription_period_revocations r
+             WHERE r.subscription_id=s.id AND ? >= r.period_start AND ? < r.period_end
+           )
          ORDER BY s.current_period_end DESC LIMIT 1`,
-      ).get(userId,now.getTime()) as any;
+      ).get(userId,now.getTime(),now.getTime(),now.getTime()) as any;
   if(!entitlement) return {ok:false,error:"active_core_subscription_required",status:403};
   const [plan,user] = isPg()
     ? await Promise.all([
