@@ -2124,6 +2124,7 @@ admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), asyn
         else await cx.query("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES($1,$2,'chargeback_won',$3,$4,$5,$6,$7::jsonb,$8)",[eventId,invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify({creditsReversed:0}),now]);
         return {status:"chargeback_won",idempotent:false,creditsReversed:0};
       }
+      if(financialCase.status==="chargeback_lost")return {status:"chargeback_lost",idempotent:true,creditsReversed:0};
       if(!["chargeback_open","pending_credit_review","chargeback_lost"].includes(String(financialCase.status)))throw new Error("chargeback_case_not_open");
       const account=sqlite?cx.prepare("SELECT id FROM users WHERE id=?").get(invoice.user_id):(await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE",[invoice.user_id])).rows[0];
       if(!account)throw new Error("invoice_user_not_found");
@@ -2185,7 +2186,13 @@ admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), asyn
       else await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,$3,'invoice',$4,$5::jsonb,$6)",[auditId,actorId,pending?"invoice.chargeback_lost_pending_credit_review":"invoice.chargeback_lost",invoiceId,JSON.stringify(auditMeta),now]);
       return {status:pending?"pending_credit_review":"chargeback_lost",idempotent:Boolean(existingLedger),creditsReversed:ledgerId?credits:0,requiredCredits:credits,availableCredits:available,pendingCreditReview:pending,subscriptionPeriodRevoked:Boolean(subscriptionPeriod)};
     };
-    const result=isPg()?await tx(cx=>apply(cx,false)):state.sqlite.transaction(()=>apply(state.sqlite,true)).immediate();
+    let result:any;
+    if(isPg()) result=await tx(cx=>apply(cx,false));
+    else {
+      state.sqlite.exec("BEGIN IMMEDIATE");
+      try { result=await apply(state.sqlite,true); state.sqlite.exec("COMMIT"); }
+      catch(error) { state.sqlite.exec("ROLLBACK"); throw error; }
+    }
     return c.json({ok:true,invoiceId,decision:parsed.data.decision,...result,...requestId},result.pendingCreditReview?202:200);
   }catch(error){
     const code=String((error as Error)?.message??"");
