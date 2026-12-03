@@ -627,7 +627,7 @@ core.post("/usage/reservations", async (c) => {
           await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
           const stillEntitled = await cx.query(
             `SELECT s.id FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=true
-             WHERE s.user_id=$1 AND s.plan_id=$2 AND s.status='active' AND s.current_period_end>$3 LIMIT 1 FOR SHARE`,
+             WHERE s.user_id=$1 AND s.plan_id=$2 AND s.status='active' AND s.current_period_end>$3 LIMIT 1 FOR UPDATE OF s`,
             [userId, entitlement.plan_id, now],
           );
           if (!stillEntitled.rowCount) return { error: "active_core_subscription_required" as const };
