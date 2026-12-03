@@ -1033,7 +1033,8 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
           || String(locked.currency).toUpperCase() !== String(plan.currency ?? "USD").toUpperCase()
           || String(locked.interval).toLowerCase() !== interval
           || Number(locked.included_credits) !== includedCredits) throw new Error("plan_pricing_changed");
-        const pending = await cx.query("SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1", [userId]);
+        await cx.query("UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id<>$2 AND status IN ('active','past_due') AND current_period_end<=NOW()", [userId, FREE_PLAN_ID]);
+        const pending = await cx.query("SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','') IS NULL OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1", [userId]);
         if (pending.rowCount) throw new Error("pending_subscription_invoice_exists");
         const active = await cx.query("SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') AND plan_id<>$2 AND current_period_end>NOW() LIMIT 1", [userId, FREE_PLAN_ID]);
         if (active.rowCount) throw new Error("active_subscription_exists");
@@ -1073,6 +1074,8 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
           || String(lockedPlan.currency).toUpperCase() !== String(plan.currency ?? "USD").toUpperCase()
           || String(lockedPlan.interval).toLowerCase() !== interval
           || Number(lockedPlan.included_credits) !== includedCredits) throw new Error("plan_pricing_changed");
+        state.sqlite.prepare("UPDATE subscriptions SET status='expired' WHERE user_id=? AND plan_id<>? AND status IN ('active','past_due') AND current_period_end<=?")
+          .run(userId, FREE_PLAN_ID, now.getTime());
         const pending = state.sqlite.prepare("SELECT id,provider,meta_json FROM invoices WHERE user_id=? AND kind='subscription' AND status='pending'").all(userId) as any[];
         const hasPending = pending.some(item => {
           if (item.provider !== "trust_wallet") return true;
