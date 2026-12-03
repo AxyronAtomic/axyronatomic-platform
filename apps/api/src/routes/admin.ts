@@ -1468,6 +1468,9 @@ async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId
   const periodStart = new Date(periodStartIso), periodEnd = new Date(periodEndIso);
   if (!z.string().uuid().safeParse(subscriptionId).success || !Number.isFinite(periodStart.getTime()) || !Number.isFinite(periodEnd.getTime())
     || periodEnd <= periodStart || periodStart.toISOString() !== periodStartIso || periodEnd.toISOString() !== periodEndIso) throw new Error("subscription_refund_period_unverifiable");
+  // Keep the same user -> subscription lock order as the annual credit worker.
+  const account = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [invoice.user_id]);
+  if (account.rowCount!==1) throw new Error("invoice_user_not_found");
   const sub = (await cx.query("SELECT id FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE", [subscriptionId,invoice.user_id])).rows[0];
   if (!sub) throw new Error("subscription_refund_subscription_mismatch");
   const oldRefund = meta.refund && typeof meta.refund === "object" ? meta.refund : null;
@@ -1508,9 +1511,6 @@ async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId
     } else if (sameTerm) throw new Error("subscription_refund_annual_grant_ambiguous");
   }
   if (!Number.isSafeInteger(totalCredits) || totalCredits<0) throw new Error("subscription_refund_credit_total_invalid");
-  const account = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [invoice.user_id]);
-  if (account.rowCount!==1) throw new Error("invoice_user_not_found");
-
   const financialCase = (await cx.query("SELECT case_type,status,external_reference,reason,support_ticket_id FROM invoice_financial_cases WHERE invoice_id=$1 FOR UPDATE", [invoice.id])).rows[0];
   if (financialCase) {
     if (financialCase.case_type !== "refund" || financialCase.external_reference !== input.externalRefundReference || financialCase.reason !== input.reason
