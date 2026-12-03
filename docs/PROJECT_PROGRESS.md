@@ -1,3 +1,14 @@
+### Política aprobada: reembolso limitado al período exacto de la factura — 2026-12-03
+
+- El propietario aprobó la **opción 1**: un reembolso de suscripción revoca únicamente el intervalo `periodStart`–`periodEnd` financiado por esa factura. Los períodos posteriores respaldados por otras facturas pagadas deben conservarse.
+- No se debe cancelar toda la fila de suscripción ni restaurar Free de forma global como efecto automático de un reembolso parcial.
+- Se añadió el almacenamiento `subscription_period_revocations`, con una revocación única por factura y vínculo obligatorio a usuario, suscripción, intervalo, motivo, referencia externa y administrador.
+- Se conectaron los controles de acceso de Core en `routes/chat.ts` y `routes/core.ts` para denegar el acceso únicamente cuando el instante actual cae dentro de un intervalo revocado; los períodos posteriores permanecen elegibles.
+- El worker de créditos anuales deja de generar nuevas asignaciones para una factura cuyo período haya sido revocado.
+- La correlación de créditos iniciales y mensuales, el débito idempotente, el registro administrativo para facturas de suscripción y su interfaz todavía deben integrarse antes de permitir registrar un reembolso de suscripción. Los casos históricos sin metadatos inequívocos deben bloquearse para revisión, nunca inferirse.
+- La tabla nueva se añade mediante migraciones PostgreSQL y SQLite; el despliegue automático de API debe confirmarse antes de afirmar que la revocación está disponible en producción.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni operaciones reales con proveedores o dinero.
+
 ### Corrección: reintento idempotente del registro de reembolso — 2026-12-03
 
 - Se corrigió un defecto en el endpoint administrativo de registro de reembolsos: el bloque PostgreSQL contenía accidentalmente sentencias SQLite dentro de la rama de reintento idempotente.
