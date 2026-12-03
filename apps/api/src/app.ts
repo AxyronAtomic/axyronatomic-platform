@@ -263,6 +263,7 @@ app.route("/api/core/capabilities", coreCapabilities);
 app.route("/api/admin/core/capabilities", coreCapabilitiesAdmin);
 app.route("/api/admin/core", coreAdmin);
 app.route("/api/admin/cloud", railwayCloud);
+app.route("/api/cloud", railwayCloud);
 app.route("/api/admin/support", adminSupport);
 app.route("/api/support", support);
 app.route("/api/chat", chat);
