@@ -323,11 +323,12 @@ core.post("/installations", async (c) => {
           `SELECT s.id AS subscription_id,e.max_devices
            FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=true
            WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end > now()
+             AND s.plan_id<>$2
              AND NOT EXISTS (
                SELECT 1 FROM subscription_period_revocations r
                WHERE r.subscription_id=s.id AND now()>=r.period_start AND now()<r.period_end
              )
-           ORDER BY s.current_period_end DESC LIMIT 1`, [userId],
+           ORDER BY s.current_period_end DESC LIMIT 1`, [userId,FREE_PLAN_ID],
         )).rows[0];
         if (!entitlement) return { error: "active_core_subscription_required" as const };
         if (existing?.status === "active") {
@@ -369,12 +370,13 @@ core.post("/installations", async (c) => {
         `SELECT s.id AS subscription_id,e.max_devices
          FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=1
          WHERE s.user_id=? AND s.status='active' AND s.current_period_end > ?
+           AND s.plan_id<>?
            AND NOT EXISTS (
              SELECT 1 FROM subscription_period_revocations r
              WHERE r.subscription_id=s.id AND ? >= r.period_start AND ? < r.period_end
            )
          ORDER BY s.current_period_end DESC LIMIT 1`,
-      ).get(userId,now.getTime(),now.getTime(),now.getTime()) as any;
+      ).get(userId,now.getTime(),FREE_PLAN_ID,now.getTime(),now.getTime()) as any;
       if (!entitlement) return { error: "active_core_subscription_required" as const };
       if (existing?.status === "active") {
         state.sqlite.prepare(
