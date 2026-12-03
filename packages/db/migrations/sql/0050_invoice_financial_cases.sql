@@ -27,8 +27,8 @@ SELECT i.id,'refund',
         WHERE r.invoice_id=i.id
           AND r.external_refund_reference=i.meta_json->'refund'->>'reference'
         ORDER BY r.updated_at DESC LIMIT 1),
-       NULLIF(i.meta_json->'refund'->>'createdBy',''),
-       NULLIF(i.meta_json->'refund'->>'finalizedBy',''),
+       (SELECT u.id FROM users u WHERE u.id=i.meta_json->'refund'->>'createdBy' LIMIT 1),
+       (SELECT u.id FROM users u WHERE u.id=i.meta_json->'refund'->>'finalizedBy' LIMIT 1),
        NULLIF(i.meta_json->'refund'->>'ledgerId',''),
        COALESCE(i.paid_at,i.created_at),COALESCE(i.paid_at,i.created_at)
 FROM invoices i
