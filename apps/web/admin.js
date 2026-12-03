@@ -347,7 +347,8 @@ V.core = async el => {
     api('core', { query: { page: 1, limit: 100 } }),
     api('coreInstallations', { query: { limit: 100, offset: 0 } })
   ]);
-  const releaseReady = d.items.some(x => x.releaseReady);
+  const releaseReady = d.releaseReady === true;
+  const apiChecks = `<p class="muted">Conexión API: ${d.httpStatus >= 200 && d.httpStatus < 300 ? B('HTTP ' + d.httpStatus + ' · correcta', 'ok') : B('HTTP ' + e(d.httpStatus ?? 'sin respuesta'), 'warn')} · Instalaciones: ${installations.httpStatus >= 200 && installations.httpStatus < 300 ? B('HTTP ' + installations.httpStatus + ' · correcta', 'ok') : B('HTTP ' + e(installations.httpStatus ?? 'sin respuesta'), 'warn')}</p>`;
   const installRows = installations.items.map(x => [
     `<code>${e(x.id)}</code>`,
     `<code>${e(x.userId)}</code>`,
@@ -359,7 +360,7 @@ V.core = async el => {
     x.lastSeen ? fd(x.lastSeen) : '—'
   ]);
   el.innerHTML = head('AXYRON-CYBER-CORE · Licencias', 'Suscripciones, dispositivos e instalaciones del producto local de ciberseguridad.') +
-    `<section class="panel"><h3>Control de disponibilidad comercial</h3><p class="muted">${releaseReady ? 'La comprobación de preparación de licencias está habilitada en este entorno.' : 'Habilitación bloqueada: no activar planes para clientes hasta completar el instalador firmado, la distribución confiable de la clave pública y la validación del runtime local. En producción se requiere AXYRON_CORE_LICENSE_RELEASE_READY=true y una clave privada Ed25519 válida.'}</p></section>` +
+    `<section class="panel"><h3>Control de disponibilidad comercial</h3>${apiChecks}<p class="muted">${releaseReady ? 'La comprobación de preparación de licencias está habilitada en este entorno.' : 'Habilitación bloqueada: no activar planes para clientes hasta completar el instalador firmado, la distribución confiable de la clave pública y la validación del runtime local. En producción se requiere AXYRON_CORE_LICENSE_RELEASE_READY=true y una clave privada Ed25519 válida.'}</p></section>` +
     `<section class="panel"><h3>Derechos de Cyber Core por plan</h3>${table(
       ['Plan', 'Cyber Core', 'Máx. dispositivos', 'Gracia sin conexión', 'Última actualización', 'Acciones'],
       d.items.map(x => [
