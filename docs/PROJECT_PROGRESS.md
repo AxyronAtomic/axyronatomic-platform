@@ -1061,3 +1061,12 @@ Still unverified: concurrent promotional-offer redemption across every payment r
 - Code commits: `3fa9f67506d5ca1cea05d1db638168f983797f70` and follow-up `e78b8ec546679c0857cde8cd0c7b90103a291547`.
 - Railway deployment for the annual-duration guard succeeded at commit `16ad2700ad29d36ffdad22ed6ad184a7c6b034ad`. The latest admin-assignment replacement change is awaiting its automatic API deployment.
 - No tests, typechecks, builds, CI/Actions, payment calls, or manual database operations were run.
+
+
+## Subscription activation race hardening — 2026-12-03
+
+- Static concurrency review identified a race between a paid QvaPay subscription activation and an administrator's manual subscription assignment: both could pass their own entitlement checks while operating concurrently.
+- Added a per-account PostgreSQL row lock before paid subscription webhook activation checks, and added the same account lock to the administrator assignment transaction. Both paths now serialize entitlement replacement/activation against the same user row.
+- The webhook still validates invoice correlation and then performs subscription activation and credit-ledger settlement in its existing transaction. Admin assignment continues to expire previous active/past_due entitlements atomically.
+- Commits: `ad18362260a86f39cbfb499b9c424f8315308259` (webhook lock) and `01a030537206af5cc14e27123812717c7a2f4511` (admin lock).
+- This is static source-level hardening only. No tests, typechecks, builds, CI/Actions, provider calls, payments, or manual database operations were run. Railway automatic deployment is pending confirmation.
