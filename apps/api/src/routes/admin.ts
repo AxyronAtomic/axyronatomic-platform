@@ -1471,7 +1471,8 @@ async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId
   const sub = (await cx.query("SELECT id FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE", [subscriptionId,invoice.user_id])).rows[0];
   if (!sub) throw new Error("subscription_refund_subscription_mismatch");
   const oldRefund = meta.refund && typeof meta.refund === "object" ? meta.refund : null;
-  if (oldRefund && (oldRefund.status !== "pending_credit_review" || oldRefund.reference !== input.externalRefundReference || oldRefund.reason !== input.reason)) throw new Error("invoice_refund_already_recorded");
+  if (oldRefund && (!["pending_credit_review","recorded_externally"].includes(String(oldRefund.status))
+    || oldRefund.reference !== input.externalRefundReference || oldRefund.reason !== input.reason)) throw new Error("invoice_refund_already_recorded");
 
   let initialGrantKey = "";
   if (invoice.provider === "qvapay" && invoice.provider_invoice_id) initialGrantKey = "qvapay:" + String(invoice.provider_invoice_id);
@@ -1530,6 +1531,13 @@ async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId
     await cx.query("UPDATE support_tickets SET status='resolved',updated_at=$1 WHERE id=$2", [now,ticketId]);
     return { idempotent:true,refundedCredits:totalCredits,subscriptionPeriodRevoked:true };
   }
+  if (oldRefund?.status === "recorded_externally" && totalCredits === 0) {
+    await cx.query("UPDATE support_refund_requests SET status='refunded',external_refund_reference=$1,refunded_by=$2,refunded_at=COALESCE(refunded_at,$3),updated_at=$3 WHERE ticket_id=$4 AND invoice_id=$5",
+      [input.externalRefundReference,actorId,now,ticketId,invoice.id]);
+    await cx.query("UPDATE support_tickets SET status='resolved',updated_at=$1 WHERE id=$2", [now,ticketId]);
+    return { idempotent:true,refundedCredits:0,subscriptionPeriodRevoked:true };
+  }
+  if (oldRefund?.status === "recorded_externally") throw new Error("subscription_refund_ledger_missing");
   const bal = await cx.query("SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1", [invoice.user_id]);
   const available = Number(bal.rows[0]?.balance ?? 0);
   if (!Number.isSafeInteger(available) || available<0) throw new Error("ledger_balance_invariant_failed");
@@ -1886,7 +1894,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
         || code === "subscription_refund_initial_grant_mismatch" || code === "subscription_refund_period_invoice_ambiguous"
         || code === "subscription_refund_annual_grant_mismatch" || code === "subscription_refund_annual_grant_ambiguous"
         || code === "subscription_refund_credit_total_invalid" || code === "subscription_refund_revocation_conflict"
-        || code === "invoice_credit_metadata_invalid" || code === "invoice_credit_grant_mismatch"
+        || code === "subscription_refund_ledger_missing" || code === "invoice_credit_metadata_invalid" || code === "invoice_credit_grant_mismatch"
         || code === "invoice_refund_amount_not_supported" || code === "invoice_refund_state_conflict"
         || code === "invoice_refund_already_recorded" || code === "refund_idempotency_payload_mismatch" ? 409 : 500;
     if (status === 500) throw error;
