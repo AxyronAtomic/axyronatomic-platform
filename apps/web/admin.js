@@ -355,8 +355,8 @@ V.core = async el => {
     e(x.platform),
     e(x.version),
     x.status === 'Activo' ? B('Activo', 'ok') : B(x.status),
-    fd(x.created),
-    fd(x.lastSeen)
+    x.created ? fd(x.created) : '—',
+    x.lastSeen ? fd(x.lastSeen) : '—'
   ]);
   el.innerHTML = head('AXYRON-CYBER-CORE · Licencias', 'Suscripciones, dispositivos e instalaciones del producto local de ciberseguridad.') +
     `<section class="panel"><h3>Control de disponibilidad comercial</h3><p class="muted">${releaseReady ? 'La comprobación de preparación de licencias está habilitada en este entorno.' : 'Habilitación bloqueada: no activar planes para clientes hasta completar el instalador firmado, la distribución confiable de la clave pública y la validación del runtime local. En producción se requiere AXYRON_CORE_LICENSE_RELEASE_READY=true y una clave privada Ed25519 válida.'}</p></section>` +
