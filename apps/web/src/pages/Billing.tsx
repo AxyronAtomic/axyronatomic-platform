@@ -138,6 +138,8 @@ export function Billing() {
       } else {
         const billingErrors: Record<string, string> = {
           pending_subscription_invoice_exists: "Ya existe una factura de suscripción pendiente. Resuélvela o espera su cancelación antes de crear otra para evitar cobros duplicados.",
+          insufficient_credits: "El saldo disponible no alcanza para comprar este plan. Añade créditos o elige otro método de pago.",
+          credit_pricing_not_configured: "El precio del crédito no está configurado en el servidor. El pago con saldo permanece deshabilitado.",
           subscription_renewal_invoice_pending: "No se puede cancelar todavía: hay una factura de renovación pendiente. Primero debe resolverse esa factura para evitar un pago sin aplicar.",
         };
         setMessage(result.status === 0
@@ -371,11 +373,12 @@ export function Billing() {
               const amountLabel = !Number.isFinite(amount) ? "—"
                 : type === "reserve" ? "−" + Math.abs(amount).toLocaleString()
                 : type === "consume" ? Math.abs(amount).toLocaleString() + " consumidos"
+                : type === "purchase_plan" ? "−" + Math.abs(amount).toLocaleString()
                 : amount > 0 ? "+" + amount.toLocaleString() : amount.toLocaleString();
               const balanceAfter = Number(entry.balance_after ?? entry.balanceAfter);
               const createdAt = entry.created_at ?? entry.createdAt;
               return <div className="billing-row" key={String(entry.id ?? index)}>
-                <div><strong>{type === "consume" ? "Consumo de reserva" : entry.type || entry.source || "Movimiento"}</strong><span>{entry.source || "—"} · {createdAt ? new Date(createdAt).toLocaleString() : "—"}</span></div>
+                <div><strong>{type === "consume" ? "Consumo de reserva" : type === "purchase_plan" ? "Compra de plan" : entry.type || entry.source || "Movimiento"}</strong><span>{entry.source || "—"} · {createdAt ? new Date(createdAt).toLocaleString() : "—"}</span></div>
                 <div><strong>{amountLabel}</strong><span>Saldo: {Number.isFinite(balanceAfter) ? balanceAfter.toLocaleString() : "—"}</span></div>
               </div>;
             })}
