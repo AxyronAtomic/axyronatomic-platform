@@ -1062,6 +1062,36 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
   const userId = c.get("user").id;
   const suppliedKey = c.req.header("Idempotency-Key")?.trim();
   if (!suppliedKey || !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) return c.json({ ok: false, error: "valid_idempotency_key_required" }, 400);
+  const idempotencyKey = "wallet-sub:" + userId + ":" + suppliedKey;
+  const prior = isPg()
+    ? (await pg().query("SELECT id,status,meta_json FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey])).rows[0]
+    : state.sqlite.prepare("SELECT id,status,meta_json FROM invoices WHERE user_id=? AND idempotency_key=? LIMIT 1").get(userId, idempotencyKey) as any;
+  if (prior) {
+    const oldMeta = typeof prior.meta_json === "string" ? JSON.parse(prior.meta_json) : prior.meta_json ?? {};
+    if (prior.status !== "paid" || String(oldMeta.planId ?? "") !== parsed.data.planId) {
+      return c.json({ ok: false, error: "wallet_idempotency_conflict" }, 409);
+    }
+    if (parsed.data.expectedOfferId !== undefined && (oldMeta.offerId ?? null) !== parsed.data.expectedOfferId) {
+      return c.json({ ok: false, error: "offer_no_longer_available" }, 409);
+    }
+    if (parsed.data.expectedPriceCents !== undefined && Number(oldMeta.priceCents) !== parsed.data.expectedPriceCents) {
+      return c.json({ ok: false, error: "offer_no_longer_available" }, 409);
+    }
+    const balance = isPg()
+      ? Number((await pg().query(
+          "SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1",
+          [userId],
+        )).rows[0]?.balance ?? 0)
+      : Number((state.sqlite.prepare(
+          "SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0) AS balance FROM credit_ledger WHERE user_id=?",
+        ).get(userId) as any)?.balance ?? 0);
+    return c.json({
+      ok: true, idempotent: true, invoiceId: String(prior.id), subscriptionId: String(oldMeta.subscriptionId),
+      creditsCharged: Number(oldMeta.creditsCharged), includedCredits: Number(oldMeta.includedCredits),
+      balance, currentPeriodEnd: oldMeta.currentPeriodEnd ?? null, currency: "USD",
+      priceCents: Number(oldMeta.priceCents), planId: String(oldMeta.planId),
+    }, 200);
+  }
   const unitPriceCents = Number(process.env.CREDITS_PRICE_CENTS_PER_CREDIT);
   if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents <= 0) return c.json({ ok: false, error: "credit_pricing_not_configured" }, 503);
   let plan: any;
@@ -1092,7 +1122,6 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
   // Round upward: the configured credit price must never undercharge the plan.
   const creditsCharged = Math.ceil(priceCents / unitPriceCents);
   if (!Number.isSafeInteger(creditsCharged) || creditsCharged <= 0) return c.json({ ok: false, error: "wallet_price_out_of_range" }, 409);
-  const idempotencyKey = "wallet-sub:" + userId + ":" + suppliedKey;
   const fingerprint = createHash("sha256").update(JSON.stringify({
     planId: String(plan.id), priceCents, creditsCharged, includedCredits, interval, periodDays, offerId: resolved.offerId ?? null,
   })).digest("hex");
