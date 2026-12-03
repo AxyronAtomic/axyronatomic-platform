@@ -126,7 +126,7 @@ export const invoiceFinancialCases = sqliteTable("invoice_financial_cases", {
   status: text("status", { enum: ["approved", "pending_credit_review", "recorded_externally", "chargeback_open", "chargeback_lost", "chargeback_won", "rejected"] }).notNull(),
   externalReference: text("external_reference").notNull(),
   reason: text("reason").notNull(),
-  supportTicketId: text("support_ticket_id").references(() => supportTickets.id, { onDelete: "RESTRICT" }),
+  supportTicketId: text("support_ticket_id"),
   createdBy: text("created_by").references(() => users.id, { onDelete: "SET NULL" }),
   updatedBy: text("updated_by").references(() => users.id, { onDelete: "SET NULL" }),
   ledgerId: text("ledger_id"),
