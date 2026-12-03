@@ -22,6 +22,47 @@ function coreLicenseReleaseReady(): boolean {
   }
 }
 
+coreAdmin.get("/installations", async (c) => {
+  const userId = c.req.query("userId")?.trim() || null;
+  const status = c.req.query("status")?.trim() || null;
+  const limitRaw = Number(c.req.query("limit") ?? 50);
+  const offsetRaw = Number(c.req.query("offset") ?? 0);
+  const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, Math.trunc(limitRaw))) : 50;
+  const offset = Number.isFinite(offsetRaw) ? Math.max(0, Math.trunc(offsetRaw)) : 0;
+  if (status && !["active", "revoked"].includes(status)) return c.json({ ok: false, error: "invalid_status" }, 400);
+  if (userId && userId.length > 128) return c.json({ ok: false, error: "invalid_user_id" }, 400);
+
+  if (isPg()) {
+    const result = await pg().query(
+      `SELECT id AS installation_id,user_id,subscription_id,device_name,platform,
+              core_version,status,created_at,last_seen_at,revoked_at
+       FROM core_installations
+       WHERE ($1::text IS NULL OR user_id=$1) AND ($2::text IS NULL OR status=$2)
+       ORDER BY created_at DESC LIMIT $3 OFFSET $4`,
+      [userId, status, limit, offset],
+    );
+    const count = await pg().query(
+      `SELECT count(*)::int AS total FROM core_installations
+       WHERE ($1::text IS NULL OR user_id=$1) AND ($2::text IS NULL OR status=$2)`,
+      [userId, status],
+    );
+    return c.json({ ok: true, installations: result.rows, pagination: { limit, offset, total: Number(count.rows[0]?.total ?? 0) } });
+  }
+
+  const rows = state.sqlite.prepare(
+    `SELECT id AS installation_id,user_id,subscription_id,device_name,platform,
+            core_version,status,created_at,last_seen_at,revoked_at
+     FROM core_installations
+     WHERE (? IS NULL OR user_id=?) AND (? IS NULL OR status=?)
+     ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+  ).all(userId, userId, status, status, limit, offset);
+  const count = state.sqlite.prepare(
+    `SELECT count(*) AS total FROM core_installations
+     WHERE (? IS NULL OR user_id=?) AND (? IS NULL OR status=?)`,
+  ).get(userId, userId, status, status) as { total?: number };
+  return c.json({ ok: true, installations: rows, pagination: { limit, offset, total: Number(count.total ?? 0) } });
+});
+
 coreAdmin.get("/plan-entitlements", async (c) => {
   const rows = isPg()
     ? (await pg().query(`SELECT e.plan_id,p.name AS plan_name,e.enabled,e.max_devices,e.offline_grace_hours,e.updated_at
