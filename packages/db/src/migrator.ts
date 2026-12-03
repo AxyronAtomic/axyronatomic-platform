@@ -941,7 +941,37 @@ export function migrateAee(sqlite: Database.Database) {
 
 export function getAppliedSqliteMigrations(sqlite: Database.Database): string[] {
   const exists = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
-  if (!exists) return [];
+  if (!exists) return [  { id: "0043_free_plan_default_assignment", up: sqlite => sqlite.exec(`
+INSERT OR IGNORE INTO plans (
+  id,name,description,price_cents,currency,interval,included_credits,
+  active,contractable,sort_order,product_key,features_json,created_at
+) VALUES (
+  '00000000-0000-4000-8000-000000000011',
+  'Free',
+  'Plan gratuito de cuenta. No incluye acceso a Cyber-Core.',
+  0,'USD','month',0,1,0,0,'free','{"cyberCore":false}',strftime('%s','now')*1000
+);
+INSERT OR IGNORE INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+SELECT
+  'free:' || u.id,
+  u.id,
+  '00000000-0000-4000-8000-000000000011',
+  'active',
+  4102444800000,
+  strftime('%s','now')*1000
+FROM users u
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM subscriptions s
+  JOIN plans p ON p.id=s.plan_id
+  WHERE s.user_id=u.id
+    AND s.status IN ('active','past_due')
+    AND s.current_period_end>strftime('%s','now')*1000
+    AND p.id<>'00000000-0000-4000-8000-000000000011'
+);
+`) },
+];
+
   return (sqlite.prepare("SELECT id FROM schema_migrations ORDER BY id").all() as Array<{ id: string }>).map(r => r.id);
 }
 
