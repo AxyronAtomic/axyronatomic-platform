@@ -53,7 +53,7 @@ export function createQvaPayReconciliationRunner(
   let running = false;
   let stopped = false;
 
-  async function claimBatch(): Promise<Array<{ invoice_id: string; provider_invoice_id: string; amount_cents: number }>> {
+  async function claimBatch(): Promise<Array<{ invoice_id: string; provider_invoice_id: string; amount_cents: number; attempts: number }>> {
     const cx = await pool.connect();
     try {
       await cx.query("BEGIN");
@@ -83,11 +83,11 @@ export function createQvaPayReconciliationRunner(
              attempts=s.attempts+1,updated_at=now()
          FROM candidates c,invoices i
          WHERE s.invoice_id=c.invoice_id AND i.id=s.invoice_id
-         RETURNING s.invoice_id,i.provider_invoice_id,i.amount_cents`,
+         RETURNING s.invoice_id,i.provider_invoice_id,i.amount_cents,s.attempts`,
         [batchSize, owner, leaseMs],
       );
       await cx.query("COMMIT");
-      return claimed.rows as Array<{ invoice_id: string; provider_invoice_id: string; amount_cents: number }>;
+      return claimed.rows as Array<{ invoice_id: string; provider_invoice_id: string; amount_cents: number; attempts: number }>;
     } catch (error) {
       try { await cx.query("ROLLBACK"); } catch {}
       throw error;
@@ -113,17 +113,17 @@ export function createQvaPayReconciliationRunner(
     );
   }
 
-  async function processOne(invoice: { invoice_id: string; provider_invoice_id: string; amount_cents: number }) {
+  async function processOne(invoice: { invoice_id: string; provider_invoice_id: string; amount_cents: number; attempts: number }) {
     let response: any;
     try {
       response = await client.getTransactionV2(invoice.provider_invoice_id);
     } catch (error) {
-      const delay = Math.min(MAX_BACKOFF_MS, 15_000 * (2 ** Math.min(8, 0)));
+      const delay = Math.min(MAX_BACKOFF_MS, 15_000 * (2 ** Math.min(8, Math.max(0, invoice.attempts - 1))));
       await updateState(invoice.invoice_id, { status: "pending", error: "provider_request_failed:" + safeError(error), delayMs: delay });
       return { checked: 1, reconciled: 0, attention: 0, pending: 1, failed: 1 };
     }
     if (!response.ok) {
-      await updateState(invoice.invoice_id, { status: "pending", error: "provider_http_" + response.status, delayMs: Math.min(MAX_BACKOFF_MS, pollDelayMs * 2) });
+      await updateState(invoice.invoice_id, { status: "pending", error: "provider_http_" + response.status, delayMs: Math.min(MAX_BACKOFF_MS, 15_000 * (2 ** Math.min(8, Math.max(0, invoice.attempts - 1)))) });
       return { checked: 1, reconciled: 0, attention: 0, pending: 1, failed: 1 };
     }
 
