@@ -1091,7 +1091,8 @@ Still unverified: concurrent promotional-offer redemption across every payment r
 - Si el saldo disponible no cubre la reversión completa, la devolución externa queda registrada como `pending_credit_review`, con referencia, motivo, actor y auditoría. No se crea todavía el débito. Un administrador puede repetir la misma operación (misma referencia y motivo) cuando el saldo sea suficiente; entonces se aplica el débito idempotente y queda auditada la finalización. No se fuerza una deuda ni se altera el historial.
 - No se implementó todavía el registro de contracargos, reembolsos de suscripciones, reembolsos parciales ni un proceso de revisión/aprobación de saldo insuficiente. Por tanto, la facturación aún no puede declararse cerrada.
 - Cambios de código: `aec595400405d03c8305f0c29871a19eeaaa85c7`, `0e94003ce77ec4b6fdd0d171f2970a3d0cd0c680`, `38a091ad2347c9238b4064eaa466aeaea3449226`, `705dd57c36163922ec6235e239822535112dc47f`, `91caa2ed84bed2004d8bd99d6b48091042d93dc1` y `b01961b58186f6b5dc9c2747d5087f4255fe6c6b`.
-- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions, llamadas a proveedores, reembolsos reales ni operaciones manuales de base de datos. El despliegue automático de Railway queda pendiente de comprobar.
+- Railway: API desplegada con éxito en commit `773125ec37a56c675e8b91b414430e02b2fca2a8`; panel web/admin desplegado con éxito en commit `f91b0a9dbb5c3b27051350d2d024d1b9b5facba7`. Los servicios API, web y admin aparecen Online con 1/1 réplicas y sin avisos activos; los commits posteriores solo de documentación fueron omitidos por los patrones de despliegue.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions, llamadas a proveedores, reembolsos reales ni operaciones manuales de base de datos.
 
 
 ## Reembolsos con saldo insuficiente — seguimiento 2026-12-03
