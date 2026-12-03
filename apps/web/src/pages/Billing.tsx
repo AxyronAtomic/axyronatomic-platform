@@ -140,6 +140,7 @@ export function Billing() {
           pending_subscription_invoice_exists: "Ya existe una factura de suscripción pendiente. Resuélvela o espera su cancelación antes de crear otra para evitar cobros duplicados.",
           insufficient_credits: "El saldo disponible no alcanza para comprar este plan. Añade créditos o elige otro método de pago.",
           plan_pricing_changed: "El precio o la configuración del plan cambió durante la compra. Actualiza la página y vuelve a intentarlo.",
+          offer_no_longer_available: "La promoción cambió o agotó sus plazas antes de completar la compra. Hemos detenido el cobro; actualiza los planes y vuelve a intentarlo.",
           credit_pricing_not_configured: "El precio del crédito no está configurado en el servidor. El pago con saldo permanece deshabilitado.",
           subscription_renewal_invoice_pending: "No se puede cancelar todavía: hay una factura de renovación pendiente. Primero debe resolverse esa factura para evitar un pago sin aplicar.",
         };
@@ -159,9 +160,14 @@ export function Billing() {
 
   async function buyPlanWithWallet(planId: string) {
     if (busy) return;
+    const plan = plans.find(item => String(item.id) === planId);
+    const quote = plan ? {
+      expectedOfferId: plan.offer?.id ?? null,
+      expectedPriceCents: Number(plan.finalPriceCents ?? plan.priceCents),
+    } : {};
     const key = walletIntentKeys[planId] || newIdempotencyKey("wallet-sub");
     setWalletIntentKeys(previous => ({ ...previous, [planId]: key }));
-    const result = await action("/api/billing/subscriptions/wallet-checkout", { planId }, { "Idempotency-Key": key });
+    const result = await action("/api/billing/subscriptions/wallet-checkout", { planId, ...quote }, { "Idempotency-Key": key });
     if (result?.ok) setWalletIntentKeys(previous => ({ ...previous, [planId]: "" }));
   }
 
@@ -169,7 +175,15 @@ export function Billing() {
     if (cryptoBusy || busy) return;
     setCryptoBusy(true); setMessage(""); setCryptoIntent(null); setCryptoTxHash("");
     try {
-      const fingerprint = JSON.stringify({ planId, subscriptionId: subscriptionId || null, network: cryptoNetwork, asset: cryptoAsset });
+      const quotePlan = subscriptionId ? undefined : plans.find(item => String(item.id) === String(planId));
+      const quote = quotePlan ? {
+        expectedOfferId: quotePlan.offer?.id ?? null,
+        expectedPriceCents: Number(quotePlan.finalPriceCents ?? quotePlan.priceCents),
+      } : {};
+      const fingerprint = JSON.stringify({
+        planId, subscriptionId: subscriptionId || null, network: cryptoNetwork, asset: cryptoAsset,
+        expectedOfferId: quote.expectedOfferId ?? null, expectedPriceCents: quote.expectedPriceCents ?? null,
+      });
       const key = cryptoIntentKey && cryptoIntentFingerprint === fingerprint
         ? cryptoIntentKey
         : newIdempotencyKey("crypto-sub-intent");
@@ -178,7 +192,7 @@ export function Billing() {
       const result = await api("/api/billing/subscriptions/crypto-intent", {
         method: "POST", auth: true,
         headers: { "Idempotency-Key": key },
-        body: JSON.stringify({ planId, network: cryptoNetwork, asset: cryptoAsset, ...(subscriptionId ? { subscriptionId } : {}) }),
+        body: JSON.stringify({ planId, network: cryptoNetwork, asset: cryptoAsset, ...quote, ...(subscriptionId ? { subscriptionId } : {}) }),
       });
       if (!result?.ok) throw new Error(result?.error || "No se pudo crear la factura cripto.");
       setCryptoIntent(result);
@@ -330,7 +344,11 @@ export function Billing() {
                     ? Math.ceil(Number(plan.finalPriceCents ?? plan.priceCents) / Number(pricing.unitPriceCents)).toLocaleString() + " créditos"
                     : "precio no configurado"})
                 </button>
-                <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Pagar con QvaPay</button>
+                <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", {
+                  planId: plan.id,
+                  expectedOfferId: plan.offer?.id ?? null,
+                  expectedPriceCents: Number(plan.finalPriceCents ?? plan.priceCents),
+                })}>Pagar con QvaPay</button>
                 <button disabled={cryptoBusy || busy || !cryptoMethods.some(method => method.network === cryptoNetwork && method.asset === cryptoAsset)} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>
               </div>
             </div>
