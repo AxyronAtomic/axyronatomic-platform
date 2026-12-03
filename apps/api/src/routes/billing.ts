@@ -1179,7 +1179,7 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
         const finalBalance = afterDebit + includedCredits;
         await cx.query("INSERT INTO credit_ledger(id,user_id,type,source,amount,balance_after,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'grant_subscription','subscription',$3,$4,'subscription',$5,$6,$7::jsonb,$8)",
           [randomUUID(), userId, includedCredits, finalBalance, subscriptionId, "wallet-plan-grant:" + invoiceId, JSON.stringify({ planId: String(plan.id), invoiceId, reason: "included_plan_credits" }), now]);
-        const invoiceMeta = JSON.stringify({ ...meta, currentPeriodEnd: periodEnd.toISOString() });
+        const invoiceMeta = JSON.stringify({ ...meta, periodStart: now.toISOString(), periodEnd: periodEnd.toISOString(), currentPeriodEnd: periodEnd.toISOString() });
         await cx.query("INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at,paid_at) VALUES($1,$2,'subscription',$3,'USD','paid','wallet',$4,$5::jsonb,$6,$6)",
           [invoiceId, userId, priceCents, idempotencyKey, invoiceMeta, now]);
         await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.wallet_payment_confirmed','subscription',$3,$4::jsonb,$5)",
@@ -1228,7 +1228,7 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
         const finalBalance = afterDebit + includedCredits;
         state.sqlite.prepare("INSERT INTO credit_ledger(id,user_id,type,source,amount,balance_after,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES(?,?,'grant_subscription','subscription',?,?,'subscription',?,?,?,?)")
           .run(randomUUID(), userId, includedCredits, finalBalance, subscriptionId, "wallet-plan-grant:" + invoiceId, JSON.stringify({ planId: String(plan.id), invoiceId, reason: "included_plan_credits" }), now.getTime());
-        const invoiceMeta = JSON.stringify({ ...meta, currentPeriodEnd: periodEnd.toISOString() });
+        const invoiceMeta = JSON.stringify({ ...meta, periodStart: now.toISOString(), periodEnd: periodEnd.toISOString(), currentPeriodEnd: periodEnd.toISOString() });
         state.sqlite.prepare("INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at,paid_at) VALUES(?,?,'subscription',?,'USD','paid','wallet',?,?,?,?)")
           .run(invoiceId, userId, priceCents, idempotencyKey, invoiceMeta, now.getTime(), now.getTime());
         state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'subscription.wallet_payment_confirmed','subscription',?,?,?)")
