@@ -965,6 +965,144 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
   }
 });
 
+
+billing.post("/subscriptions/wallet-checkout", async (c) => {
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ planId: z.string().min(1).max(128), promoCode: z.string().trim().min(1).max(64).optional() }).safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const userId = c.get("user").id;
+  const suppliedKey = c.req.header("Idempotency-Key")?.trim();
+  if (!suppliedKey || !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) return c.json({ ok: false, error: "valid_idempotency_key_required" }, 400);
+  const unitPriceCents = Number(process.env.CREDITS_PRICE_CENTS_PER_CREDIT);
+  if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents <= 0) return c.json({ ok: false, error: "credit_pricing_not_configured" }, 503);
+  let plan: any;
+  if (isPg()) plan = (await pg().query("SELECT * FROM plans WHERE id=$1 AND active=true LIMIT 1", [parsed.data.planId])).rows[0];
+  else {
+    plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
+    if (plan && !plan.active) plan = null;
+  }
+  if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive" }, 404);
+  if (!isPlanContractable(plan) || String(plan.id) === FREE_PLAN_ID) return c.json({ ok: false, error: "plan_not_contractable" }, 409);
+  const offers = await loadOffers([String(plan.id)]);
+  const exhausted = await computeExhaustedOffers(offers);
+  const resolved = resolvePlanPrice(plan, offers, Date.now(), { code: parsed.data.promoCode, exhaustedOfferIds: exhausted });
+  const priceCents = Number(resolved.finalCents);
+  const includedCredits = Number(plan.included_credits ?? plan.includedCredits ?? 0);
+  const interval = String(plan.interval ?? "month").toLowerCase();
+  const periodDays = interval === "year" ? 365 : interval === "month" ? 30 : 0;
+  if (!Number.isSafeInteger(priceCents) || priceCents <= 0 || String(plan.currency ?? "USD").toUpperCase() !== "USD"
+    || !Number.isSafeInteger(includedCredits) || includedCredits <= 0 || periodDays === 0) {
+    return c.json({ ok: false, error: "plan_not_billable_in_usd" }, 409);
+  }
+  // Round upward: the configured credit price must never undercharge the plan.
+  const creditsCharged = Math.ceil(priceCents / unitPriceCents);
+  if (!Number.isSafeInteger(creditsCharged) || creditsCharged <= 0) return c.json({ ok: false, error: "wallet_price_out_of_range" }, 409);
+  const idempotencyKey = "wallet-sub:" + userId + ":" + suppliedKey;
+  const fingerprint = createHash("sha256").update(JSON.stringify({
+    planId: String(plan.id), priceCents, creditsCharged, includedCredits, interval, periodDays, offerId: resolved.offerId ?? null,
+  })).digest("hex");
+  const now = new Date();
+  const invoiceId = randomUUID();
+  const subscriptionId = randomUUID();
+  const periodEnd = new Date(now.getTime() + periodDays * 86400_000);
+  const meta = { fingerprint, planId: String(plan.id), subscriptionId, creditsCharged, includedCredits, priceCents,
+    currency: "USD", interval, periodDays, providerStatus: "wallet_debited", subscriptionAction: "new",
+    ...(resolved.promo ? { offerId: resolved.offerId, offerLabel: resolved.offerLabel } : {}) };
+  const balanceSql = "SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1";
+  try {
+    let result: any;
+    if (isPg()) {
+      result = await tx(async (cx) => {
+        const userLock = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
+        if (userLock.rowCount !== 1) throw new Error("wallet_user_not_found");
+        const duplicate = await cx.query("SELECT id,status,meta_json FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey]);
+        if (duplicate.rowCount) {
+          const old = duplicate.rows[0];
+          const oldMeta = typeof old.meta_json === "string" ? JSON.parse(old.meta_json) : old.meta_json ?? {};
+          if (oldMeta.fingerprint !== fingerprint || old.status !== "paid") throw new Error("wallet_idempotency_conflict");
+          const b = await cx.query(balanceSql, [userId]);
+          return { idempotent: true, invoiceId: String(old.id), subscriptionId: String(oldMeta.subscriptionId),
+            creditsCharged: Number(oldMeta.creditsCharged), includedCredits: Number(oldMeta.includedCredits),
+            balance: Number(b.rows[0]?.balance ?? 0), currentPeriodEnd: oldMeta.currentPeriodEnd ?? null };
+        }
+        const lockedPlan = await cx.query("SELECT id,active,contractable,price_cents,currency,interval,included_credits FROM plans WHERE id=$1 FOR UPDATE", [String(plan.id)]);
+        if (lockedPlan.rowCount !== 1 || !lockedPlan.rows[0].active || !lockedPlan.rows[0].contractable) throw new Error("plan_not_contractable");
+        const pending = await cx.query("SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1", [userId]);
+        if (pending.rowCount) throw new Error("pending_subscription_invoice_exists");
+        const active = await cx.query("SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') AND plan_id<>$2 AND current_period_end>NOW() LIMIT 1", [userId, FREE_PLAN_ID]);
+        if (active.rowCount) throw new Error("active_subscription_exists");
+        const b = await cx.query(balanceSql, [userId]);
+        const balance = Number(b.rows[0]?.balance ?? 0);
+        if (!Number.isSafeInteger(balance) || balance < 0) throw new Error("ledger_balance_invariant_failed");
+        if (balance < creditsCharged) throw new Error("insufficient_credits");
+        const afterDebit = balance - creditsCharged;
+        await cx.query("INSERT INTO credit_ledger(id,user_id,type,source,amount,balance_after,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'purchase_plan','purchase',$3,$4,'subscription',$5,$6,$7::jsonb,$8)",
+          [randomUUID(), userId, creditsCharged, afterDebit, invoiceId, "wallet-plan-debit:" + invoiceId, JSON.stringify({ planId: String(plan.id), invoiceId, fingerprint }), now]);
+        await cx.query("UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND plan_id=$2 AND status IN ('active','past_due')", [userId, FREE_PLAN_ID]);
+        await cx.query("INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,'active',$4,$5)", [subscriptionId, userId, String(plan.id), periodEnd, now]);
+        const finalBalance = afterDebit + includedCredits;
+        await cx.query("INSERT INTO credit_ledger(id,user_id,type,source,amount,balance_after,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'grant_subscription','subscription',$3,$4,'subscription',$5,$6,$7::jsonb,$8)",
+          [randomUUID(), userId, includedCredits, finalBalance, subscriptionId, "wallet-plan-grant:" + invoiceId, JSON.stringify({ planId: String(plan.id), invoiceId, reason: "included_plan_credits" }), now]);
+        const invoiceMeta = JSON.stringify({ ...meta, currentPeriodEnd: periodEnd.toISOString() });
+        await cx.query("INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at,paid_at) VALUES($1,$2,'subscription',$3,'USD','paid','wallet',$4,$5::jsonb,$6,$6)",
+          [invoiceId, userId, priceCents, idempotencyKey, invoiceMeta, now]);
+        await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.wallet_payment_confirmed','subscription',$3,$4::jsonb,$5)",
+          [randomUUID(), userId, subscriptionId, JSON.stringify({ invoiceId, planId: String(plan.id), creditsCharged, includedCredits, priceCents }), now]);
+        return { idempotent: false, invoiceId, subscriptionId, creditsCharged, includedCredits, balance: finalBalance, currentPeriodEnd: periodEnd.toISOString() };
+      });
+    } else {
+      result = state.sqlite.transaction(() => {
+        const duplicate = state.sqlite.prepare("SELECT id,status,meta_json FROM invoices WHERE user_id=? AND idempotency_key=? LIMIT 1").get(userId, idempotencyKey) as any;
+        if (duplicate) {
+          const oldMeta = duplicate.meta_json ? JSON.parse(String(duplicate.meta_json)) : {};
+          if (oldMeta.fingerprint !== fingerprint || duplicate.status !== "paid") throw new Error("wallet_idempotency_conflict");
+          const b = state.sqlite.prepare("SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0) AS balance FROM credit_ledger WHERE user_id=?").get(userId) as any;
+          return { idempotent: true, invoiceId: String(duplicate.id), subscriptionId: String(oldMeta.subscriptionId),
+            creditsCharged: Number(oldMeta.creditsCharged), includedCredits: Number(oldMeta.includedCredits),
+            balance: Number(b?.balance ?? 0), currentPeriodEnd: oldMeta.currentPeriodEnd ?? null };
+        }
+        const lockedPlan = state.sqlite.prepare("SELECT id,active,contractable FROM plans WHERE id=?").get(String(plan.id)) as any;
+        if (!lockedPlan || !lockedPlan.active || !lockedPlan.contractable) throw new Error("plan_not_contractable");
+        const pending = state.sqlite.prepare("SELECT id,provider,meta_json FROM invoices WHERE user_id=? AND kind='subscription' AND status='pending'").all(userId) as any[];
+        const hasPending = pending.some(item => {
+          if (item.provider !== "trust_wallet") return true;
+          try { const m = item.meta_json ? JSON.parse(String(item.meta_json)) : {}; const exp = Date.parse(String(m.crypto?.expiresAt ?? "")); return !Number.isFinite(exp) || exp > now.getTime(); }
+          catch { return true; }
+        });
+        if (hasPending) throw new Error("pending_subscription_invoice_exists");
+        const active = state.sqlite.prepare("SELECT id FROM subscriptions WHERE user_id=? AND status IN ('active','past_due') AND plan_id<>? AND current_period_end>? LIMIT 1").get(userId, FREE_PLAN_ID, now.getTime());
+        if (active) throw new Error("active_subscription_exists");
+        const b = state.sqlite.prepare("SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0) AS balance FROM credit_ledger WHERE user_id=?").get(userId) as any;
+        const balance = Number(b?.balance ?? 0);
+        if (!Number.isSafeInteger(balance) || balance < 0) throw new Error("ledger_balance_invariant_failed");
+        if (balance < creditsCharged) throw new Error("insufficient_credits");
+        const afterDebit = balance - creditsCharged;
+        state.sqlite.prepare("INSERT INTO credit_ledger(id,user_id,type,source,amount,balance_after,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES(?,?,'purchase_plan','purchase',?,?,'subscription',?,?,?,?)")
+          .run(randomUUID(), userId, creditsCharged, afterDebit, invoiceId, "wallet-plan-debit:" + invoiceId, JSON.stringify({ planId: String(plan.id), invoiceId, fingerprint }), now.getTime());
+        state.sqlite.prepare("UPDATE subscriptions SET status='expired' WHERE user_id=? AND plan_id=? AND status IN ('active','past_due')").run(userId, FREE_PLAN_ID);
+        state.sqlite.prepare("INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES(?,?,?,'active',?,?)")
+          .run(subscriptionId, userId, String(plan.id), periodEnd.getTime(), now.getTime());
+        const finalBalance = afterDebit + includedCredits;
+        state.sqlite.prepare("INSERT INTO credit_ledger(id,user_id,type,source,amount,balance_after,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES(?,?,'grant_subscription','subscription',?,?,'subscription',?,?,?,?)")
+          .run(randomUUID(), userId, includedCredits, finalBalance, subscriptionId, "wallet-plan-grant:" + invoiceId, JSON.stringify({ planId: String(plan.id), invoiceId, reason: "included_plan_credits" }), now.getTime());
+        const invoiceMeta = JSON.stringify({ ...meta, currentPeriodEnd: periodEnd.toISOString() });
+        state.sqlite.prepare("INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at,paid_at) VALUES(?,?,'subscription',?,'USD','paid','wallet',?,?,?,?)")
+          .run(invoiceId, userId, priceCents, idempotencyKey, invoiceMeta, now.getTime(), now.getTime());
+        state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'subscription.wallet_payment_confirmed','subscription',?,?,?)")
+          .run(randomUUID(), userId, subscriptionId, JSON.stringify({ invoiceId, planId: String(plan.id), creditsCharged, includedCredits, priceCents }), now.getTime());
+        return { idempotent: false, invoiceId, subscriptionId, creditsCharged, includedCredits, balance: finalBalance, currentPeriodEnd: periodEnd.toISOString() };
+      }).immediate();
+    }
+    return c.json({ ok: true, ...result, currency: "USD", priceCents, planId: String(plan.id) }, result.idempotent ? 200 : 201);
+  } catch (error) {
+    const reason = String((error as Error)?.message ?? "");
+    if (reason === "insufficient_credits") return c.json({ ok: false, error: reason }, 402);
+    if (reason === "active_subscription_exists" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_contractable" || reason === "wallet_idempotency_conflict") return c.json({ ok: false, error: reason }, 409);
+    return c.json({ ok: false, error: "wallet_subscription_purchase_failed" }, 500);
+  }
+});
+
 billing.post("/subscriptions/checkout", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
