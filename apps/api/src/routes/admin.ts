@@ -1500,12 +1500,16 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
     let result: { idempotent: boolean; refundedCredits: number; pendingReview?: boolean; requiredCredits?: number; availableCredits?: number };
     if (isPg()) {
       result = await tx(async (cx) => {
+        const ticket = (await cx.query("SELECT id,user_id FROM support_tickets WHERE id=$1 FOR UPDATE", [parsed.data.ticketId])).rows[0];
+        if (!ticket) throw new Error("refund_ticket_approval_required");
+        const approvedRequest = (await cx.query("SELECT status,invoice_id,user_id,external_refund_reference FROM support_refund_requests WHERE ticket_id=$1 FOR UPDATE", [parsed.data.ticketId])).rows[0];
+        if (!approvedRequest || String(approvedRequest.invoice_id) !== invoiceId || String(approvedRequest.user_id) !== String(ticket.user_id)
+          || !["approved","refund_pending_credit_review","refunded"].includes(String(approvedRequest.status))) throw new Error("refund_ticket_approval_required");
+        if (approvedRequest.status === "refunded" && approvedRequest.external_refund_reference !== parsed.data.externalRefundReference) throw new Error("refund_idempotency_payload_mismatch");
         const locked = await cx.query("SELECT * FROM invoices WHERE id=$1 FOR UPDATE", [invoiceId]);
         const invoice = locked.rows[0];
         if (!invoice) throw new Error("invoice_not_found");
-        const approvedRequest = (await cx.query("SELECT status,external_refund_reference FROM support_refund_requests WHERE ticket_id=$1 AND invoice_id=$2 FOR UPDATE", [parsed.data.ticketId,invoiceId])).rows[0];
-        if (!approvedRequest || !["approved","refund_pending_credit_review","refunded"].includes(String(approvedRequest.status))) throw new Error("refund_ticket_approval_required");
-        if (approvedRequest.status === "refunded" && approvedRequest.external_refund_reference !== parsed.data.externalRefundReference) throw new Error("refund_idempotency_payload_mismatch");
+        if (String(invoice.user_id) !== String(ticket.user_id)) throw new Error("refund_ticket_approval_required");
         if (invoice.kind !== "credits" || invoice.provider !== "qvapay" || !invoice.provider_invoice_id) {
           throw new Error("invoice_refund_not_supported");
         }
@@ -1533,6 +1537,11 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
             || oldMeta.externalRefundReference !== parsed.data.externalRefundReference) {
             throw new Error("refund_idempotency_payload_mismatch");
           }
+          await cx.query("UPDATE support_refund_requests SET status='refunded',external_refund_reference=$1,refunded_by=$2,refunded_at=COALESCE(refunded_at,$3),updated_at=$3 WHERE ticket_id=$4 AND invoice_id=$5", [parsed.data.externalRefundReference,actorId,now,parsed.data.ticketId,invoiceId]);
+          await cx.query("UPDATE support_tickets SET status='resolved',updated_at=$1 WHERE id=$2", [now,parsed.data.ticketId]);
+          state.sqlite.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=COALESCE(refunded_at,?),updated_at=? WHERE ticket_id=? AND invoice_id=?")
+            .run(parsed.data.externalRefundReference,actorId,now.getTime(),now.getTime(),parsed.data.ticketId,invoiceId);
+          state.sqlite.prepare("UPDATE support_tickets SET status='resolved',updated_at=? WHERE id=?").run(now.getTime(),parsed.data.ticketId);
           return { idempotent: true, refundedCredits: credits };
         }
 
@@ -1632,11 +1641,15 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
       });
     } else {
       result = state.sqlite.transaction(() => {
+        const ticket = state.sqlite.prepare("SELECT id,user_id AS userId FROM support_tickets WHERE id=?").get(parsed.data.ticketId) as any;
+        if (!ticket) throw new Error("refund_ticket_approval_required");
+        const approvedRequest = state.sqlite.prepare("SELECT status,invoice_id AS invoiceId,user_id AS userId,external_refund_reference AS externalRefundReference FROM support_refund_requests WHERE ticket_id=?").get(parsed.data.ticketId) as any;
+        if (!approvedRequest || String(approvedRequest.invoiceId) !== invoiceId || String(approvedRequest.userId) !== String(ticket.userId)
+          || !["approved","refund_pending_credit_review","refunded"].includes(String(approvedRequest.status))) throw new Error("refund_ticket_approval_required");
+        if (approvedRequest.status === "refunded" && approvedRequest.externalRefundReference !== parsed.data.externalRefundReference) throw new Error("refund_idempotency_payload_mismatch");
         const invoice = state.sqlite.prepare("SELECT * FROM invoices WHERE id=?").get(invoiceId) as any;
         if (!invoice) throw new Error("invoice_not_found");
-        const approvedRequest = state.sqlite.prepare("SELECT status,external_refund_reference AS externalRefundReference FROM support_refund_requests WHERE ticket_id=? AND invoice_id=?").get(parsed.data.ticketId,invoiceId) as any;
-        if (!approvedRequest || !["approved","refund_pending_credit_review","refunded"].includes(String(approvedRequest.status))) throw new Error("refund_ticket_approval_required");
-        if (approvedRequest.status === "refunded" && approvedRequest.externalRefundReference !== parsed.data.externalRefundReference) throw new Error("refund_idempotency_payload_mismatch");
+        if (String(invoice.user_id) !== String(ticket.userId)) throw new Error("refund_ticket_approval_required");
         if (invoice.kind !== "credits" || invoice.provider !== "qvapay" || !invoice.provider_invoice_id) {
           throw new Error("invoice_refund_not_supported");
         }
