@@ -544,3 +544,192 @@ core.get("/policy", async (c) => {
     policyVersion: "plan-policy-v1",
   });
 });
+
+
+function coreUsagePeriodKey(period: unknown, now: Date): string | null {
+  const y = now.getUTCFullYear(), m = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(now.getUTCDate()).padStart(2, "0");
+  if (period === "day") return `${y}-${m}-${d}`;
+  if (period === "month") return `${y}-${m}`;
+  if (period === "week") {
+    const monday = new Date(Date.UTC(y, now.getUTCMonth(), now.getUTCDate()));
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    return `${monday.getUTCFullYear()}-${String(monday.getUTCMonth() + 1).padStart(2, "0")}-${String(monday.getUTCDate()).padStart(2, "0")}`;
+  }
+  return null;
+}
+
+function clampCoreLimits(planValue: unknown, overrideValue: unknown): Record<string, unknown> {
+  const plan = decodePolicyObject(planValue);
+  const override = overrideValue == null ? null : decodePolicyObject(overrideValue);
+  if (!override) return plan;
+  const out: Record<string, unknown> = { ...plan };
+  for (const key of ["maxInstallations","maxActiveDevices","executionsPerPeriod","requestsPerPeriod","creditsPerPeriod","modelCostUsdPerPeriod","storageBytes","logRetentionDays","maxConcurrentExecutions"]) {
+    if (typeof override[key] === "number" && Number.isFinite(override[key])) {
+      const ceiling = typeof plan[key] === "number" && Number.isFinite(plan[key]) ? Number(plan[key]) : 0;
+      out[key] = Math.min(ceiling, Number(override[key]));
+    }
+  }
+  if (Array.isArray(override.advancedSecurityFeatures)) {
+    const allowed = Array.isArray(plan.advancedSecurityFeatures) ? plan.advancedSecurityFeatures : [];
+    out.advancedSecurityFeatures = override.advancedSecurityFeatures.filter((value) => allowed.includes(value));
+  }
+  // A per-user override cannot change the billing period or widen a plan quota.
+  if (plan.period !== "day" && plan.period !== "week" && plan.period !== "month") out.period = "month";
+  return out;
+}
+
+async function loadEffectiveCoreLimits(userId: string, planId: string, now: Date) {
+  if (isPg()) {
+    const [plan, user] = await Promise.all([
+      pg().query("SELECT limits_json FROM core_plan_limits WHERE plan_id=$1 LIMIT 1", [planId]),
+      pg().query("SELECT limits_json FROM core_user_limit_overrides WHERE user_id=$1 AND (expires_at IS NULL OR expires_at>$2) LIMIT 1", [userId, now]),
+    ]);
+    return clampCoreLimits(plan.rows[0]?.limits_json ?? {}, user.rows[0]?.limits_json ?? null);
+  }
+  const plan = state.sqlite.prepare("SELECT limits_json FROM core_plan_limits WHERE plan_id=? LIMIT 1").get(planId) as any;
+  const user = state.sqlite.prepare("SELECT limits_json FROM core_user_limit_overrides WHERE user_id=? AND (expires_at IS NULL OR expires_at>?) LIMIT 1").get(userId, now.getTime()) as any;
+  return clampCoreLimits(plan?.limits_json ?? {}, user?.limits_json ?? null);
+}
+
+const coreUsageReservationSchema = z.object({
+  installationId: z.string().uuid(),
+  agentId: z.string().trim().min(1).max(160),
+  skillId: z.string().trim().min(1).max(160),
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9._:-]{8,128}$/),
+}).strict();
+
+core.post("/usage/reservations", async (c) => {
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = coreUsageReservationSchema.safeParse(body.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const userId = c.get("user").id;
+  const now = new Date();
+  const entitlement = await currentEntitlement(userId);
+  if (!entitlement) return c.json({ ok: false, error: "active_core_subscription_required" }, 403);
+  const limits = await loadEffectiveCoreLimits(userId, String(entitlement.plan_id), now);
+  const periodKey = coreUsagePeriodKey(limits.period, now);
+  const requestsLimit = Number(limits.requestsPerPeriod);
+  const executionsLimit = Number(limits.executionsPerPeriod);
+  const concurrentLimit = Number(limits.maxConcurrentExecutions);
+  if (!periodKey || !Number.isSafeInteger(requestsLimit) || requestsLimit <= 0
+    || !Number.isSafeInteger(executionsLimit) || executionsLimit <= 0
+    || !Number.isSafeInteger(concurrentLimit) || concurrentLimit <= 0) {
+    return c.json({ ok: false, error: "core_usage_limits_not_configured" }, 403);
+  }
+
+  const reservationId = randomUUID();
+  const staleBefore = new Date(now.getTime() - 4 * 60 * 60_000);
+  try {
+    const result = isPg()
+      ? await tx(async (cx) => {
+          await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
+          const installation = await cx.query(
+            "SELECT id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1",
+            [parsed.data.installationId, userId],
+          );
+          if (!installation.rowCount) return { error: "active_installation_not_found" as const };
+          const existing = await cx.query(
+            "SELECT id,installation_id,agent_id,skill_id,status FROM core_usage_reservations WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1",
+            [userId, parsed.data.idempotencyKey],
+          );
+          if (existing.rowCount) {
+            const row = existing.rows[0];
+            if (row.installation_id !== parsed.data.installationId || row.agent_id !== parsed.data.agentId || row.skill_id !== parsed.data.skillId) return { error: "usage_idempotency_conflict" as const };
+            return { reservationId: row.id, status: row.status, deduped: true };
+          }
+          const counts = await cx.query(
+            `SELECT COALESCE(SUM(request_units),0)::bigint AS requests,
+                    COALESCE(SUM(execution_units),0)::bigint AS executions,
+                    COUNT(*) FILTER (WHERE status='reserved' AND created_at>$3)::int AS concurrent
+             FROM core_usage_reservations WHERE user_id=$1 AND period_key=$2`,
+            [userId, periodKey, staleBefore],
+          );
+          const used = counts.rows[0];
+          if (Number(used.requests) + 1 > requestsLimit) return { error: "request_limit_reached" as const };
+          if (Number(used.executions) + 1 > executionsLimit) return { error: "execution_limit_reached" as const };
+          if (Number(used.concurrent) + 1 > concurrentLimit) return { error: "concurrency_limit_reached" as const };
+          await cx.query(
+            `INSERT INTO core_usage_reservations
+             (id,user_id,installation_id,period_key,agent_id,skill_id,request_units,execution_units,status,idempotency_key,created_at)
+             VALUES($1,$2,$3,$4,$5,$6,1,1,'reserved',$7,$8)`,
+            [reservationId,userId,parsed.data.installationId,periodKey,parsed.data.agentId,parsed.data.skillId,parsed.data.idempotencyKey,now],
+          );
+          return { reservationId, status: "reserved", deduped: false };
+        })
+      : state.sqlite.transaction(() => {
+          state.sqlite.prepare("SELECT id FROM users WHERE id=?").get(userId);
+          const installation = state.sqlite.prepare("SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1").get(parsed.data.installationId,userId);
+          if (!installation) return { error: "active_installation_not_found" as const };
+          const existing = state.sqlite.prepare("SELECT id,installation_id,agent_id,skill_id,status FROM core_usage_reservations WHERE user_id=? AND idempotency_key=? LIMIT 1").get(userId,parsed.data.idempotencyKey) as any;
+          if (existing) {
+            if (existing.installation_id !== parsed.data.installationId || existing.agent_id !== parsed.data.agentId || existing.skill_id !== parsed.data.skillId) return { error: "usage_idempotency_conflict" as const };
+            return { reservationId: existing.id, status: existing.status, deduped: true };
+          }
+          const counts = state.sqlite.prepare(
+            `SELECT COALESCE(SUM(request_units),0) AS requests,COALESCE(SUM(execution_units),0) AS executions,
+                    SUM(CASE WHEN status='reserved' AND created_at>? THEN 1 ELSE 0 END) AS concurrent
+             FROM core_usage_reservations WHERE user_id=? AND period_key=?`,
+          ).get(staleBefore.getTime(),userId,periodKey) as any;
+          if (Number(counts.requests) + 1 > requestsLimit) return { error: "request_limit_reached" as const };
+          if (Number(counts.executions) + 1 > executionsLimit) return { error: "execution_limit_reached" as const };
+          if (Number(counts.concurrent ?? 0) + 1 > concurrentLimit) return { error: "concurrency_limit_reached" as const };
+          state.sqlite.prepare(
+            `INSERT INTO core_usage_reservations
+             (id,user_id,installation_id,period_key,agent_id,skill_id,request_units,execution_units,status,idempotency_key,created_at)
+             VALUES(?,?,?,?,?,?,1,1,'reserved',?,?)`,
+          ).run(reservationId,userId,parsed.data.installationId,periodKey,parsed.data.agentId,parsed.data.skillId,parsed.data.idempotencyKey,now.getTime());
+          return { reservationId, status: "reserved", deduped: false };
+        }).immediate();
+    if ("error" in result) return c.json({ ok: false, error: result.error }, result.error === "active_installation_not_found" ? 404 : 409);
+    return c.json({ ok: true, ...result }, result.deduped ? 200 : 201);
+  } catch {
+    return c.json({ ok: false, error: "usage_reservation_unavailable" }, 503);
+  }
+});
+
+const coreUsageSettleSchema = z.object({
+  installationId: z.string().uuid(),
+  outcome: z.enum(["completed","failed","canceled"]),
+}).strict();
+
+core.post("/usage/reservations/:id/settle", async (c) => {
+  const reservationId = c.req.param("id");
+  if (!z.string().uuid().safeParse(reservationId).success) return c.json({ ok: false, error: "invalid_reservation_id" }, 400);
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = coreUsageSettleSchema.safeParse(body.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const userId = c.get("user").id;
+  const now = new Date();
+  if (isPg()) {
+    const result = await tx(async (cx) => {
+      const locked = await cx.query(
+        "SELECT id,status,outcome FROM core_usage_reservations WHERE id=$1 AND user_id=$2 AND installation_id=$3 FOR UPDATE",
+        [reservationId,userId,parsed.data.installationId],
+      );
+      const row = locked.rows[0];
+      if (!row) return "not_found";
+      if (row.status !== "reserved") return row.status === parsed.data.outcome ? "deduped" : "already_settled";
+      await cx.query(
+        "UPDATE core_usage_reservations SET status=$2,outcome=$2,settled_at=$3 WHERE id=$1 AND status='reserved'",
+        [reservationId,parsed.data.outcome,now],
+      );
+      return "settled";
+    });
+    if (result === "not_found") return c.json({ ok: false, error: "usage_reservation_not_found" }, 404);
+    if (result === "already_settled") return c.json({ ok: false, error: "usage_reservation_already_settled" }, 409);
+    return c.json({ ok: true, status: result });
+  }
+  const result = state.sqlite.transaction(() => {
+    const row = state.sqlite.prepare("SELECT id,status,outcome FROM core_usage_reservations WHERE id=? AND user_id=? AND installation_id=?").get(reservationId,userId,parsed.data.installationId) as any;
+    if (!row) return "not_found";
+    if (row.status !== "reserved") return row.status === parsed.data.outcome ? "deduped" : "already_settled";
+    state.sqlite.prepare("UPDATE core_usage_reservations SET status=?,outcome=?,settled_at=? WHERE id=? AND status='reserved'").run(parsed.data.outcome,parsed.data.outcome,now.getTime(),reservationId);
+    return "settled";
+  }).immediate();
+  if (result === "not_found") return c.json({ ok: false, error: "usage_reservation_not_found" }, 404);
+  if (result === "already_settled") return c.json({ ok: false, error: "usage_reservation_already_settled" }, 409);
+  return c.json({ ok: true, status: result });
+});
