@@ -7,7 +7,9 @@
 - La factura conserva un único caso financiero, por lo que un reembolso y un contracargo no pueden generar dos recuperaciones sobre el mismo pago.
 - El panel Pagos incorpora acciones administrativas para abrir, ganar, perder y reintentar la revisión de créditos de un contracargo. La referencia de disputa se conserva al resolver; cada decisión exige motivo.
 - Límites deliberados: las facturas de créditos solo admiten la correlación QvaPay ya validada; los períodos de suscripción con metadata/grants ausentes o ambiguos se bloquean en vez de inferirlos. No se llama a proveedores ni se mueve dinero.
-- No se ejecutaron tests, builds, typechecks, lint, CI/Actions ni llamadas reales. El despliegue automático debe confirmarse por separado; no se declara facturación cerrada hasta revisar el estado de Railway y completar la auditoría de acceso de todos los productos/servicios.
+- Railway: el API con el ciclo de contracargos y las migraciones está `SUCCESS` y Online en el commit `ded877989951da7fbb22667c750678322ec99585`; el servicio web está `SUCCESS`; el despliegue más reciente de Admin continúa `DEPLOYING` al actualizar este registro. No se ha ejecutado validación funcional autenticada.
+- Auditoría estática de rutas de suscripción: los únicos gates de acceso por entitlement localizados están en `core.ts` y `chat.ts`; ambos consultan `subscription_period_revocations`. El worker anual también omite facturas revocadas. El resto de la plataforma mantiene el uso IA basado en créditos, sin otros gates de suscripción encontrados en esta búsqueda.
+- No se ejecutaron tests, builds, typechecks, lint, CI/Actions ni llamadas reales. No se declara facturación cerrada hasta confirmar Admin en Railway y realizar una validación funcional autorizada; no se ejecutaron operaciones reales.
 
 ### Cierre de brecha de acceso tras reembolso de suscripción — 2026-12-03
 
