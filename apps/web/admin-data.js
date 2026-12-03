@@ -346,8 +346,8 @@ async function api(key, o = {}) {
     summaryCache.clear();
     return result;
   }
-  if (key === 'payments' && method === 'POST' && /\\/refund$/.test(path)) {
-    const id = path.replace(/^\\//, '').replace(/\\/refund$/, '');
+  if (key === 'payments' && method === 'POST' && path.endsWith('/refund')) {
+    const id = path.slice(1, -7);
     const externalRefundReference = String(o.body?.externalRefundReference || '').trim();
     const reason = String(o.body?.reason || '').trim();
     if (!id || externalRefundReference.length < 6 || externalRefundReference.length > 200 || reason.length < 3 || reason.length > 500) {
