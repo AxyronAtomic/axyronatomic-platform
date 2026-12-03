@@ -167,6 +167,13 @@ webhooks.post("/qvapay", async (c) => {
         return { ok: true, idempotent: true };
       }
       if (status === "paid") {
+        if (inv.status === "canceled") {
+          if (!(await recordQvaPayEventPg(cx, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: "rejected_after_cancellation" }))) {
+            return { ok: false, error: "webhook_event_replay_mismatch" };
+          }
+          await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.out_of_order_paid','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ providerInvoiceId, status }), new Date()]);
+          return { ok: false, error: "paid_webhook_after_cancellation_requires_reconciliation" };
+        }
         if (inv.status !== "pending") return { ok: false, error: "invoice_not_payable" };
         // Lock the account before subscription activation or credit grant. This
         // serializes distinct paid invoices for the same user, not just retries
@@ -310,6 +317,12 @@ webhooks.post("/qvapay", async (c) => {
   if (inv.id !== remoteId) {
     state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.correlation_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, remoteId }), createdAt: new Date() }).run();
     return c.json({ ok: false, error: "invoice_correlation_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+  }
+  if (status === "paid" && inv.status === "canceled") {
+    const recorded = recordQvaPayEventSqlite(state.sqlite, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(inv.id), outcome: "rejected_after_cancellation" });
+    if (!recorded) return c.json({ ok: false, error: "webhook_event_replay_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.out_of_order_paid", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, status }), createdAt: new Date() }).run();
+    return c.json({ ok: false, error: "paid_webhook_after_cancellation_requires_reconciliation", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   }
   if (inv.status === "paid") {
     const paidMeta = inv.metaJson ? JSON.parse(inv.metaJson) : {};
