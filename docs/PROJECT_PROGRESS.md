@@ -2,6 +2,7 @@
 
 - La revisión de todas las consultas de entitlement de AXYRON Core encontró tres comprobaciones que no consultaban `subscription_period_revocations`: registro/reactivación de instalaciones en PostgreSQL y SQLite, y revalidación transaccional de reservas de uso en ambos motores.
 - Se añadieron filtros de período revocado en las dos rutas y motores. Ahora un período reembolsado no puede volver a registrar instalaciones ni crear reservas de uso; también se vuelve a comprobar dentro de la transacción para cerrar la ventana entre la comprobación inicial y la escritura.
+- La ruta de registro/reactivación de instalaciones también excluye explícitamente el plan Free, aunque se configurase accidentalmente una fila de entitlement para ese plan.
 - Las comprobaciones de entitlement de Core y chat fueron revisadas: las consultas encontradas aplican el filtro de revocación temporal.
 - Cambio de API en `apps/api/src/routes/core.ts`, commit `83eb5ad0e4a9f390a2c55c3c6fc5a594c142590b`.
 - El arreglo anterior de Drizzle ya está desplegado: Railway confirmó `SUCCESS` para `9ad02900292db88c6d0c96f2d3ab147fedc7aa7c`; API Online, una réplica activa, cero réplicas caídas y cero incidencias actuales.
