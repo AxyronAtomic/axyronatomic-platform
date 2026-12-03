@@ -1,3 +1,14 @@
+
+### Endurecimiento del caso financiero único y reintentos — 2026-12-03
+
+- Se vinculó cada caso financiero de factura al ticket aprobado y a la referencia/motivo exactos. Una factura no puede abrir otro ticket de reembolso cuando ya tiene un caso financiero, y la aprobación administrativa también se bloquea si ya existe un caso.
+- La tabla unificada tiene clave primaria por factura y tipo `refund`/`chargeback`; los reembolsos históricos válidos se migran desde la metadata de factura para impedir una segunda recuperación posterior.
+- El registro de suscripción valida también las asignaciones iniciales de cero créditos cuando el proveedor sí creó el asiento de importe cero. Los reintentos no duplican el débito, la revocación ni los eventos de auditoría de revisión pendiente.
+- El panel administrativo aclara que el reembolso monetario debe haberse realizado fuera de la plataforma y que solo se revoca el período pagado por la factura.
+- El flujo operativo de contracargos todavía no existe; la tabla unificada evita que una futura implementación cree un segundo caso para una factura que ya fue reembolsada.
+- Railway: el panel web/admin con el texto actualizado figura como `SUCCESS`. La API sigue Online con el despliegue anterior; los despliegues de los cambios recientes de API han fallado en `BUILD_IMAGE` sin líneas de build disponibles para diagnosticar. No se afirma que las nuevas rutas/migraciones estén activas en producción.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions, llamadas reales a proveedores ni movimientos de dinero.
+
 ### Política aprobada e implementación de reembolsos de suscripciones — 2026-12-03
 
 - Regla permanente aprobada: reembolsar una factura de suscripción revoca exclusivamente su intervalo exacto `periodStart`–`periodEnd`; los períodos posteriores pagados por separado permanecen válidos. No se cancela globalmente la suscripción ni se fuerza Free por un reembolso parcial.
