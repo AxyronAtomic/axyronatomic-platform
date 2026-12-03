@@ -1471,6 +1471,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
       : c.json({ ok: false, error: "invalid_input", ...requestId }, 400);
   }
   const parsed = z.object({
+    ticketId: z.string().uuid(),
     externalRefundReference: z.string().trim().min(6).max(200),
     reason: z.string().trim().min(3).max(500),
   }).strict().safeParse(bodyRes.data);
@@ -1502,6 +1503,9 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
         const locked = await cx.query("SELECT * FROM invoices WHERE id=$1 FOR UPDATE", [invoiceId]);
         const invoice = locked.rows[0];
         if (!invoice) throw new Error("invoice_not_found");
+        const approvedRequest = (await cx.query("SELECT status,external_refund_reference FROM support_refund_requests WHERE ticket_id=$1 AND invoice_id=$2 FOR UPDATE", [parsed.data.ticketId,invoiceId])).rows[0];
+        if (!approvedRequest || !["approved","refund_pending_credit_review","refunded"].includes(String(approvedRequest.status))) throw new Error("refund_ticket_approval_required");
+        if (approvedRequest.status === "refunded" && approvedRequest.external_refund_reference !== parsed.data.externalRefundReference) throw new Error("refund_idempotency_payload_mismatch");
         if (invoice.kind !== "credits" || invoice.provider !== "qvapay" || !invoice.provider_invoice_id) {
           throw new Error("invoice_refund_not_supported");
         }
@@ -1575,6 +1579,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
             };
             const pendingUpdate = await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(pendingMeta), invoiceId]);
             if (pendingUpdate.rowCount !== 1) throw new Error("invoice_refund_state_conflict");
+            await cx.query("UPDATE support_refund_requests SET status='refund_pending_credit_review',external_refund_reference=$1,updated_at=$2 WHERE ticket_id=$3 AND invoice_id=$4", [parsed.data.externalRefundReference,now,parsed.data.ticketId,invoiceId]);
             await cx.query(
               `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
                VALUES($1,$2,'invoice.refund_pending_credit_review','invoice',$3,$4::jsonb,$5)`,
@@ -1612,6 +1617,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
         };
         const invoiceUpdate = await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(updatedMeta), invoiceId]);
         if (invoiceUpdate.rowCount !== 1) throw new Error("invoice_refund_state_conflict");
+        await cx.query("UPDATE support_refund_requests SET status='refunded',external_refund_reference=$1,refunded_by=$2,refunded_at=$3,updated_at=$3 WHERE ticket_id=$4 AND invoice_id=$5", [parsed.data.externalRefundReference,actorId,now,parsed.data.ticketId,invoiceId]);
         await cx.query(
           `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
            VALUES($1,$2,'invoice.refund_recorded','invoice',$3,$4::jsonb,$5)`,
@@ -1628,6 +1634,9 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
       result = state.sqlite.transaction(() => {
         const invoice = state.sqlite.prepare("SELECT * FROM invoices WHERE id=?").get(invoiceId) as any;
         if (!invoice) throw new Error("invoice_not_found");
+        const approvedRequest = state.sqlite.prepare("SELECT status,external_refund_reference AS externalRefundReference FROM support_refund_requests WHERE ticket_id=? AND invoice_id=?").get(parsed.data.ticketId,invoiceId) as any;
+        if (!approvedRequest || !["approved","refund_pending_credit_review","refunded"].includes(String(approvedRequest.status))) throw new Error("refund_ticket_approval_required");
+        if (approvedRequest.status === "refunded" && approvedRequest.externalRefundReference !== parsed.data.externalRefundReference) throw new Error("refund_idempotency_payload_mismatch");
         if (invoice.kind !== "credits" || invoice.provider !== "qvapay" || !invoice.provider_invoice_id) {
           throw new Error("invoice_refund_not_supported");
         }
@@ -1698,6 +1707,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
             const pendingUpdate = state.sqlite.prepare("UPDATE invoices SET meta_json=? WHERE id=? AND status='paid'")
               .run(JSON.stringify(pendingMeta), invoiceId);
             if (Number(pendingUpdate.changes ?? 0) !== 1) throw new Error("invoice_refund_state_conflict");
+            state.sqlite.prepare("UPDATE support_refund_requests SET status='refund_pending_credit_review',external_refund_reference=?,updated_at=? WHERE ticket_id=? AND invoice_id=?").run(parsed.data.externalRefundReference,now.getTime(),parsed.data.ticketId,invoiceId);
             state.sqlite.prepare(
               `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
                VALUES(?,?,'invoice.refund_pending_credit_review','invoice',?,?,?)`,
@@ -1732,6 +1742,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
         const invoiceUpdate = state.sqlite.prepare("UPDATE invoices SET meta_json=? WHERE id=? AND status='paid'")
           .run(JSON.stringify(updatedMeta), invoiceId);
         if (Number(invoiceUpdate.changes ?? 0) !== 1) throw new Error("invoice_refund_state_conflict");
+        state.sqlite.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=?,updated_at=? WHERE ticket_id=? AND invoice_id=?").run(parsed.data.externalRefundReference,actorId,now.getTime(),now.getTime(),parsed.data.ticketId,invoiceId);
         state.sqlite.prepare(
           `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
            VALUES(?,?,'invoice.refund_recorded','invoice',?,?,?)`,
