@@ -7,6 +7,7 @@ import { requireAuth, requirePermission, type Authed } from "../middleware/auth.
 import { readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const coreAdmin = new Hono<Authed>();
+const FREE_PLAN_ID = "00000000-0000-4000-8000-000000000011";
 coreAdmin.use("*", requireAuth, requirePermission("billing:manage"));
 
 function coreLicenseReleaseReady(): boolean {
@@ -83,6 +84,7 @@ coreAdmin.put("/plan-entitlements/:planId", async (c) => {
     offlineGraceHours: z.number().int().min(0).max(720).default(72),
   }).strict().safeParse(body.data);
   if (!parsed.success || !planId || planId.length > 128) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (planId === FREE_PLAN_ID && parsed.data.enabled) return c.json({ ok: false, error: "free_plan_core_forbidden" }, 409);
   if (parsed.data.enabled && !coreLicenseReleaseReady()) return c.json({ ok: false, error: "core_license_release_not_ready" }, 409);
   const now = new Date();
   if (isPg()) {
