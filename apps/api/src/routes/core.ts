@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { randomUUID, createHash, createPrivateKey, sign as cryptoSign } from "node:crypto";
+import { randomUUID, createHash, createPrivateKey, createPublicKey, sign as cryptoSign } from "node:crypto";
 import { state } from "../lib/state.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
@@ -12,12 +12,37 @@ const FREE_PLAN_ID = "00000000-0000-4000-8000-000000000011";
 // The PKCE code exchange is intentionally public: the native client has no bearer token yet.
  // All other Core endpoints still require an authenticated AXYRON ATOMIC session.
 core.use("*", async (c, next) => {
-  if (c.req.method === "POST" && c.req.path.endsWith("/oauth/token")) {
+  if ((c.req.method === "POST" && c.req.path.endsWith("/oauth/token")) ||
+      (c.req.method === "GET" && c.req.path.endsWith("/release/public-key"))) {
     await next();
     return;
   }
   await requireAuth(c, next);
 });
+
+/**
+ * Public bootstrap endpoint: returns only the Ed25519 release-verification
+ * public key derived from the Platform-held private key. Never returns a
+ * private key or the separate customer-license signing key.
+ */
+core.get("/release/public-key", (c) => {
+  const pem = process.env.AXYRON_RELEASE_MANIFEST_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  if (!pem) return c.json({ ok: false, error: "release_signing_key_unavailable" }, 503);
+  try {
+    const privateKey = createPrivateKey(pem);
+    if (privateKey.asymmetricKeyType !== "ed25519") {
+      return c.json({ ok: false, error: "release_signing_key_invalid" }, 503);
+    }
+    const publicKeyPem = createPublicKey(privateKey).export({
+      type: "spki",
+      format: "pem",
+    }).toString();
+    return c.json({ ok: true, algorithm: "Ed25519", publicKeyPem });
+  } catch {
+    return c.json({ ok: false, error: "release_signing_key_invalid" }, 503);
+  }
+});
+
 
 core.get("/session", async (c) => {
   const user = c.get("user");
