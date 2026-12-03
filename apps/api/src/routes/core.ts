@@ -323,6 +323,10 @@ core.post("/installations", async (c) => {
           `SELECT s.id AS subscription_id,e.max_devices
            FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=true
            WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end > now()
+             AND NOT EXISTS (
+               SELECT 1 FROM subscription_period_revocations r
+               WHERE r.subscription_id=s.id AND now()>=r.period_start AND now()<r.period_end
+             )
            ORDER BY s.current_period_end DESC LIMIT 1`, [userId],
         )).rows[0];
         if (!entitlement) return { error: "active_core_subscription_required" as const };
@@ -365,8 +369,12 @@ core.post("/installations", async (c) => {
         `SELECT s.id AS subscription_id,e.max_devices
          FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=1
          WHERE s.user_id=? AND s.status='active' AND s.current_period_end > ?
+           AND NOT EXISTS (
+             SELECT 1 FROM subscription_period_revocations r
+             WHERE r.subscription_id=s.id AND ? >= r.period_start AND ? < r.period_end
+           )
          ORDER BY s.current_period_end DESC LIMIT 1`,
-      ).get(userId,Date.now()) as any;
+      ).get(userId,now.getTime(),now.getTime(),now.getTime()) as any;
       if (!entitlement) return { error: "active_core_subscription_required" as const };
       if (existing?.status === "active") {
         state.sqlite.prepare(
@@ -679,7 +687,12 @@ core.post("/usage/reservations", async (c) => {
           await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
           const stillEntitled = await cx.query(
             `SELECT s.id FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=true
-             WHERE s.user_id=$1 AND s.plan_id=$2 AND s.status='active' AND s.current_period_end>$3 LIMIT 1 FOR UPDATE OF s`,
+             WHERE s.user_id=$1 AND s.plan_id=$2 AND s.status='active' AND s.current_period_end>$3
+               AND NOT EXISTS (
+                 SELECT 1 FROM subscription_period_revocations r
+                 WHERE r.subscription_id=s.id AND $3>=r.period_start AND $3<r.period_end
+               )
+             LIMIT 1 FOR UPDATE OF s`,
             [userId, entitlement.plan_id, now],
           );
           if (!stillEntitled.rowCount) return { error: "active_core_subscription_required" as const };
@@ -720,8 +733,13 @@ core.post("/usage/reservations", async (c) => {
           state.sqlite.prepare("SELECT id FROM users WHERE id=?").get(userId);
           const stillEntitled = state.sqlite.prepare(
             `SELECT s.id FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=1
-             WHERE s.user_id=? AND s.plan_id=? AND s.status='active' AND s.current_period_end>? LIMIT 1`,
-          ).get(userId,entitlement.plan_id,now.getTime());
+             WHERE s.user_id=? AND s.plan_id=? AND s.status='active' AND s.current_period_end>?
+               AND NOT EXISTS (
+                 SELECT 1 FROM subscription_period_revocations r
+                 WHERE r.subscription_id=s.id AND ? >= r.period_start AND ? < r.period_end
+               )
+             LIMIT 1`,
+          ).get(userId,entitlement.plan_id,now.getTime(),now.getTime(),now.getTime());
           if (!stillEntitled) return { error: "active_core_subscription_required" as const };
           const installation = state.sqlite.prepare("SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1").get(parsed.data.installationId,userId);
           if (!installation) return { error: "active_installation_not_found" as const };
