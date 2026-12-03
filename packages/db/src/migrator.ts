@@ -1031,6 +1031,22 @@ WHEN NEW.amount < 0
 BEGIN SELECT RAISE(ABORT, 'credit_ledger_integrity_violation'); END;
 `) },
 
+  { id: "0047_qvapay_webhook_event_receipts", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS provider_webhook_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider TEXT NOT NULL,
+  event_key TEXT NOT NULL,
+  payload_hash TEXT NOT NULL CHECK (length(payload_hash)=64),
+  invoice_id TEXT REFERENCES invoices(id) ON DELETE SET NULL,
+  event_status TEXT NOT NULL CHECK (event_status IN ('pending','paid','cancelled')),
+  outcome TEXT NOT NULL,
+  received_at INTEGER NOT NULL,
+  UNIQUE(provider,event_key)
+);
+CREATE INDEX IF NOT EXISTS provider_webhook_events_invoice_idx
+  ON provider_webhook_events(invoice_id,received_at DESC);
+`) },
+
 ];
 
 export function migrateAee(sqlite: Database.Database) {
