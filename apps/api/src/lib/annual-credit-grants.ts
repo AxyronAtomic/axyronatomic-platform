@@ -90,11 +90,14 @@ export async function grantDueAnnualCredits(
         continue;
       }
 
-      // Twelve monthly allowances belong to each paid 365-day annual term.
-      const elapsed = Math.max(0, nowMs - createdMs);
-      const termIndex = Math.floor(elapsed / (YEAR_DAYS * DAY_MS));
-      const termStartMs = createdMs + termIndex * YEAR_DAYS * DAY_MS;
-      const termEndMs = Math.min(endMs, termStartMs + YEAR_DAYS * DAY_MS);
+      // The renewal webhook extends current_period_end from max(old end, paidAt).
+      // Therefore end - 365 days is the authoritative start of the currently paid
+      // annual term, including early and late renewals. Anchoring to created_at
+      // would shift late renewals backwards and could grant month 1 twice: once
+      // in the paid renewal webhook and again in this monthly grant runner.
+      const termStartMs = endMs - YEAR_DAYS * DAY_MS;
+      const termIndex = Math.max(0, Math.floor((termStartMs - createdMs) / (YEAR_DAYS * DAY_MS)));
+      const termEndMs = endMs;
       const currentMonth = Math.floor((nowMs - termStartMs) / (MONTH_DAYS * DAY_MS));
       const maxMonth = Math.min(11, Math.floor((termEndMs - termStartMs) / (MONTH_DAYS * DAY_MS)) - 1);
 
@@ -108,7 +111,7 @@ export async function grantDueAnnualCredits(
       let subDeduped = 0;
       for (let month = 1; month <= Math.min(currentMonth, maxMonth); month++) {
         const periodStart = new Date(termStartMs + month * MONTH_DAYS * DAY_MS);
-        const key = "annual-sub-grant:" + sub.id + ":" + termIndex + ":" + month;
+        const key = "annual-sub-grant:" + sub.id + ":" + termStartMs + ":" + month;
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO credit_ledger
              (id,user_id,type,source,amount,balance_after,ref_type,ref_id,idempotency_key,meta_json,created_at)
@@ -117,7 +120,7 @@ export async function grantDueAnnualCredits(
            RETURNING id`,
           [sub.user_id, credits, sub.id, key,
             JSON.stringify({ annual: true, planId: String(sub.plan_id), termIndex, monthIndex: month,
-              periodStart: periodStart.toISOString(), periodDays: MONTH_DAYS }), now],
+              periodStart: periodStart.toISOString(), annualTermStart: new Date(termStartMs).toISOString(), periodDays: MONTH_DAYS }), now],
         );
 
         if (inserted.rowCount === 1) {
