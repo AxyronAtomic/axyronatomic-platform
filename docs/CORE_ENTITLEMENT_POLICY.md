@@ -68,7 +68,21 @@ No plan's agent/skill/tool matrix should be populated until the exact catalog an
 
 - The Platform API currently accepts administrator-supplied subject IDs; authoritative synchronization and validation against the live 80-agent / 400-skill / 70-tool catalog is still required before populating production matrices.
 - The policy `limits` profile is stored and returned, but period counters, credit/model-cost accounting, storage/retention enforcement, concurrency semaphores, and advanced-security feature gates are not yet connected to their service boundaries.
-- Automatic Free assignment during password and OAuth registration has not yet been implemented. The current commercial seed does not contain a Free plan; this must be addressed before treating account onboarding as complete.
+- Free tier assignment is now implemented for email/password registration, Google/GitHub OAuth account creation, and successful password/OAuth logins. Migration `0043_free_plan_default_assignment` seeds the non-billable Free catalog row and backfills users without an active paid subscription.
+- Free has an explicit disabled `core_plan_entitlements` row; migration removes any Free plan capability rules. The Core entitlement resolver independently excludes the Free plan, and the admin entitlement endpoint rejects attempts to enable Core for it.
+- Paid checkout and verified payment settlement ignore the Free subscription when checking for an existing paid subscription. On paid activation, the Free subscription is expired. Administrator assignment of an active paid plan applies the same transition.
 - No tests or typechecks were run in this work segment.
 - Main-branch commits are configured by the project owner to deploy automatically through Railway. This workflow is intentionally left enabled; no manual deployment is required or initiated here.
 - A runtime code review found and corrected a structural defect in `core/platform/capabilities.py`: plan-policy methods had been placed on the grant dataclass instead of `PlatformCapabilitySet`, and grant matching methods were consequently unavailable on the grant type. The correction is committed in Cyber-Core `96be05a8fdc5ba310ad0517ac66314fde124ce99` and `4331c07dca80906b674f581d3399fc4f9b913652`. Static inspection confirms the methods now reside on their intended classes; runtime validation remains pending.
+
+
+## Free-tier implementation notes
+
+- Stable Free plan ID: `00000000-0000-4000-8000-000000000011`.
+- Free subscription IDs are deterministic per account (`free:<userId>`) to make account provisioning idempotent.
+- Free is visible in the published catalog but is not contractable through checkout. It has zero included credits and cannot grant Cyber-Core.
+- PostgreSQL migration: `packages/db/migrations/sql/0043_free_plan_default_assignment.sql`.
+- SQLite migration: `0043_free_plan_default_assignment` in `packages/db/src/migrator.ts`.
+- The password registration and login paths and OAuth account completion assign or restore Free within their account/session transaction.
+- When a paid subscription is confirmed, the Free subscription is expired in the same settlement transaction. Admin assignment of an active paid subscription does the same.
+- No tests, typechecks, or manual deployment actions were run in this work segment. The repository's Railway automatic deployment workflow remains the configured delivery path.
