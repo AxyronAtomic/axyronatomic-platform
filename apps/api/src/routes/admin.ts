@@ -1488,12 +1488,13 @@ async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId
   const initialCredits = Number(meta.credits ?? meta.expectedCredits ?? 0);
   if (!Number.isSafeInteger(initialCredits) || initialCredits < 0) throw new Error("invoice_credit_metadata_invalid");
   let totalCredits = 0;
-  if (initialCredits > 0) {
-    const grant = (await cx.query("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1", [initialGrantKey])).rows[0];
-    if (!grant || String(grant.user_id)!==String(invoice.user_id) || grant.type!=="grant_subscription" || grant.source!=="subscription"
-      || Number(grant.amount)!==initialCredits || grant.ref_type!=="subscription" || String(grant.ref_id)!==subscriptionId) throw new Error("subscription_refund_initial_grant_mismatch");
-    totalCredits += initialCredits;
+  const initialGrant = (await cx.query("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1", [initialGrantKey])).rows[0];
+  if ((initialCredits > 0 && !initialGrant) || (initialGrant && (String(initialGrant.user_id)!==String(invoice.user_id)
+    || initialGrant.type!=="grant_subscription" || initialGrant.source!=="subscription" || Number(initialGrant.amount)!==initialCredits
+    || initialGrant.ref_type!=="subscription" || String(initialGrant.ref_id)!==subscriptionId))) {
+    throw new Error("subscription_refund_initial_grant_mismatch");
   }
+  totalCredits += initialCredits;
   const termInvoices = await cx.query("SELECT id FROM invoices WHERE kind='subscription' AND status='paid' AND meta_json->>'subscriptionId'=$1 AND meta_json->>'periodStart'=$2 AND meta_json->>'periodEnd'=$3", [subscriptionId,periodStartIso,periodEndIso]);
   if (termInvoices.rowCount !== 1 || String(termInvoices.rows[0].id)!==String(invoice.id)) throw new Error("subscription_refund_period_invoice_ambiguous");
   const grants = await cx.query("SELECT id,amount,meta_json FROM credit_ledger WHERE user_id=$1 AND type='grant_subscription' AND source='subscription' AND ref_type='subscription' AND ref_id=$2", [invoice.user_id,subscriptionId]);
@@ -1613,12 +1614,12 @@ function recordSubscriptionInvoiceRefundSqlite(db: any, invoice: any, ticketId: 
   const initialCredits=Number(meta.credits??meta.expectedCredits??0);
   if(!Number.isSafeInteger(initialCredits)||initialCredits<0)throw new Error("invoice_credit_metadata_invalid");
   let totalCredits=0;
-  if(initialCredits>0){
-    const grant=db.prepare("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=? LIMIT 1").get(initialGrantKey) as any;
-    if(!grant||String(grant.user_id)!==String(invoice.user_id)||grant.type!=="grant_subscription"||grant.source!=="subscription"
-      ||Number(grant.amount)!==initialCredits||grant.ref_type!=="subscription"||String(grant.ref_id)!==subscriptionId)throw new Error("subscription_refund_initial_grant_mismatch");
-    totalCredits+=initialCredits;
+  const initialGrant=db.prepare("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=? LIMIT 1").get(initialGrantKey) as any;
+  if((initialCredits>0&&!initialGrant)||(initialGrant&&(String(initialGrant.user_id)!==String(invoice.user_id)||initialGrant.type!=="grant_subscription"
+    ||initialGrant.source!=="subscription"||Number(initialGrant.amount)!==initialCredits||initialGrant.ref_type!=="subscription"||String(initialGrant.ref_id)!==subscriptionId))) {
+    throw new Error("subscription_refund_initial_grant_mismatch");
   }
+  totalCredits+=initialCredits;
   const terms=db.prepare("SELECT id FROM invoices WHERE kind='subscription' AND status='paid' AND json_extract(meta_json,'$.subscriptionId')=? AND json_extract(meta_json,'$.periodStart')=? AND json_extract(meta_json,'$.periodEnd')=?").all(subscriptionId,periodStartIso,periodEndIso) as any[];
   if(terms.length!==1||String(terms[0].id)!==String(invoice.id))throw new Error("subscription_refund_period_invoice_ambiguous");
   const grants=db.prepare("SELECT id,amount,meta_json FROM credit_ledger WHERE user_id=? AND type='grant_subscription' AND source='subscription' AND ref_type='subscription' AND ref_id=?").all(invoice.user_id,subscriptionId) as any[];
