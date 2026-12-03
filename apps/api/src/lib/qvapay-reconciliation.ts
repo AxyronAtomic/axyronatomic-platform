@@ -71,7 +71,20 @@ export function createQvaPayReconciliationRunner(
          WHERE i.provider='qvapay' AND i.status IN ('pending','canceled') AND i.provider_invoice_id IS NOT NULL
          ON CONFLICT(invoice_id) DO NOTHING`,
       );
-      const claimed = await cx.query(
+      // Settlement and queue-state updates are separate transactions because the
+      // webhook processor owns the atomic invoice/ledger boundary. If the process
+      // stops after the webhook commits but before this worker marks the row,
+      // recover the stale queue entry from the authoritative paid invoice state.
+      await cx.query(
+        `UPDATE qvapay_reconciliation_state s
+         SET status='reconciled',provider_status='paid',last_checked_at=now(),
+             reconciled_at=COALESCE(s.reconciled_at,now()),last_error=NULL,
+             lease_owner=NULL,lease_expires_at=NULL,updated_at=now()
+         FROM invoices i
+         WHERE s.invoice_id=i.id AND s.status='pending'
+           AND i.provider='qvapay' AND i.status='paid'`,
+      );
+      const claimed = await cx.query(`
         `WITH candidates AS (
            SELECT s.invoice_id
            FROM qvapay_reconciliation_state s
