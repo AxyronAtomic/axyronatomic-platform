@@ -133,17 +133,26 @@ function normalizeSubscriptions(rows, users, plans) {
 }
 function normalizeInvoices(rows, users) {
   const userById = new Map(users.map(u => [u.id, u.email]));
-  return (rows || []).map(i => ({
-    id: i.id,
-    date: dateValue(pick(i, 'created_at', 'createdAt')),
-    user: userById.get(pick(i, 'user_id', 'userId')) || pick(i, 'user_id', 'userId') || '—',
-    amount: pick(i, 'amount_cents', 'amountCents') == null ? null : Number(pick(i, 'amount_cents', 'amountCents')) / 100,
-    currency: pick(i, 'currency'),
-    method: pick(i, 'provider') || '—',
-    status: statusLabel(i.status),
-    provider: pick(i, 'provider'),
-    providerInvoiceId: pick(i, 'provider_invoice_id', 'providerInvoiceId')
-  }));
+  return (rows || []).map(i => {
+    let meta = {};
+    try { const rawMeta = pick(i, 'meta_json', 'metaJson'); meta = typeof rawMeta === 'string' ? JSON.parse(rawMeta) : (rawMeta || {}); } catch {}
+    const refund = meta.refund && typeof meta.refund === 'object' ? meta.refund : null;
+    return {
+      id: i.id,
+      date: dateValue(pick(i, 'created_at', 'createdAt')),
+      user: userById.get(pick(i, 'user_id', 'userId')) || pick(i, 'user_id', 'userId') || '—',
+      amount: pick(i, 'amount_cents', 'amountCents') == null ? null : Number(pick(i, 'amount_cents', 'amountCents')) / 100,
+      currency: pick(i, 'currency'),
+      method: pick(i, 'provider') || '—',
+      status: refund?.status === 'recorded_externally' ? 'Reembolsado' : statusLabel(i.status),
+      rawStatus: String(i.status || '').toLowerCase(),
+      kind: pick(i, 'kind'),
+      provider: pick(i, 'provider'),
+      providerInvoiceId: pick(i, 'provider_invoice_id', 'providerInvoiceId'),
+      refunded: refund?.status === 'recorded_externally',
+      refundReference: refund?.reference || ''
+    };
+  });
 }
 function normalizeJobs(rows, users) {
   const userById = new Map(users.map(u => [u.id, u.email]));
@@ -333,6 +342,19 @@ async function api(key, o = {}) {
       method: 'POST',
       body: { userId: target.id, amount, reason },
       headers: { 'Idempotency-Key': idempotencyKey }
+    });
+    summaryCache.clear();
+    return result;
+  }
+  if (key === 'payments' && method === 'POST' && /\\/refund$/.test(path)) {
+    const id = path.replace(/^\\//, '').replace(/\\/refund$/, '');
+    const externalRefundReference = String(o.body?.externalRefundReference || '').trim();
+    const reason = String(o.body?.reason || '').trim();
+    if (!id || externalRefundReference.length < 6 || externalRefundReference.length > 200 || reason.length < 3 || reason.length > 500) {
+      throw new ApiError(400, 'La referencia externa y el motivo son obligatorios.', 'invalid_input');
+    }
+    const result = await request('/admin/invoices/' + encodeURIComponent(id) + '/refund', {
+      method: 'POST', body: { externalRefundReference, reason }
     });
     summaryCache.clear();
     return result;
