@@ -1572,6 +1572,102 @@ async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId
   return {idempotent:false,refundedCredits:totalCredits,subscriptionPeriodRevoked:true};
 }
 
+
+function recordSubscriptionInvoiceRefundSqlite(db: any, invoice: any, ticketId: string, actorId: string, now: Date,
+  input: { externalRefundReference: string; reason: string }, parseMeta: (value: unknown) => Record<string, any>) {
+  if (invoice.status !== "paid") throw new Error("invoice_not_paid");
+  if (String(invoice.currency).toUpperCase() !== "USD" || !Number.isSafeInteger(Number(invoice.amount_cents)) || Number(invoice.amount_cents)<=0) throw new Error("invoice_refund_amount_not_supported");
+  const meta=parseMeta(invoice.meta_json), subscriptionId=String(meta.subscriptionId??"");
+  const periodStartIso=String(meta.periodStart??""),periodEndIso=String(meta.periodEnd??"");
+  const periodStart=new Date(periodStartIso),periodEnd=new Date(periodEndIso);
+  if(!z.string().uuid().safeParse(subscriptionId).success||!Number.isFinite(periodStart.getTime())||!Number.isFinite(periodEnd.getTime())
+    ||periodEnd<=periodStart||periodStart.toISOString()!==periodStartIso||periodEnd.toISOString()!==periodEndIso)throw new Error("subscription_refund_period_unverifiable");
+  if(!db.prepare("SELECT id FROM subscriptions WHERE id=? AND user_id=?").get(subscriptionId,invoice.user_id))throw new Error("subscription_refund_subscription_mismatch");
+  const oldRefund=meta.refund&&typeof meta.refund==="object"?meta.refund:null;
+  if(oldRefund&&(!["pending_credit_review","recorded_externally"].includes(String(oldRefund.status))||oldRefund.reference!==input.externalRefundReference||oldRefund.reason!==input.reason))throw new Error("invoice_refund_already_recorded");
+
+  let initialGrantKey="";
+  if(invoice.provider==="qvapay"&&invoice.provider_invoice_id)initialGrantKey="qvapay:"+String(invoice.provider_invoice_id);
+  else if(invoice.provider==="wallet")initialGrantKey="wallet-plan-grant:"+String(invoice.id);
+  else if(invoice.provider==="trust_wallet"){
+    const receipt=db.prepare("SELECT network,tx_hash FROM crypto_payment_receipts WHERE invoice_id=? AND user_id=? AND status='confirmed'").get(invoice.id,invoice.user_id) as any;
+    if(!receipt)throw new Error("subscription_refund_payment_receipt_ambiguous");
+    initialGrantKey="trust_wallet:"+String(receipt.network)+":"+String(receipt.tx_hash).toLowerCase();
+    const cryptoMeta=meta.crypto&&typeof meta.crypto==="object"?meta.crypto:{};
+    if(String(cryptoMeta.txHash??"").toLowerCase()!==String(receipt.tx_hash).toLowerCase())throw new Error("subscription_refund_payment_receipt_mismatch");
+  }else throw new Error("invoice_refund_not_supported");
+
+  const initialCredits=Number(meta.credits??meta.expectedCredits??0);
+  if(!Number.isSafeInteger(initialCredits)||initialCredits<0)throw new Error("invoice_credit_metadata_invalid");
+  let totalCredits=0;
+  if(initialCredits>0){
+    const grant=db.prepare("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=? LIMIT 1").get(initialGrantKey) as any;
+    if(!grant||String(grant.user_id)!==String(invoice.user_id)||grant.type!=="grant_subscription"||grant.source!=="subscription"
+      ||Number(grant.amount)!==initialCredits||grant.ref_type!=="subscription"||String(grant.ref_id)!==subscriptionId)throw new Error("subscription_refund_initial_grant_mismatch");
+    totalCredits+=initialCredits;
+  }
+  const terms=db.prepare("SELECT id FROM invoices WHERE kind='subscription' AND status='paid' AND json_extract(meta_json,'$.subscriptionId')=? AND json_extract(meta_json,'$.periodStart')=? AND json_extract(meta_json,'$.periodEnd')=?").all(subscriptionId,periodStartIso,periodEndIso) as any[];
+  if(terms.length!==1||String(terms[0].id)!==String(invoice.id))throw new Error("subscription_refund_period_invoice_ambiguous");
+  const grants=db.prepare("SELECT id,amount,meta_json FROM credit_ledger WHERE user_id=? AND type='grant_subscription' AND source='subscription' AND ref_type='subscription' AND ref_id=?").all(invoice.user_id,subscriptionId) as any[];
+  for(const grant of grants){
+    const gm=parseMeta(grant.meta_json);if(gm.annual!==true)continue;
+    const sameTerm=String(gm.annualTermStart??"")===periodStartIso&&String(gm.annualTermEnd??"")===periodEndIso;
+    if(gm.sourceInvoiceId===String(invoice.id)){if(!sameTerm||!Number.isSafeInteger(Number(grant.amount))||Number(grant.amount)<=0)throw new Error("subscription_refund_annual_grant_mismatch");totalCredits+=Number(grant.amount);}
+    else if(sameTerm)throw new Error("subscription_refund_annual_grant_ambiguous");
+  }
+  if(!Number.isSafeInteger(totalCredits)||totalCredits<0)throw new Error("subscription_refund_credit_total_invalid");
+  const revocation=db.prepare("SELECT subscription_id,user_id,period_start,period_end,reason,external_refund_reference FROM subscription_period_revocations WHERE invoice_id=?").get(invoice.id) as any;
+  if(revocation){
+    if(String(revocation.subscription_id)!==subscriptionId||String(revocation.user_id)!==String(invoice.user_id)||Number(revocation.period_start)!==periodStart.getTime()
+      ||Number(revocation.period_end)!==periodEnd.getTime()||revocation.reason!==input.reason||revocation.external_refund_reference!==input.externalRefundReference)throw new Error("subscription_refund_revocation_conflict");
+  }else db.prepare("INSERT INTO subscription_period_revocations(invoice_id,subscription_id,user_id,period_start,period_end,reason,external_refund_reference,revoked_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
+    .run(invoice.id,subscriptionId,invoice.user_id,periodStart.getTime(),periodEnd.getTime(),input.reason,input.externalRefundReference,actorId,now.getTime());
+
+  const refundKey="subscription-invoice-refund:"+String(invoice.id);
+  const existing=db.prepare("SELECT id,user_id,type,source,amount,ref_type,ref_id,meta_json FROM credit_ledger WHERE idempotency_key=? LIMIT 1").get(refundKey) as any;
+  if(existing){
+    const dm=parseMeta(existing.meta_json);
+    if(String(existing.user_id)!==String(invoice.user_id)||existing.type!=="adjust_admin"||existing.source!=="admin"||Number(existing.amount)!==-totalCredits
+      ||existing.ref_type!=="invoice_refund"||String(existing.ref_id)!==String(invoice.id)||dm.actorId!==actorId||dm.reason!==input.reason||dm.externalRefundReference!==input.externalRefundReference)throw new Error("refund_idempotency_payload_mismatch");
+    db.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=COALESCE(refunded_at,?),updated_at=? WHERE ticket_id=? AND invoice_id=?").run(input.externalRefundReference,actorId,now.getTime(),now.getTime(),ticketId,invoice.id);
+    db.prepare("UPDATE support_tickets SET status='resolved',updated_at=? WHERE id=?").run(now.getTime(),ticketId);
+    return {idempotent:true,refundedCredits:totalCredits,subscriptionPeriodRevoked:true};
+  }
+  if(oldRefund?.status==="recorded_externally"&&totalCredits===0){
+    db.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=COALESCE(refunded_at,?),updated_at=? WHERE ticket_id=? AND invoice_id=?").run(input.externalRefundReference,actorId,now.getTime(),now.getTime(),ticketId,invoice.id);
+    db.prepare("UPDATE support_tickets SET status='resolved',updated_at=? WHERE id=?").run(now.getTime(),ticketId);
+    return {idempotent:true,refundedCredits:0,subscriptionPeriodRevoked:true};
+  }
+  if(oldRefund?.status==="recorded_externally")throw new Error("subscription_refund_ledger_missing");
+  const bal=db.prepare("SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0) AS balance FROM credit_ledger WHERE user_id=?").get(invoice.user_id) as any;
+  const available=Number(bal?.balance??0);if(!Number.isSafeInteger(available)||available<0)throw new Error("ledger_balance_invariant_failed");
+  if(available<totalCredits){
+    const pendingMeta={...meta,refund:{status:"pending_credit_review",reference:input.externalRefundReference,reason:input.reason,createdBy:oldRefund?.createdBy??actorId,
+      recordedAt:oldRefund?.recordedAt??now.toISOString(),requiredCredits:totalCredits,availableCredits:available,amountCents:Number(invoice.amount_cents),
+      subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,entitlementRevoked:true}};
+    db.prepare("UPDATE invoices SET meta_json=? WHERE id=? AND status='paid'").run(JSON.stringify(pendingMeta),invoice.id);
+    db.prepare("UPDATE support_refund_requests SET status='refund_pending_credit_review',external_refund_reference=?,updated_at=? WHERE ticket_id=? AND invoice_id=?").run(input.externalRefundReference,now.getTime(),ticketId,invoice.id);
+    if(!revocation)db.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'invoice.subscription_refund_pending_credit_review','invoice',?,?,?)")
+      .run(randomUUID(),actorId,invoice.id,JSON.stringify({subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,requiredCredits:totalCredits,availableCredits:available,externalRefundReference:input.externalRefundReference,reason:input.reason}),now.getTime());
+    return {idempotent:Boolean(revocation),refundedCredits:0,pendingReview:true,requiredCredits:totalCredits,availableCredits:available,subscriptionPeriodRevoked:true};
+  }
+  const ledgerId=totalCredits>0?randomUUID():null;
+  if(totalCredits>0){
+    db.prepare("INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES(?,?,'adjust_admin','admin',?,'invoice_refund',?,?,?,?)")
+      .run(ledgerId,invoice.user_id,-totalCredits,invoice.id,refundKey,JSON.stringify({actorId,reason:input.reason,externalRefundReference:input.externalRefundReference,invoiceId:String(invoice.id),direction:"subscription_refund_debit"}),now.getTime());
+    db.prepare("UPDATE credit_ledger SET balance_after=? WHERE id=?").run(available-totalCredits,ledgerId);
+  }
+  const finalMeta={...meta,refund:{status:"recorded_externally",reference:input.externalRefundReference,reason:input.reason,createdBy:oldRefund?.createdBy??actorId,
+    finalizedBy:actorId,recordedAt:now.toISOString(),ledgerId,creditsReversed:totalCredits,amountCents:Number(invoice.amount_cents),subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,entitlementRevoked:true}};
+  db.prepare("UPDATE invoices SET meta_json=? WHERE id=? AND status='paid'").run(JSON.stringify(finalMeta),invoice.id);
+  db.prepare("UPDATE support_refund_requests SET status='refunded',external_refund_reference=?,refunded_by=?,refunded_at=?,updated_at=? WHERE ticket_id=? AND invoice_id=?")
+    .run(input.externalRefundReference,actorId,now.getTime(),now.getTime(),ticketId,invoice.id);
+  db.prepare("UPDATE support_tickets SET status='resolved',updated_at=? WHERE id=?").run(now.getTime(),ticketId);
+  db.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'invoice.subscription_refund_recorded','invoice',?,?,?)")
+    .run(randomUUID(),actorId,invoice.id,JSON.stringify({subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,creditsReversed:totalCredits,refundLedgerId:ledgerId,externalRefundReference:input.externalRefundReference,reason:input.reason}),now.getTime());
+  return {idempotent:false,refundedCredits:totalCredits,subscriptionPeriodRevoked:true};
+}
+
 admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c) => {
   const invoiceId = c.req.param("id");
   const rid = c.res.headers.get("x-request-id");
@@ -1765,6 +1861,9 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
         const invoice = state.sqlite.prepare("SELECT * FROM invoices WHERE id=?").get(invoiceId) as any;
         if (!invoice) throw new Error("invoice_not_found");
         if (String(invoice.user_id) !== String(ticket.userId)) throw new Error("refund_ticket_approval_required");
+        if (invoice.kind === "subscription") {
+          return recordSubscriptionInvoiceRefundSqlite(state.sqlite, invoice, parsed.data.ticketId, actorId, now, parsed.data, parseMeta);
+        }
         if (invoice.kind !== "credits" || invoice.provider !== "qvapay" || !invoice.provider_invoice_id) {
           throw new Error("invoice_refund_not_supported");
         }
