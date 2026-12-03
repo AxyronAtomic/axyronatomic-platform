@@ -31,9 +31,26 @@ export async function grantDueAnnualCredits(
 ): Promise<{ scanned: number; granted: number; deduped: number; skipped: number }> {
   const now = new Date(nowMs);
   const candidates = await pool.query<{ id: string; user_id: string }>(
-    "SELECT s.id,s.user_id FROM subscriptions s JOIN plans p ON p.id=s.plan_id " +
-    "WHERE s.status='active' AND lower(p.interval)='year' AND p.included_credits>0 " +
-    "AND s.current_period_end>$1 ORDER BY s.current_period_end ASC,s.id ASC LIMIT $2",
+    `SELECT DISTINCT s.id,s.user_id
+     FROM subscriptions s
+     JOIN plans p ON p.id=s.plan_id
+     CROSS JOIN LATERAL generate_series(
+       1,
+       LEAST(11, GREATEST(0, FLOOR(
+         EXTRACT(EPOCH FROM ($1::timestamptz - (s.current_period_end - INTERVAL '365 days'))) / 2592000
+       )::int))
+     ) AS due(month_index)
+     WHERE s.status='active' AND lower(p.interval)='year' AND p.included_credits>0
+       AND s.current_period_end>$1
+       AND NOT EXISTS (
+         SELECT 1 FROM credit_ledger l
+         WHERE l.idempotency_key =
+           'annual-sub-grant:' || s.id || ':' ||
+           (FLOOR(EXTRACT(EPOCH FROM s.current_period_end) * 1000)::bigint - 365 * 86400000)::text ||
+           ':' || due.month_index::text
+       )
+     ORDER BY s.current_period_end ASC,s.id ASC
+     LIMIT $2`,
     [now, limit],
   );
 
