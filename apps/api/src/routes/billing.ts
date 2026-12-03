@@ -1028,6 +1028,11 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
         }
         const lockedPlan = await cx.query("SELECT id,active,contractable,price_cents,currency,interval,included_credits FROM plans WHERE id=$1 FOR UPDATE", [String(plan.id)]);
         if (lockedPlan.rowCount !== 1 || !lockedPlan.rows[0].active || !lockedPlan.rows[0].contractable) throw new Error("plan_not_contractable");
+        const locked = lockedPlan.rows[0];
+        if (Number(locked.price_cents) !== Number(plan.price_cents ?? plan.priceCents)
+          || String(locked.currency).toUpperCase() !== String(plan.currency ?? "USD").toUpperCase()
+          || String(locked.interval).toLowerCase() !== interval
+          || Number(locked.included_credits) !== includedCredits) throw new Error("plan_pricing_changed");
         const pending = await cx.query("SELECT id FROM invoices WHERE user_id=$1 AND kind='subscription' AND status='pending' AND (provider <> 'trust_wallet' OR NULLIF(meta_json->'crypto'->>'expiresAt','')::timestamptz > NOW()) LIMIT 1", [userId]);
         if (pending.rowCount) throw new Error("pending_subscription_invoice_exists");
         const active = await cx.query("SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') AND plan_id<>$2 AND current_period_end>NOW() LIMIT 1", [userId, FREE_PLAN_ID]);
@@ -1062,8 +1067,12 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
             creditsCharged: Number(oldMeta.creditsCharged), includedCredits: Number(oldMeta.includedCredits),
             balance: Number(b?.balance ?? 0), currentPeriodEnd: oldMeta.currentPeriodEnd ?? null };
         }
-        const lockedPlan = state.sqlite.prepare("SELECT id,active,contractable FROM plans WHERE id=?").get(String(plan.id)) as any;
+        const lockedPlan = state.sqlite.prepare("SELECT id,active,contractable,price_cents,currency,interval,included_credits FROM plans WHERE id=?").get(String(plan.id)) as any;
         if (!lockedPlan || !lockedPlan.active || !lockedPlan.contractable) throw new Error("plan_not_contractable");
+        if (Number(lockedPlan.price_cents) !== Number(plan.price_cents ?? plan.priceCents)
+          || String(lockedPlan.currency).toUpperCase() !== String(plan.currency ?? "USD").toUpperCase()
+          || String(lockedPlan.interval).toLowerCase() !== interval
+          || Number(lockedPlan.included_credits) !== includedCredits) throw new Error("plan_pricing_changed");
         const pending = state.sqlite.prepare("SELECT id,provider,meta_json FROM invoices WHERE user_id=? AND kind='subscription' AND status='pending'").all(userId) as any[];
         const hasPending = pending.some(item => {
           if (item.provider !== "trust_wallet") return true;
@@ -1098,7 +1107,7 @@ billing.post("/subscriptions/wallet-checkout", async (c) => {
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
     if (reason === "insufficient_credits") return c.json({ ok: false, error: reason }, 402);
-    if (reason === "active_subscription_exists" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_contractable" || reason === "wallet_idempotency_conflict") return c.json({ ok: false, error: reason }, 409);
+    if (reason === "active_subscription_exists" || reason === "pending_subscription_invoice_exists" || reason === "plan_not_contractable" || reason === "plan_pricing_changed" || reason === "wallet_idempotency_conflict") return c.json({ ok: false, error: reason }, 409);
     return c.json({ ok: false, error: "wallet_subscription_purchase_failed" }, 500);
   }
 });
