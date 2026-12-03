@@ -124,3 +124,133 @@ coreAdmin.put("/plan-entitlements/:planId", async (c) => {
   }).immediate();
   return c.json({ ok: true, entitlement: result });
 });
+
+
+const corePolicyAccessLevel = z.enum(["none", "read", "execute", "controlled"]);
+const corePolicyCapabilitySchema = z.object({
+  subjectType: z.enum(["agent", "tool", "skill"]),
+  subjectId: z.string().trim().min(1).max(160),
+  accessLevel: corePolicyAccessLevel,
+  enabled: z.boolean().default(true),
+}).strict();
+const corePolicyLimitsSchema = z.object({
+  period: z.enum(["day", "week", "month"]).default("month"),
+  maxInstallations: z.number().int().min(0).max(100).default(0),
+  maxActiveDevices: z.number().int().min(0).max(100).default(0),
+  executionsPerPeriod: z.number().int().min(0).max(1000000000).default(0),
+  requestsPerPeriod: z.number().int().min(0).max(1000000000).default(0),
+  creditsPerPeriod: z.number().int().min(0).max(1000000000).default(0),
+  modelCostUsdPerPeriod: z.number().finite().min(0).max(1000000000).default(0),
+  storageBytes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
+  logRetentionDays: z.number().int().min(0).max(36500).default(0),
+  maxConcurrentExecutions: z.number().int().min(0).max(100000).default(0),
+  advancedSecurityFeatures: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+}).strict();
+
+coreAdmin.get("/plan-policies/:planId", async (c) => {
+  const planId = c.req.param("planId");
+  if (!planId || planId.length > 128) return c.json({ ok: false, error: "invalid_plan_id" }, 400);
+  if (isPg()) {
+    const plan = await pg().query("SELECT id,name FROM plans WHERE id=$1 LIMIT 1", [planId]);
+    if (!plan.rowCount) return c.json({ ok: false, error: "plan_not_found" }, 404);
+    const [rules, limits] = await Promise.all([
+      pg().query(
+        "SELECT subject_type,subject_id,access_level,enabled,updated_at FROM core_plan_capability_rules WHERE plan_id=$1 ORDER BY subject_type,subject_id",
+        [planId],
+      ),
+      pg().query("SELECT limits_json,updated_at FROM core_plan_limits WHERE plan_id=$1 LIMIT 1", [planId]),
+    ]);
+    return c.json({
+      ok: true, plan: plan.rows[0],
+      capabilities: rules.rows.map((row: any) => ({ subjectType: row.subject_type, subjectId: row.subject_id, accessLevel: row.access_level, enabled: row.enabled })),
+      limits: limits.rows[0]?.limits_json ?? {},
+      updatedAt: limits.rows[0]?.updated_at ?? null,
+    });
+  }
+  const plan = state.sqlite.prepare("SELECT id,name FROM plans WHERE id=? LIMIT 1").get(planId) as any;
+  if (!plan) return c.json({ ok: false, error: "plan_not_found" }, 404);
+  const rules = state.sqlite.prepare(
+    "SELECT subject_type,subject_id,access_level,enabled,updated_at FROM core_plan_capability_rules WHERE plan_id=? ORDER BY subject_type,subject_id",
+  ).all(planId) as any[];
+  const limits = state.sqlite.prepare("SELECT limits_json,updated_at FROM core_plan_limits WHERE plan_id=? LIMIT 1").get(planId) as any;
+  return c.json({
+    ok: true, plan,
+    capabilities: rules.map(row => ({ subjectType: row.subject_type, subjectId: row.subject_id, accessLevel: row.access_level, enabled: Boolean(row.enabled) })),
+    limits: limits?.limits_json ? JSON.parse(limits.limits_json) : {},
+    updatedAt: limits?.updated_at ?? null,
+  });
+});
+
+coreAdmin.put("/plan-policies/:planId", async (c) => {
+  const planId = c.req.param("planId");
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    capabilities: z.array(corePolicyCapabilitySchema).max(1000),
+    limits: corePolicyLimitsSchema,
+    reason: z.string().trim().min(1).max(500),
+  }).strict().safeParse(body.data);
+  if (!parsed.success || !planId || planId.length > 128) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const seen = new Set<string>();
+  for (const rule of parsed.data.capabilities) {
+    const key = rule.subjectType + ":" + rule.subjectId;
+    if (seen.has(key)) return c.json({ ok: false, error: "duplicate_capability_rule" }, 400);
+    seen.add(key);
+  }
+  const actor = c.get("user").id;
+  const now = new Date();
+  const limitsJson = JSON.stringify(parsed.data.limits);
+  const auditMeta = {
+    reason: parsed.data.reason,
+    capabilityRuleCount: parsed.data.capabilities.length,
+    limits: parsed.data.limits,
+  };
+
+  if (isPg()) {
+    const exists = await pg().query("SELECT id FROM plans WHERE id=$1 LIMIT 1", [planId]);
+    if (!exists.rowCount) return c.json({ ok: false, error: "plan_not_found" }, 404);
+    const saved = await tx(async (cx) => {
+      await cx.query("DELETE FROM core_plan_capability_rules WHERE plan_id=$1", [planId]);
+      for (const rule of parsed.data.capabilities) {
+        await cx.query(
+          `INSERT INTO core_plan_capability_rules(plan_id,subject_type,subject_id,access_level,enabled,updated_at)
+           VALUES($1,$2,$3,$4,$5,$6)`,
+          [planId, rule.subjectType, rule.subjectId, rule.accessLevel, rule.enabled, now],
+        );
+      }
+      await cx.query(
+        `INSERT INTO core_plan_limits(plan_id,limits_json,updated_at) VALUES($1,$2::jsonb,$3)
+         ON CONFLICT(plan_id) DO UPDATE SET limits_json=EXCLUDED.limits_json,updated_at=EXCLUDED.updated_at`,
+        [planId, limitsJson, now],
+      );
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'core.plan_policy.updated','plan',$3,$4::jsonb,$5)`,
+        [randomUUID(), actor, planId, JSON.stringify(auditMeta), now],
+      );
+      return true;
+    });
+    return c.json({ ok: true, planId, saved, capabilityRuleCount: parsed.data.capabilities.length });
+  }
+
+  const exists = state.sqlite.prepare("SELECT id FROM plans WHERE id=? LIMIT 1").get(planId);
+  if (!exists) return c.json({ ok: false, error: "plan_not_found" }, 404);
+  state.sqlite.transaction(() => {
+    state.sqlite.prepare("DELETE FROM core_plan_capability_rules WHERE plan_id=?").run(planId);
+    const insertRule = state.sqlite.prepare(
+      `INSERT INTO core_plan_capability_rules(plan_id,subject_type,subject_id,access_level,enabled,updated_at)
+       VALUES(?,?,?,?,?,?)`,
+    );
+    for (const rule of parsed.data.capabilities) {
+      insertRule.run(planId, rule.subjectType, rule.subjectId, rule.accessLevel, rule.enabled ? 1 : 0, now.getTime());
+    }
+    state.sqlite.prepare(
+      `INSERT INTO core_plan_limits(plan_id,limits_json,updated_at) VALUES(?,?,?)
+       ON CONFLICT(plan_id) DO UPDATE SET limits_json=excluded.limits_json,updated_at=excluded.updated_at`,
+    ).run(planId, limitsJson, now.getTime());
+    state.sqlite.prepare(
+      "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
+    ).run(randomUUID(), actor, "core.plan_policy.updated", "plan", planId, JSON.stringify(auditMeta), now.getTime());
+  }).immediate();
+  return c.json({ ok: true, planId, saved: true, capabilityRuleCount: parsed.data.capabilities.length });
+});
