@@ -2052,6 +2052,150 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
   }
 });
 
+
+admin.get("/invoices/:id/financial-case", requirePermission("billing:manage"), async (c) => {
+  const invoiceId=c.req.param("id");
+  if(!z.string().uuid().safeParse(invoiceId).success)return c.json({ok:false,error:"invalid_input"},400);
+  const invoice=isPg()
+    ? (await pg().query("SELECT id,kind,status FROM invoices WHERE id=$1",[invoiceId])).rows[0]
+    : state.sqlite.prepare("SELECT id,kind,status FROM invoices WHERE id=?").get(invoiceId) as any;
+  if(!invoice)return c.json({ok:false,error:"invoice_not_found"},404);
+  const financialCase=isPg()
+    ? (await pg().query("SELECT invoice_id AS \"invoiceId\",case_type AS \"caseType\",status,external_reference AS \"externalReference\",reason,evidence_reference AS \"evidenceReference\",created_at AS \"createdAt\",updated_at AS \"updatedAt\",ledger_id AS \"ledgerId\" FROM invoice_financial_cases WHERE invoice_id=$1",[invoiceId])).rows[0] ?? null
+    : state.sqlite.prepare("SELECT invoice_id AS invoiceId,case_type AS caseType,status,external_reference AS externalReference,reason,evidence_reference AS evidenceReference,created_at AS createdAt,updated_at AS updatedAt,ledger_id AS ledgerId FROM invoice_financial_cases WHERE invoice_id=?").get(invoiceId) ?? null;
+  const events=isPg()
+    ? (await pg().query("SELECT id,event_type AS \"eventType\",external_reference AS \"externalReference\",reason,evidence_reference AS \"evidenceReference\",actor_id AS \"actorId\",metadata_json AS \"metadataJson\",created_at AS \"createdAt\" FROM invoice_financial_case_events WHERE invoice_id=$1 ORDER BY created_at,id",[invoiceId])).rows
+    : state.sqlite.prepare("SELECT id,event_type AS eventType,external_reference AS externalReference,reason,evidence_reference AS evidenceReference,actor_id AS actorId,metadata_json AS metadataJson,created_at AS createdAt FROM invoice_financial_case_events WHERE invoice_id=? ORDER BY created_at,id").all(invoiceId);
+  return c.json({ok:true,invoice,financialCase,events});
+});
+
+admin.post("/invoices/:id/chargeback", requirePermission("billing:manage"), async (c) => {
+  const invoiceId=c.req.param("id");
+  const requestId=c.res.headers.get("x-request-id")?{requestId:c.res.headers.get("x-request-id")}:{};
+  if(!z.string().uuid().safeParse(invoiceId).success)return c.json({ok:false,error:"invalid_input",...requestId},400);
+  const body=await readJsonBodySafe(c);
+  if(!body.ok)return c.json({ok:false,error:"invalid_input",...requestId},400);
+  const parsed=z.object({
+    decision:z.enum(["open","won","lost"]),
+    externalReference:z.string().trim().min(6).max(200),
+    reason:z.string().trim().min(3).max(1000),
+    evidenceReference:z.string().trim().min(6).max(500).optional(),
+  }).strict().safeParse(body.data);
+  if(!parsed.success)return c.json({ok:false,error:"invalid_input",...requestId},400);
+  const actorId=c.get("user").id,now=new Date(),nowMs=now.getTime();
+  const parseMeta=(v:unknown):Record<string,any>=>{
+    if(v&&typeof v==="object")return v as Record<string,any>;
+    if(typeof v==="string"&&v){try{const x=JSON.parse(v);return x&&typeof x==="object"?x:{};}catch{}}
+    return {};
+  };
+  const lossKey="chargeback-loss:"+invoiceId;
+  try{
+    const apply=async(cx:any,sqlite=false)=>{
+      const invoice=sqlite
+        ? cx.prepare("SELECT * FROM invoices WHERE id=?").get(invoiceId)
+        : (await cx.query("SELECT * FROM invoices WHERE id=$1 FOR UPDATE",[invoiceId])).rows[0];
+      if(!invoice)throw new Error("invoice_not_found");
+      if(invoice.status!=="paid")throw new Error("invoice_not_paid");
+      let financialCase=sqlite
+        ? cx.prepare("SELECT * FROM invoice_financial_cases WHERE invoice_id=?").get(invoiceId)
+        : (await cx.query("SELECT * FROM invoice_financial_cases WHERE invoice_id=$1 FOR UPDATE",[invoiceId])).rows[0];
+      if(parsed.data.decision==="open"){
+        if(financialCase){
+          if(financialCase.case_type!=="chargeback"||financialCase.status!=="chargeback_open"||financialCase.external_reference!==parsed.data.externalReference)throw new Error("invoice_financial_case_conflict");
+          if(sqlite)cx.prepare("UPDATE invoice_financial_cases SET reason=?,evidence_reference=?,updated_by=?,updated_at=? WHERE invoice_id=?").run(parsed.data.reason,parsed.data.evidenceReference??null,actorId,nowMs,invoiceId);
+          else await cx.query("UPDATE invoice_financial_cases SET reason=$1,evidence_reference=$2,updated_by=$3,updated_at=$4 WHERE invoice_id=$5",[parsed.data.reason,parsed.data.evidenceReference??null,actorId,now,invoiceId]);
+        }else{
+          if(sqlite)cx.prepare("INSERT INTO invoice_financial_cases(invoice_id,case_type,status,external_reference,reason,evidence_reference,created_by,updated_by,created_at,updated_at) VALUES(?,'chargeback','chargeback_open',?,?,?,?,?,?,?)").run(invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,actorId,nowMs,nowMs);
+          else await cx.query("INSERT INTO invoice_financial_cases(invoice_id,case_type,status,external_reference,reason,evidence_reference,created_by,updated_by,created_at,updated_at) VALUES($1,'chargeback','chargeback_open',$2,$3,$4,$5,$5,$6,$6)",[invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,now]);
+        }
+        const eventId=randomUUID();
+        if(sqlite)cx.prepare("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES(?,?,'opened',?,?,?,?,?,?)").run(eventId,invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify({decision:"open"}),nowMs);
+        else await cx.query("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES($1,$2,'opened',$3,$4,$5,$6,$7::jsonb,$8)",[eventId,invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify({decision:"open"}),now]);
+        return {status:"chargeback_open",idempotent:false,creditsReversed:0};
+      }
+      if(!financialCase||financialCase.case_type!=="chargeback"||financialCase.external_reference!==parsed.data.externalReference)throw new Error("chargeback_case_not_open");
+      if(parsed.data.decision==="won"){
+        if(financialCase.status==="chargeback_won")return {status:"chargeback_won",idempotent:true,creditsReversed:0};
+        if(financialCase.status!=="chargeback_open")throw new Error("chargeback_case_not_open");
+        if(sqlite)cx.prepare("UPDATE invoice_financial_cases SET status='chargeback_won',reason=?,updated_by=?,updated_at=? WHERE invoice_id=?").run(parsed.data.reason,actorId,nowMs,invoiceId);
+        else await cx.query("UPDATE invoice_financial_cases SET status='chargeback_won',reason=$1,updated_by=$2,updated_at=$3 WHERE invoice_id=$4",[parsed.data.reason,actorId,now,invoiceId]);
+        const eventId=randomUUID();
+        if(sqlite)cx.prepare("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES(?,?,'chargeback_won',?,?,?,?,?,?)").run(eventId,invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify({creditsReversed:0}),nowMs);
+        else await cx.query("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES($1,$2,'chargeback_won',$3,$4,$5,$6,$7::jsonb,$8)",[eventId,invoiceId,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify({creditsReversed:0}),now]);
+        return {status:"chargeback_won",idempotent:false,creditsReversed:0};
+      }
+      if(!["chargeback_open","pending_credit_review","chargeback_lost"].includes(String(financialCase.status)))throw new Error("chargeback_case_not_open");
+      const account=sqlite?cx.prepare("SELECT id FROM users WHERE id=?").get(invoice.user_id):(await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE",[invoice.user_id])).rows[0];
+      if(!account)throw new Error("invoice_user_not_found");
+      let credits=0,subscriptionPeriod:any=null;
+      if(invoice.kind==="credits"){
+        if(invoice.provider!=="qvapay"||!invoice.provider_invoice_id)throw new Error("chargeback_invoice_not_supported");
+        const im=parseMeta(invoice.meta_json),expected=Number(im.credits??im.expectedCredits);
+        if(!Number.isSafeInteger(expected)||expected<=0)throw new Error("invoice_credit_metadata_invalid");
+        const grant=sqlite?cx.prepare("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=?").get("qvapay:"+invoice.provider_invoice_id):(await cx.query("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1",["qvapay:"+invoice.provider_invoice_id])).rows[0];
+        if(!grant||String(grant.user_id)!==String(invoice.user_id)||grant.type!=="grant_purchase"||grant.source!=="purchase"||Number(grant.amount)!==expected||grant.ref_type!=="invoice"||String(grant.ref_id)!==invoiceId)throw new Error("invoice_credit_grant_mismatch");
+        credits=expected;
+      }else if(invoice.kind==="subscription"){
+        const im=parseMeta(invoice.meta_json),subscriptionId=String(im.subscriptionId??""),startIso=String(im.periodStart??""),endIso=String(im.periodEnd??"");
+        const start=new Date(startIso),end=new Date(endIso);
+        if(!z.string().uuid().safeParse(subscriptionId).success||!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start||start.toISOString()!==startIso||end.toISOString()!==endIso)throw new Error("subscription_refund_period_unverifiable");
+        const sub=sqlite?cx.prepare("SELECT id FROM subscriptions WHERE id=? AND user_id=?").get(subscriptionId,invoice.user_id):(await cx.query("SELECT id FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",[subscriptionId,invoice.user_id])).rows[0];
+        if(!sub)throw new Error("subscription_refund_subscription_mismatch");
+        let grantKey="";
+        if(invoice.provider==="qvapay"&&invoice.provider_invoice_id)grantKey="qvapay:"+invoice.provider_invoice_id;
+        else if(invoice.provider==="wallet")grantKey="wallet-plan-grant:"+invoiceId;
+        else if(invoice.provider==="trust_wallet"){
+          const receipts=sqlite?cx.prepare("SELECT network,tx_hash FROM crypto_payment_receipts WHERE invoice_id=? AND user_id=? AND status='confirmed'").all(invoiceId,invoice.user_id):(await cx.query("SELECT network,tx_hash FROM crypto_payment_receipts WHERE invoice_id=$1 AND user_id=$2 AND status='confirmed'",[invoiceId,invoice.user_id])).rows;
+          if(receipts.length!==1)throw new Error("subscription_refund_payment_receipt_ambiguous");
+          grantKey="trust_wallet:"+receipts[0].network+":"+String(receipts[0].tx_hash).toLowerCase();
+          if(String((im.crypto??{}).txHash??"").toLowerCase()!==String(receipts[0].tx_hash).toLowerCase())throw new Error("subscription_refund_payment_receipt_mismatch");
+        }else throw new Error("chargeback_invoice_not_supported");
+        const initial=Number(im.credits??im.expectedCredits??0);
+        if(!Number.isSafeInteger(initial)||initial<0)throw new Error("invoice_credit_metadata_invalid");
+        const grant=sqlite?cx.prepare("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=?").get(grantKey):(await cx.query("SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1",[grantKey])).rows[0];
+        if((initial>0&&!grant)||(grant&&(String(grant.user_id)!==String(invoice.user_id)||grant.type!=="grant_subscription"||grant.source!=="subscription"||Number(grant.amount)!==initial||grant.ref_type!=="subscription"||String(grant.ref_id)!==subscriptionId)))throw new Error("subscription_refund_initial_grant_mismatch");
+        credits=initial;
+        const terms=sqlite?cx.prepare("SELECT id FROM invoices WHERE kind='subscription' AND status='paid' AND json_extract(meta_json,'$.subscriptionId')=? AND json_extract(meta_json,'$.periodStart')=? AND json_extract(meta_json,'$.periodEnd')=?").all(subscriptionId,startIso,endIso):(await cx.query("SELECT id FROM invoices WHERE kind='subscription' AND status='paid' AND meta_json->>'subscriptionId'=$1 AND meta_json->>'periodStart'=$2 AND meta_json->>'periodEnd'=$3",[subscriptionId,startIso,endIso])).rows;
+        if(terms.length!==1||String(terms[0].id)!==invoiceId)throw new Error("subscription_refund_period_invoice_ambiguous");
+        const grants=sqlite?cx.prepare("SELECT amount,meta_json FROM credit_ledger WHERE user_id=? AND type='grant_subscription' AND source='subscription' AND ref_type='subscription' AND ref_id=?").all(invoice.user_id,subscriptionId):(await cx.query("SELECT amount,meta_json FROM credit_ledger WHERE user_id=$1 AND type='grant_subscription' AND source='subscription' AND ref_type='subscription' AND ref_id=$2",[invoice.user_id,subscriptionId])).rows;
+        for(const g of grants){const gm=parseMeta(g.meta_json);if(gm.annual!==true)continue;const same=String(gm.annualTermStart??"")===startIso&&String(gm.annualTermEnd??"")===endIso;if(gm.sourceInvoiceId===invoiceId){if(!same||!Number.isSafeInteger(Number(g.amount))||Number(g.amount)<=0)throw new Error("subscription_refund_annual_grant_mismatch");credits+=Number(g.amount);}else if(same)throw new Error("subscription_refund_annual_grant_ambiguous");}
+        const revRef="chargeback:"+parsed.data.externalReference;
+        const existingRev=sqlite?cx.prepare("SELECT subscription_id,user_id,period_start,period_end,reason,external_refund_reference FROM subscription_period_revocations WHERE invoice_id=?").get(invoiceId):(await cx.query("SELECT subscription_id,user_id,period_start,period_end,reason,external_refund_reference FROM subscription_period_revocations WHERE invoice_id=$1 FOR UPDATE",[invoiceId])).rows[0];
+        if(existingRev&&(String(existingRev.subscription_id)!==subscriptionId||String(existingRev.user_id)!==String(invoice.user_id)||new Date(existingRev.period_start).getTime()!==start.getTime()||new Date(existingRev.period_end).getTime()!==end.getTime()||existingRev.reason!==parsed.data.reason||existingRev.external_refund_reference!==revRef))throw new Error("subscription_refund_revocation_conflict");
+        if(!existingRev){if(sqlite)cx.prepare("INSERT INTO subscription_period_revocations(invoice_id,subscription_id,user_id,period_start,period_end,reason,external_refund_reference,revoked_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)").run(invoiceId,subscriptionId,invoice.user_id,start.getTime(),end.getTime(),parsed.data.reason,revRef,actorId,nowMs);else await cx.query("INSERT INTO subscription_period_revocations(invoice_id,subscription_id,user_id,period_start,period_end,reason,external_refund_reference,revoked_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",[invoiceId,subscriptionId,invoice.user_id,start,end,parsed.data.reason,revRef,actorId,now]);}
+        subscriptionPeriod={subscriptionId,periodStart:startIso,periodEnd:endIso};
+      }else throw new Error("chargeback_invoice_not_supported");
+      if(!Number.isSafeInteger(credits)||credits<0)throw new Error("chargeback_credit_total_invalid");
+      const bal=sqlite?cx.prepare("SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0) AS balance FROM credit_ledger WHERE user_id=?").get(invoice.user_id):(await cx.query("SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type IN ('reserve','purchase_plan') THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1",[invoice.user_id])).rows[0];
+      const available=Number(bal?.balance??0);
+      if(!Number.isSafeInteger(available)||available<0)throw new Error("ledger_balance_invariant_failed");
+      const existingLedger=sqlite?cx.prepare("SELECT id,user_id,type,source,amount,ref_type,ref_id,meta_json FROM credit_ledger WHERE idempotency_key=?").get(lossKey):(await cx.query("SELECT id,user_id,type,source,amount,ref_type,ref_id,meta_json FROM credit_ledger WHERE idempotency_key=$1",[lossKey])).rows[0];
+      let ledgerId=existingLedger?.id??null;
+      if(existingLedger){const lm=parseMeta(existingLedger.meta_json);if(String(existingLedger.user_id)!==String(invoice.user_id)||existingLedger.type!=="adjust_admin"||existingLedger.source!=="admin"||Number(existingLedger.amount)!==-credits||existingLedger.ref_type!=="invoice_chargeback"||String(existingLedger.ref_id)!==invoiceId||lm.externalReference!==parsed.data.externalReference)throw new Error("chargeback_idempotency_conflict");}
+      else if(available>=credits&&credits>0){ledgerId=randomUUID();const lm={actorId,externalReference:parsed.data.externalReference,reason:parsed.data.reason,invoiceId,direction:"chargeback_loss_debit"};if(sqlite){cx.prepare("INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES(?,?,'adjust_admin','admin',?,'invoice_chargeback',?,?,?,?)").run(ledgerId,invoice.user_id,-credits,invoiceId,lossKey,JSON.stringify(lm),nowMs);cx.prepare("UPDATE credit_ledger SET balance_after=? WHERE id=?").run(available-credits,ledgerId);}else{await cx.query("INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'adjust_admin','admin',$3,'invoice_chargeback',$4,$5,$6::jsonb,$7)",[ledgerId,invoice.user_id,-credits,invoiceId,lossKey,JSON.stringify(lm),now]);await cx.query("UPDATE credit_ledger SET balance_after=$1 WHERE id=$2",[available-credits,ledgerId]);}}
+      const pending=credits>0&&!ledgerId;
+      if(sqlite)cx.prepare("UPDATE invoice_financial_cases SET status=?,reason=?,evidence_reference=?,updated_by=?,ledger_id=?,updated_at=? WHERE invoice_id=?").run(pending?"pending_credit_review":"chargeback_lost",parsed.data.reason,parsed.data.evidenceReference??null,actorId,ledgerId,nowMs,invoiceId);
+      else await cx.query("UPDATE invoice_financial_cases SET status=$1,reason=$2,evidence_reference=$3,updated_by=$4,ledger_id=$5,updated_at=$6 WHERE invoice_id=$7",[pending?"pending_credit_review":"chargeback_lost",parsed.data.reason,parsed.data.evidenceReference??null,actorId,ledgerId,now,invoiceId]);
+      const eventId=randomUUID(),eventType=pending?"chargeback_lost":"chargeback_lost";
+      const eventMeta={creditsReversed:ledgerId?credits:0,requiredCredits:credits,availableCredits:available,pendingCreditReview:pending,ledgerId,subscriptionPeriod};
+      if(sqlite)cx.prepare("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES(?,?,?,?,?,?,?,?,?)").run(eventId,invoiceId,eventType,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify(eventMeta),nowMs);
+      else await cx.query("INSERT INTO invoice_financial_case_events(id,invoice_id,event_type,external_reference,reason,evidence_reference,actor_id,metadata_json,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)",[eventId,invoiceId,eventType,parsed.data.externalReference,parsed.data.reason,parsed.data.evidenceReference??null,actorId,JSON.stringify(eventMeta),now]);
+      const auditId=randomUUID(),auditMeta={decision:"lost",externalReference:parsed.data.externalReference,reason:parsed.data.reason,creditsReversed:ledgerId?credits:0,requiredCredits:credits,availableCredits:available,pendingCreditReview:pending,ledgerId,subscriptionPeriod};
+      if(sqlite)cx.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,'invoice',?,?,?)").run(auditId,actorId,pending?"invoice.chargeback_lost_pending_credit_review":"invoice.chargeback_lost","invoice",invoiceId,JSON.stringify(auditMeta),nowMs);
+      else await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,$3,'invoice',$4,$5::jsonb,$6)",[auditId,actorId,pending?"invoice.chargeback_lost_pending_credit_review":"invoice.chargeback_lost",invoiceId,JSON.stringify(auditMeta),now]);
+      return {status:pending?"pending_credit_review":"chargeback_lost",idempotent:Boolean(existingLedger),creditsReversed:ledgerId?credits:0,requiredCredits:credits,availableCredits:available,pendingCreditReview:pending,subscriptionPeriodRevoked:Boolean(subscriptionPeriod)};
+    };
+    const result=isPg()?await tx(cx=>apply(cx,false)):state.sqlite.transaction(()=>apply(state.sqlite,true)).immediate();
+    return c.json({ok:true,invoiceId,decision:parsed.data.decision,...result,...requestId},result.pendingCreditReview?202:200);
+  }catch(error){
+    const code=String((error as Error)?.message??"");
+    const conflict=["invoice_not_paid","invoice_financial_case_conflict","chargeback_case_not_open","chargeback_invoice_not_supported","invoice_credit_metadata_invalid","invoice_credit_grant_mismatch","subscription_refund_period_unverifiable","subscription_refund_subscription_mismatch","subscription_refund_payment_receipt_ambiguous","subscription_refund_payment_receipt_mismatch","subscription_refund_initial_grant_mismatch","subscription_refund_period_invoice_ambiguous","subscription_refund_annual_grant_mismatch","subscription_refund_annual_grant_ambiguous","subscription_refund_revocation_conflict","chargeback_credit_total_invalid","chargeback_idempotency_conflict","ledger_balance_invariant_failed"].includes(code);
+    if(code==="invoice_not_found")return c.json({ok:false,error:code,...requestId},404);
+    if(conflict)return c.json({ok:false,error:code,...requestId},409);
+    throw error;
+  }
+});
+
 admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
