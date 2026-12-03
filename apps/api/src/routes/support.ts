@@ -131,6 +131,7 @@ support.post("/tickets", async (c) => {
   }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const userId = c.get("user").id, now = new Date(), ticketId = randomUUID(), messageId = randomUUID();
+  try {
   if (isPg()) {
     await tx(async (cx) => {
       if (parsed.data.refundRequest) {
@@ -168,6 +169,13 @@ support.post("/tickets", async (c) => {
         createdAt: now.getTime(),
       });
     }).immediate();
+  }
+  } catch (error) {
+    const code = String((error as Error)?.message || "");
+    if (code === "refund_invoice_not_found") return c.json({ ok:false,error:code },404);
+    if (code === "refund_invoice_not_paid") return c.json({ ok:false,error:code },409);
+    if (code === "refund_request_already_open") return c.json({ ok:false,error:code },409);
+    throw error;
   }
   if (!isPg()) {
     await notifyActiveAdmins({
