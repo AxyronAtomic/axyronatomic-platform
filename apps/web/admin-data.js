@@ -362,8 +362,8 @@ async function api(key, o = {}) {
     summaryCache.clear();
     return result;
   }
-  if (key === 'payments' && method === 'POST' && /\\/chargeback$/.test(path)) {
-    const id = path.replace(/^\\//, '').replace(/\\/chargeback$/, '');
+  if (key === 'payments' && method === 'POST' && path.endsWith('/chargeback')) {
+    const id = path.slice(1, -11);
     if (!id || !['open', 'won', 'lost'].includes(String(o.body?.decision || ''))) throw new ApiError(400, 'Decisión o factura no válidas.', 'invalid_input');
     const externalReference = String(o.body?.externalReference || '').trim();
     const reason = String(o.body?.reason || '').trim();
