@@ -42,12 +42,16 @@ export function createQvaPayReconciliationRunner(
   const intervalMs = Number(env.AXYRON_QVAPAY_RECONCILIATION_INTERVAL_MS ?? DEFAULT_INTERVAL_MS);
   const pollDelayMs = Number(env.AXYRON_QVAPAY_RECONCILIATION_POLL_DELAY_MS ?? DEFAULT_POLL_DELAY_MS);
   const batchSize = Number(env.AXYRON_QVAPAY_RECONCILIATION_BATCH_SIZE ?? DEFAULT_BATCH_SIZE);
-  const leaseMs = Math.max(30_000, intervalMs * 2);
+  // A batch is processed sequentially. The lease must cover the worst-case
+  // provider timeout for every claimed invoice, plus DB/webhook settlement time,
+  // otherwise a second replica could reclaim later items while this batch runs.
+  const providerTimeoutMs = 15_000;
+  const leaseMs = Math.max(30_000, intervalMs * 2, batchSize * (providerTimeoutMs + 5_000) + 30_000);
   if (!Number.isSafeInteger(intervalMs) || intervalMs < 15_000 || intervalMs > 3_600_000) throw new Error("invalid_qvapay_reconciliation_interval");
   if (!Number.isSafeInteger(pollDelayMs) || pollDelayMs < 60_000 || pollDelayMs > 86_400_000) throw new Error("invalid_qvapay_reconciliation_poll_delay");
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 50) throw new Error("invalid_qvapay_reconciliation_batch_size");
 
-  const client = new QvaPayClient({ baseUrl: env.QVPAY_API_BASE, auth, timeoutMs: 15_000 });
+  const client = new QvaPayClient({ baseUrl: env.QVPAY_API_BASE, auth, timeoutMs: providerTimeoutMs });
   const owner = "qvapay-reconcile-" + randomUUID();
   let timer: ReturnType<typeof setInterval> | undefined;
   let running = false;
