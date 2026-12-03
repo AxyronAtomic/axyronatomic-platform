@@ -1548,8 +1548,10 @@ async function recordSubscriptionInvoiceRefundPg(cx: any, invoice: any, ticketId
     await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(pendingMeta),invoice.id]);
     await cx.query("UPDATE support_refund_requests SET status='refund_pending_credit_review',external_refund_reference=$1,updated_at=$2 WHERE ticket_id=$3 AND invoice_id=$4",
       [input.externalRefundReference,now,ticketId,invoice.id]);
-    await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice.subscription_refund_pending_credit_review','invoice',$3,$4::jsonb,$5)",
-      [randomUUID(),actorId,invoice.id,JSON.stringify({subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,amountCents:Number(invoice.amount_cents),requiredCredits:totalCredits,availableCredits:available,externalRefundReference:input.externalRefundReference,reason:input.reason}),now]);
+    if (!revocation) {
+      await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice.subscription_refund_pending_credit_review','invoice',$3,$4::jsonb,$5)",
+        [randomUUID(),actorId,invoice.id,JSON.stringify({subscriptionId,periodStart:periodStartIso,periodEnd:periodEndIso,amountCents:Number(invoice.amount_cents),requiredCredits:totalCredits,availableCredits:available,externalRefundReference:input.externalRefundReference,reason:input.reason}),now]);
+    }
     return {idempotent:Boolean(revocation),refundedCredits:0,pendingReview:true,requiredCredits:totalCredits,availableCredits:available,subscriptionPeriodRevoked:true};
   }
   const ledgerId=totalCredits>0?randomUUID():null;
