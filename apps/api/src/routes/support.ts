@@ -194,10 +194,13 @@ support.get("/tickets/:id", async (c) => {
     ? (await pg().query("SELECT id,user_id AS \"userId\",subject,priority,status,created_at AS \"createdAt\",updated_at AS \"updatedAt\" FROM support_tickets WHERE id=$1 AND user_id=$2 LIMIT 1", [id,userId])).rows[0]
     : state.sqlite.prepare("SELECT id,user_id AS userId,subject,priority,status,created_at AS createdAt,updated_at AS updatedAt FROM support_tickets WHERE id=? AND user_id=? LIMIT 1").get(id,userId);
   if (!ticket) return c.json({ ok: false, error: "ticket_not_found" }, 404);
+  const refundRequest = isPg()
+    ? (await pg().query("SELECT invoice_id AS \"invoiceId\",status,request_reason AS \"requestReason\",decision_reason AS \"decisionReason\",decided_at AS \"decidedAt\" FROM support_refund_requests WHERE ticket_id=$1", [id])).rows[0] ?? null
+    : state.sqlite.prepare("SELECT invoice_id AS invoiceId,status,request_reason AS requestReason,decision_reason AS decisionReason,decided_at AS decidedAt FROM support_refund_requests WHERE ticket_id=?").get(id) ?? null;
   const messages = isPg()
     ? (await pg().query("SELECT m.id,m.ticket_id AS \"ticketId\",m.user_id AS \"userId\",u.email AS \"authorEmail\",m.body,m.created_at AS \"createdAt\" FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=$1 AND m.is_internal=FALSE ORDER BY m.created_at ASC", [id])).rows
     : state.sqlite.prepare("SELECT m.id,m.ticket_id AS ticketId,m.user_id AS userId,u.email AS authorEmail,m.body,m.created_at AS createdAt FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=? AND m.is_internal=0 ORDER BY m.created_at ASC").all(id);
-  return c.json({ ok: true, ticket: ticketDto(ticket), messages: messages.map(messageDto) });
+  return c.json({ ok: true, ticket: { ...ticketDto(ticket), refundRequest }, messages: messages.map(messageDto) });
 });
 
 support.post("/tickets/:id/replies", async (c) => {
@@ -360,10 +363,13 @@ adminSupport.get("/tickets/:id", requirePermission("admin:read"), async (c) => {
     ? (await pg().query("SELECT t.id,t.user_id AS \"userId\",u.email,t.subject,t.priority,t.status,t.created_at AS \"createdAt\",t.updated_at AS \"updatedAt\" FROM support_tickets t JOIN users u ON u.id=t.user_id WHERE t.id=$1 LIMIT 1", [id])).rows[0]
     : state.sqlite.prepare("SELECT t.id,t.user_id AS userId,u.email,t.subject,t.priority,t.status,t.created_at AS createdAt,t.updated_at AS updatedAt FROM support_tickets t JOIN users u ON u.id=t.user_id WHERE t.id=? LIMIT 1").get(id);
   if (!ticket) return c.json({ ok: false, error: "ticket_not_found" }, 404);
+  const refundRequest = isPg()
+    ? (await pg().query("SELECT invoice_id AS \"invoiceId\",status,request_reason AS \"requestReason\",decision_reason AS \"decisionReason\",decided_by AS \"decidedBy\",decided_at AS \"decidedAt\",external_refund_reference AS \"externalRefundReference\",refunded_at AS \"refundedAt\" FROM support_refund_requests WHERE ticket_id=$1", [id])).rows[0] ?? null
+    : state.sqlite.prepare("SELECT invoice_id AS invoiceId,status,request_reason AS requestReason,decision_reason AS decisionReason,decided_by AS decidedBy,decided_at AS decidedAt,external_refund_reference AS externalRefundReference,refunded_at AS refundedAt FROM support_refund_requests WHERE ticket_id=?").get(id) ?? null;
   const messages = isPg()
     ? (await pg().query("SELECT m.id,m.ticket_id AS \"ticketId\",m.user_id AS \"userId\",u.email AS \"authorEmail\",m.body,m.is_internal AS \"isInternal\",m.created_at AS \"createdAt\" FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=$1 ORDER BY m.created_at ASC", [id])).rows
     : state.sqlite.prepare("SELECT m.id,m.ticket_id AS ticketId,m.user_id AS userId,u.email AS authorEmail,m.body,m.is_internal AS isInternal,m.created_at AS createdAt FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=? ORDER BY m.created_at ASC").all(id);
-  return c.json({ ok: true, ticket: ticketDto(ticket), messages: messages.map(messageDto) });
+  return c.json({ ok: true, ticket: { ...ticketDto(ticket), refundRequest }, messages: messages.map(messageDto) });
 });
 
 adminSupport.post("/tickets/:id/refund-decision", requirePermission("billing:manage"), async (c) => {
