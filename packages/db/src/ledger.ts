@@ -58,7 +58,7 @@ function insertLedgerRaw(db: AppDb, input: LedgerInput): LedgerResult {
     }
     const now = new Date();
     const id = randomUUID();
-    const delta = CREDIT_TYPES.has(input.type) ? input.amount : input.type === "reserve" ? -input.amount : 0;
+    const delta = CREDIT_TYPES.has(input.type) ? input.amount : (input.type === "reserve" || input.type === "purchase_plan") ? -input.amount : 0;
     const balanceAfter = input.balanceAfter ?? readBalance(db, input.userId) + delta;
     try {
       db.insert(creditLedger).values({ id, userId: input.userId, type: input.type, source: input.source, amount: input.amount, balanceAfter, refType: input.refType, refId: input.refId, idempotencyKey: input.idempotencyKey, metaJson: input.meta ? JSON.stringify(input.meta) : undefined, createdAt: now }).run();
