@@ -991,3 +991,12 @@ Still unverified: concurrent promotional-offer redemption across every payment r
 - The later successful revision changed the helper to return `Promise<void> | void`: PostgreSQL keeps the asynchronous row-lock path, while SQLite validates synchronously. It also removed the three `await` expressions from the synchronous SQLite callbacks. This is a strong source-level explanation for the failed image build, but it is **not a confirmed Railway log diagnosis** because the account still does not expose build logs/RailQL and Railway only reports the generic `BUILD_IMAGE` failure.
 - Current Railway check: `@axyron/api` is online, 1/1 replica running, active deployment `ed8fc125-f7e1-4d2b-86d0-8371d198f4bd` SUCCESS, no active warning/critical notifications, and no pending work. Railway still reports 9 failed deployments in its 24-hour window (including earlier unrelated commits); these historical failures do not mean the current replica is down. The API status is online but the incident counter remains nonzero.
 - RailQL schema/log access was retried and again returned “RailQL is not enabled for this account”. No source changes were made to application code in this follow-up. No tests, typechecks, builds, CI/Actions, manual migrations, or manual deployment were run.
+
+
+### QvaPay paid-webhook replay consistency — 2026-12-03
+
+- Hardened both PostgreSQL and SQLite paths in `apps/api/src/routes/webhooks.ts`: when an invoice is already paid, a repeated `paid` event must still carry the exact invoice amount. If both the original settlement and replay contain `tx_id`, the identifiers must match.
+- Mismatched replays are rejected with `paid_webhook_replay_mismatch` and recorded as `webhook.qvapay.replay_conflict`; they cannot alter the already settled invoice or ledger.
+- This closes a payload-consistency gap in the existing state-based idempotency path. It does **not** add a durable provider-event receipt, and it does not replace provider-side authenticated reconciliation.
+- QvaPay live transaction evidence, provider reconciliation, durable event receipt, out-of-order event policy, and PostgreSQL/SQLite concurrency validation remain open.
+- No tests, typechecks, builds, CI/Actions, production payment calls, manual migrations, or manual deployments were run.
