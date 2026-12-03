@@ -1506,6 +1506,9 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
           throw new Error("invoice_refund_not_supported");
         }
         if (invoice.status !== "paid") throw new Error("invoice_not_paid");
+        if (String(invoice.currency).toUpperCase() !== "USD" || !Number.isSafeInteger(Number(invoice.amount_cents)) || Number(invoice.amount_cents) <= 0) {
+          throw new Error("invoice_refund_amount_not_supported");
+        }
         const invoiceMeta = parseMeta(invoice.meta_json);
         const credits = Number(invoiceMeta.credits ?? invoiceMeta.expectedCredits);
         if (!Number.isSafeInteger(credits) || credits <= 0) throw new Error("invoice_credit_metadata_invalid");
@@ -1571,7 +1574,8 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
             amountCents: Number(invoice.amount_cents),
           },
         };
-        await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(updatedMeta), invoiceId]);
+        const invoiceUpdate = await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(updatedMeta), invoiceId]);
+        if (invoiceUpdate.rowCount !== 1) throw new Error("invoice_refund_state_conflict");
         await cx.query(
           `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
            VALUES($1,$2,'invoice.refund_recorded','invoice',$3,$4::jsonb,$5)`,
@@ -1592,6 +1596,9 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
           throw new Error("invoice_refund_not_supported");
         }
         if (invoice.status !== "paid") throw new Error("invoice_not_paid");
+        if (String(invoice.currency).toUpperCase() !== "USD" || !Number.isSafeInteger(Number(invoice.amount_cents)) || Number(invoice.amount_cents) <= 0) {
+          throw new Error("invoice_refund_amount_not_supported");
+        }
         const invoiceMeta = parseMeta(invoice.meta_json);
         const credits = Number(invoiceMeta.credits ?? invoiceMeta.expectedCredits);
         if (!Number.isSafeInteger(credits) || credits <= 0) throw new Error("invoice_credit_metadata_invalid");
@@ -1651,8 +1658,9 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
             amountCents: Number(invoice.amount_cents),
           },
         };
-        state.sqlite.prepare("UPDATE invoices SET meta_json=? WHERE id=? AND status='paid'")
+        const invoiceUpdate = state.sqlite.prepare("UPDATE invoices SET meta_json=? WHERE id=? AND status='paid'")
           .run(JSON.stringify(updatedMeta), invoiceId);
+        if (Number(invoiceUpdate.changes ?? 0) !== 1) throw new Error("invoice_refund_state_conflict");
         state.sqlite.prepare(
           `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
            VALUES(?,?,'invoice.refund_recorded','invoice',?,?,?)`,
@@ -1672,6 +1680,7 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
       : code === "refund_credit_balance_insufficient" ? 409
       : code === "invoice_refund_not_supported" || code === "invoice_not_paid"
         || code === "invoice_credit_metadata_invalid" || code === "invoice_credit_grant_mismatch"
+        || code === "invoice_refund_amount_not_supported" || code === "invoice_refund_state_conflict"
         || code === "refund_idempotency_payload_mismatch" ? 409 : 500;
     if (status === 500) throw error;
     return c.json({ ok: false, error: code, ...requestId }, status);
