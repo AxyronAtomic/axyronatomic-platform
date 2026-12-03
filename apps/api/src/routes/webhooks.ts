@@ -439,7 +439,12 @@ webhooks.post("/qvapay", async (c) => {
       if (!current || current.providerInvoiceId !== providerInvoiceId || current.id !== remoteId) {
         throw new Error("invoice_correlation_changed");
       }
-      if (current.status !== "pending") return current.status;
+      if (current.status !== "pending") {
+        if (!recordQvaPayEventSqlite(state.sqlite, { providerInvoiceId, status, payloadHash: eventPayloadHash, invoiceId: String(current.id), outcome: `terminal_${current.status}` })) {
+          throw new Error("webhook_event_replay_mismatch");
+        }
+        return current.status;
+      }
       const updated = state.db.update(invoices).set({ status: "canceled" })
         .where(and(eq(invoices.id, current.id), eq(invoices.status, "pending"))).run();
       if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("invoice_cancellation_state_conflict");
