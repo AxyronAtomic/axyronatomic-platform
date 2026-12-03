@@ -2053,6 +2053,23 @@ admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c
 });
 
 
+admin.get("/financial-cases", requirePermission("billing:manage"), async (c) => {
+  const rawLimit=Number(c.req.query("limit")||100);
+  if(!Number.isInteger(rawLimit)||rawLimit<1||rawLimit>200)return c.json({ok:false,error:"invalid_limit"},400);
+  const cases=isPg()
+    ? (await pg().query(`SELECT f.invoice_id AS "invoiceId",f.case_type AS "caseType",f.status,
+        f.external_reference AS "externalReference",f.reason,f.evidence_reference AS "evidenceReference",
+        f.ledger_id AS "ledgerId",f.updated_at AS "updatedAt",
+        (SELECT COUNT(*)::int FROM invoice_financial_case_events ev WHERE ev.invoice_id=f.invoice_id) AS "eventCount"
+       FROM invoice_financial_cases f ORDER BY f.updated_at DESC LIMIT $1`,[rawLimit])).rows
+    : state.sqlite.prepare(`SELECT f.invoice_id AS invoiceId,f.case_type AS caseType,f.status,
+        f.external_reference AS externalReference,f.reason,f.evidence_reference AS evidenceReference,
+        f.ledger_id AS ledgerId,f.updated_at AS updatedAt,
+        (SELECT COUNT(*) FROM invoice_financial_case_events ev WHERE ev.invoice_id=f.invoice_id) AS eventCount
+       FROM invoice_financial_cases f ORDER BY f.updated_at DESC LIMIT ?`).all(rawLimit);
+  return c.json({ok:true,cases});
+});
+
 admin.get("/invoices/:id/financial-case", requirePermission("billing:manage"), async (c) => {
   const invoiceId=c.req.param("id");
   if(!z.string().uuid().safeParse(invoiceId).success)return c.json({ok:false,error:"invalid_input"},400);
