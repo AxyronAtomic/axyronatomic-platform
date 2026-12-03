@@ -1456,6 +1456,241 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
   return c.json({ ok: true, idempotent: deduped });
 });
 
+
+admin.post("/invoices/:id/refund", requirePermission("billing:manage"), async (c) => {
+  const invoiceId = c.req.param("id");
+  const rid = c.res.headers.get("x-request-id");
+  const requestId = rid ? { requestId: rid } : {};
+  if (!z.string().uuid().safeParse(invoiceId).success) {
+    return c.json({ ok: false, error: "invalid_input", ...requestId }, 400);
+  }
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) {
+    return bodyRes.error === "payload_too_large"
+      ? jsonErrorResponse(c, bodyRes.error)
+      : c.json({ ok: false, error: "invalid_input", ...requestId }, 400);
+  }
+  const parsed = z.object({
+    externalRefundReference: z.string().trim().min(6).max(200),
+    reason: z.string().trim().min(3).max(500),
+  }).strict().safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...requestId }, 400);
+
+  const actorId = c.get("user").id;
+  const now = new Date();
+  const idempotencyKey = `invoice-refund:${invoiceId}`;
+  const refundLedgerId = randomUUID();
+  const metadata = {
+    reason: parsed.data.reason,
+    externalRefundReference: parsed.data.externalRefundReference,
+    actorId,
+    invoiceId,
+    direction: "refund_debit",
+  };
+  const parseMeta = (value: unknown): Record<string, any> => {
+    if (value && typeof value === "object") return value as Record<string, any>;
+    if (typeof value === "string" && value) {
+      try { const parsedMeta = JSON.parse(value); return parsedMeta && typeof parsedMeta === "object" ? parsedMeta : {}; }
+      catch { return {}; }
+    }
+    return {};
+  };
+  const isMatchingReplay = (entry: any) => {
+    const oldMeta = parseMeta(entry.meta_json ?? entry.metaJson);
+    return String(entry.user_id ?? entry.userId) === String(entry.userIdExpected)
+      && entry.type === "adjust_admin"
+      && entry.source === "admin"
+      && Number(entry.amount) === -Number(entry.originalCredits)
+      && entry.ref_type === "invoice_refund"
+      && String(entry.ref_id) === invoiceId
+      && oldMeta.actorId === actorId
+      && oldMeta.reason === parsed.data.reason
+      && oldMeta.externalRefundReference === parsed.data.externalRefundReference;
+  };
+
+  try {
+    let result: { idempotent: boolean; refundedCredits: number };
+    if (isPg()) {
+      result = await tx(async (cx) => {
+        const locked = await cx.query("SELECT * FROM invoices WHERE id=$1 FOR UPDATE", [invoiceId]);
+        const invoice = locked.rows[0];
+        if (!invoice) throw new Error("invoice_not_found");
+        if (invoice.kind !== "credits" || invoice.provider !== "qvapay" || !invoice.provider_invoice_id) {
+          throw new Error("invoice_refund_not_supported");
+        }
+        if (invoice.status !== "paid") throw new Error("invoice_not_paid");
+        const invoiceMeta = parseMeta(invoice.meta_json);
+        const credits = Number(invoiceMeta.credits ?? invoiceMeta.expectedCredits);
+        if (!Number.isSafeInteger(credits) || credits <= 0) throw new Error("invoice_credit_metadata_invalid");
+
+        const account = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [invoice.user_id]);
+        if (account.rowCount !== 1) throw new Error("invoice_user_not_found");
+
+        const existing = (await cx.query(
+          "SELECT id,user_id,type,source,amount,ref_type,ref_id,meta_json FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1",
+          [idempotencyKey],
+        )).rows[0];
+        if (existing) {
+          const oldMeta = parseMeta(existing.meta_json);
+          if (String(existing.user_id) !== String(invoice.user_id) || existing.type !== "adjust_admin"
+            || existing.source !== "admin" || Number(existing.amount) !== -credits
+            || existing.ref_type !== "invoice_refund" || String(existing.ref_id) !== invoiceId
+            || oldMeta.actorId !== actorId || oldMeta.reason !== parsed.data.reason
+            || oldMeta.externalRefundReference !== parsed.data.externalRefundReference) {
+            throw new Error("refund_idempotency_payload_mismatch");
+          }
+          return { idempotent: true, refundedCredits: credits };
+        }
+
+        const grant = (await cx.query(
+          "SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1",
+          [`qvapay:${invoice.provider_invoice_id}`],
+        )).rows[0];
+        if (!grant || String(grant.user_id) !== String(invoice.user_id) || grant.type !== "grant_purchase"
+          || grant.source !== "purchase" || Number(grant.amount) !== credits
+          || grant.ref_type !== "invoice" || String(grant.ref_id) !== invoiceId) {
+          throw new Error("invoice_credit_grant_mismatch");
+        }
+
+        const balance = await cx.query(
+          `SELECT COALESCE(SUM(CASE
+             WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
+             WHEN type IN ('reserve','purchase_plan') THEN -amount
+             ELSE 0 END),0)::bigint AS balance
+           FROM credit_ledger WHERE user_id=$1`,
+          [invoice.user_id],
+        );
+        const available = Number(balance.rows[0]?.balance ?? 0);
+        if (!Number.isSafeInteger(available) || available < credits) throw new Error("refund_credit_balance_insufficient");
+
+        await cx.query(
+          `INSERT INTO credit_ledger
+            (id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,meta_json,created_at)
+           VALUES($1,$2,'adjust_admin','admin',$3,'invoice_refund',$4,$5,$6::jsonb,$7)`,
+          [refundLedgerId, invoice.user_id, -credits, invoiceId, idempotencyKey, JSON.stringify(metadata), now],
+        );
+        const balanceAfter = available - credits;
+        await cx.query("UPDATE credit_ledger SET balance_after=$1 WHERE id=$2", [balanceAfter, refundLedgerId]);
+        const updatedMeta = {
+          ...invoiceMeta,
+          refund: {
+            status: "recorded_externally",
+            reference: parsed.data.externalRefundReference,
+            reason: parsed.data.reason,
+            actorId,
+            recordedAt: now.toISOString(),
+            ledgerId: refundLedgerId,
+            creditsReversed: credits,
+            amountCents: Number(invoice.amount_cents),
+          },
+        };
+        await cx.query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND status='paid'", [JSON.stringify(updatedMeta), invoiceId]);
+        await cx.query(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+           VALUES($1,$2,'invoice.refund_recorded','invoice',$3,$4::jsonb,$5)`,
+          [randomUUID(), actorId, invoiceId, JSON.stringify({
+            userId: invoice.user_id, provider: invoice.provider, amountCents: Number(invoice.amount_cents),
+            creditsReversed: credits, originalGrantLedgerId: grant.id, refundLedgerId,
+            externalRefundReference: parsed.data.externalRefundReference, reason: parsed.data.reason,
+            idempotencyKey,
+          }), now],
+        );
+        return { idempotent: false, refundedCredits: credits };
+      });
+    } else {
+      result = state.sqlite.transaction(() => {
+        const invoice = state.sqlite.prepare("SELECT * FROM invoices WHERE id=?").get(invoiceId) as any;
+        if (!invoice) throw new Error("invoice_not_found");
+        if (invoice.kind !== "credits" || invoice.provider !== "qvapay" || !invoice.provider_invoice_id) {
+          throw new Error("invoice_refund_not_supported");
+        }
+        if (invoice.status !== "paid") throw new Error("invoice_not_paid");
+        const invoiceMeta = parseMeta(invoice.meta_json);
+        const credits = Number(invoiceMeta.credits ?? invoiceMeta.expectedCredits);
+        if (!Number.isSafeInteger(credits) || credits <= 0) throw new Error("invoice_credit_metadata_invalid");
+        const account = state.sqlite.prepare("SELECT id FROM users WHERE id=?").get(invoice.user_id);
+        if (!account) throw new Error("invoice_user_not_found");
+
+        const existing = state.sqlite.prepare(
+          "SELECT id,user_id,type,source,amount,ref_type,ref_id,meta_json FROM credit_ledger WHERE idempotency_key=? LIMIT 1",
+        ).get(idempotencyKey) as any;
+        if (existing) {
+          const oldMeta = parseMeta(existing.meta_json);
+          if (String(existing.user_id) !== String(invoice.user_id) || existing.type !== "adjust_admin"
+            || existing.source !== "admin" || Number(existing.amount) !== -credits
+            || existing.ref_type !== "invoice_refund" || String(existing.ref_id) !== invoiceId
+            || oldMeta.actorId !== actorId || oldMeta.reason !== parsed.data.reason
+            || oldMeta.externalRefundReference !== parsed.data.externalRefundReference) {
+            throw new Error("refund_idempotency_payload_mismatch");
+          }
+          return { idempotent: true, refundedCredits: credits };
+        }
+
+        const grant = state.sqlite.prepare(
+          "SELECT id,user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=? LIMIT 1",
+        ).get(`qvapay:${invoice.provider_invoice_id}`) as any;
+        if (!grant || String(grant.user_id) !== String(invoice.user_id) || grant.type !== "grant_purchase"
+          || grant.source !== "purchase" || Number(grant.amount) !== credits
+          || grant.ref_type !== "invoice" || String(grant.ref_id) !== invoiceId) {
+          throw new Error("invoice_credit_grant_mismatch");
+        }
+
+        const balanceRow = state.sqlite.prepare(
+          `SELECT COALESCE(SUM(CASE
+             WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
+             WHEN type IN ('reserve','purchase_plan') THEN -amount
+             ELSE 0 END),0) AS balance
+           FROM credit_ledger WHERE user_id=?`,
+        ).get(invoice.user_id) as any;
+        const available = Number(balanceRow?.balance ?? 0);
+        if (!Number.isSafeInteger(available) || available < credits) throw new Error("refund_credit_balance_insufficient");
+
+        state.sqlite.prepare(
+          `INSERT INTO credit_ledger
+            (id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,meta_json,created_at)
+           VALUES(?,?,'adjust_admin','admin',?,'invoice_refund',?,?,?,?)`,
+        ).run(refundLedgerId, invoice.user_id, -credits, invoiceId, idempotencyKey, JSON.stringify(metadata), now.getTime());
+        state.sqlite.prepare("UPDATE credit_ledger SET balance_after=? WHERE id=?").run(available - credits, refundLedgerId);
+        const updatedMeta = {
+          ...invoiceMeta,
+          refund: {
+            status: "recorded_externally",
+            reference: parsed.data.externalRefundReference,
+            reason: parsed.data.reason,
+            actorId,
+            recordedAt: now.toISOString(),
+            ledgerId: refundLedgerId,
+            creditsReversed: credits,
+            amountCents: Number(invoice.amount_cents),
+          },
+        };
+        state.sqlite.prepare("UPDATE invoices SET meta_json=? WHERE id=? AND status='paid'")
+          .run(JSON.stringify(updatedMeta), invoiceId);
+        state.sqlite.prepare(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+           VALUES(?,?,'invoice.refund_recorded','invoice',?,?,?)`,
+        ).run(randomUUID(), actorId, invoiceId, JSON.stringify({
+          userId: invoice.user_id, provider: invoice.provider, amountCents: Number(invoice.amount_cents),
+          creditsReversed: credits, originalGrantLedgerId: grant.id, refundLedgerId,
+          externalRefundReference: parsed.data.externalRefundReference, reason: parsed.data.reason,
+          idempotencyKey,
+        }), now.getTime());
+        return { idempotent: false, refundedCredits: credits };
+      }).immediate();
+    }
+    return c.json({ ok: true, ...result, invoiceId, refundReference: parsed.data.externalRefundReference, ...requestId });
+  } catch (error) {
+    const code = String((error as Error)?.message ?? "");
+    const status = code === "invoice_not_found" || code === "invoice_user_not_found" ? 404
+      : code === "refund_credit_balance_insufficient" ? 409
+      : code === "invoice_refund_not_supported" || code === "invoice_not_paid"
+        || code === "invoice_credit_metadata_invalid" || code === "invoice_credit_grant_mismatch"
+        || code === "refund_idempotency_payload_mismatch" ? 409 : 500;
+    if (status === 500) throw error;
+    return c.json({ ok: false, error: code, ...requestId }, status);
+  }
+});
+
 admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
