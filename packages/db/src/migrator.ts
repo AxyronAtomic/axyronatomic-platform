@@ -963,7 +963,6 @@ WHERE NOT EXISTS (
 );
 `) },
 ];
-];
 
 export function migrateAee(sqlite: Database.Database) {
   sqlite.exec(AEE_DDL);
