@@ -89,3 +89,5 @@ No plan's agent/skill/tool matrix should be populated until the exact catalog an
 - The password registration and login paths and OAuth account completion assign or restore Free within their account/session transaction.
 - When a paid subscription is confirmed, the Free subscription is expired in the same settlement transaction. Admin assignment of an active paid subscription does the same.
 - No tests, typechecks, or manual deployment actions were run in this work segment. The repository's Railway automatic deployment workflow remains the configured delivery path.
+
+- Core now checks the plan's agent and skill rules before catalog skill dispatch, then checks the exact agent/skill/tool/action/resource grant and tool risk at the executor boundary. Missing policy or a risk mismatch fails closed.
