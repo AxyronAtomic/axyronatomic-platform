@@ -85,7 +85,7 @@ export function createQvaPayReconciliationRunner(
            AND i.provider='qvapay' AND i.status='paid'`,
       );
       const claimed = await cx.query(`
-        `WITH candidates AS (
+        WITH candidates AS (
            SELECT s.invoice_id
            FROM qvapay_reconciliation_state s
            JOIN invoices i ON i.id=s.invoice_id
