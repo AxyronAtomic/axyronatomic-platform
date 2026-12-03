@@ -193,6 +193,7 @@ coreAdmin.put("/plan-policies/:planId", async (c) => {
     reason: z.string().trim().min(1).max(500),
   }).strict().safeParse(body.data);
   if (!parsed.success || !planId || planId.length > 128) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (planId === FREE_PLAN_ID && parsed.data.capabilities.length > 0) return c.json({ ok: false, error: "free_plan_core_forbidden" }, 409);
   const seen = new Set<string>();
   for (const rule of parsed.data.capabilities) {
     const key = rule.subjectType + ":" + rule.subjectId;
