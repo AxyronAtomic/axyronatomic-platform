@@ -899,3 +899,16 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Updated `docs/CORE_ENTITLEMENT_POLICY.md` with the implemented behavior and boundaries.
 - **No tests, typechecks, or builds were run.** The configured Railway automatic deployment path remains in effect; no manual deployment action was requested or performed.
 - **Still open:** restore Free immediately on paid cancellation/expiry without waiting for the next successful login; synchronize the authoritative Core runtime catalog; enforce the plan ceiling at every agent/skill/tool dispatch; and connect usage limits to durable service-boundary accounting. Do not populate plan capability matrices with guessed catalog IDs or tiers.
+
+
+### Cyber-Core entitlement catalog and dispatch enforcement — 2026-12-03
+
+- Generated a versioned Platform catalog snapshot directly from Cyber-Core's `AgentRegistry`, `ToolCatalogRegistry`, `AGENT_CATALOG`, explicit skill-tool declarations, and `tool_risk` source at Core commit `4331c07dca80906b674f581d3399fc4f9b913652`.
+- Snapshot content: 80 agents, 400 skills, 70 tools; 394 skills have explicit tool declarations and 6 remain review-required. Tool risk inventory: 48 read-only, 3 mutating, 19 active-external, 0 unclassified.
+- Added PostgreSQL migration `0044_core_catalog_registry.sql` and SQLite migration `0044_core_catalog_registry`.
+- Added authenticated admin catalog read endpoint `GET /api/admin/core/catalog`.
+- Plan policies and user overrides now validate subject IDs against the catalog and reject review-required skills and unclassified tools.
+- Capability grant creation now validates the exact agent → skill → tool relationship and catalog risk. Mutating/active-external tools require `controlled_write` and human approval.
+- Cyber-Core now checks agent and skill plan permissions before catalog skill dispatch. The executor also binds grant risk to the local tool-risk catalog and denies mismatches/unknown tools.
+- **No tests, typechecks, or builds were run.** Railway automatic deployment remains configured by the project owner; no manual deployment step was requested.
+- **Still open:** this is a versioned cross-repository snapshot, not a live feed; synchronize on Core catalog changes. Existing historical grants are not migrated/reclassified automatically. Usage quotas (period counters, credits/model cost, storage/retention, concurrency, advanced security) remain stored but not enforced at their service boundaries. The special Platform inference agent is not part of the 80-agent catalog and needs an explicit, reviewed entitlement mapping before relying on direct-agent plan rules.
