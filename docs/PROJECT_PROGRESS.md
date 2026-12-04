@@ -1255,3 +1255,13 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - La tabla de instalaciones incorpora acción de revocación solo para instalaciones activas; las ya revocadas no ofrecen esa acción.
 - No se implementó emisión/renovación manual de licencias firmadas: el backend actual no expone una operación administrativa segura para emitir leases o renovar suscripciones. No se debe simular con cambios de estado de instalación.
 - No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway.
+
+
+### Panel administrativo Cyber Core — auditoría y estado de entitlement por instalación — 2026-12-04
+
+- Se añadió `GET /admin/core/audit`, con paginación y filtros por acción/texto, limitado a acciones `core.*`. Devuelve actor, cuenta objetivo, motivo y metadatos; la consulta es de solo lectura y está protegida por el permiso administrativo existente.
+- La interfaz muestra historial de cambios de derechos, políticas de plan/usuario y revocaciones de instalaciones, con búsqueda por correo/UUID/acción y paginación.
+- El inventario de instalaciones ahora incorpora el plan asociado, estado de la suscripción y fin del período facturado para distinguir instalación registrada de entitlement comercial vigente. Estos datos describen la suscripción; no prueban que un lease firmado siga instalado o vigente localmente.
+- La emisión de leases sigue ligada al endpoint autenticado de la propia instalación y a la comprobación de suscripción activa. No se agregó emisión administrativa arbitraria: el administrador no debe fabricar una licencia para un dispositivo sin el flujo de autenticación y propiedad del usuario.
+- El diseño actual no conserva un registro persistente de cada token de lease emitido; el panel no afirma mostrar tokens activos ni renovaciones ya firmadas. La gestión individual de leases requiere un diseño de registro/revocación criptográfica y compatibilidad del runtime local.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway.
