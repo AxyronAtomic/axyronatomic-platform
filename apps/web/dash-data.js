@@ -174,7 +174,7 @@ async function api(key, o = {}) {
     const s = await firstSubscription();
     if (!s) return { plan: 'Sin suscripción', price: null, currency: 'USD', period: '', status: 'Inactiva', start: null, renewal: null, credits: null, core: '—', id: null };
     return {
-      id: s.id, plan: s.plan_name || s.planName || s.plan_id || s.planId || '',
+      id: s.id, planId: s.plan_id || s.planId || '', plan: s.plan_name || s.planName || s.plan_id || s.planId || '',
       price: Number(s.price_cents ?? s.priceCents ?? 0) / 100,
       currency: s.currency || 'USD', period: s.interval || 'mensual', status: s.status,
       start: s.created_at || s.createdAt || null,
@@ -301,10 +301,17 @@ async function api(key, o = {}) {
       authorized: x.status === 'active'
     })) };
     return {
-      vcpu: null, ram: null, storage: null, used: {},
-      installerUrl: '', activations: { used: installs.length, max: r.maxDevices ?? null },
-      instances: installs.map(x => ({ id: x.id, name: x.device_name || x.deviceName || x.device_id || x.deviceId, status: x.status })),
-      licenses: r.status === 'active' ? [{ id: r.subscriptionId, key: 'Validada por servidor', expires: r.expiresAt, status: 'Válida' }] : []
+      status: r.status || 'unavailable',
+      reason: r.reason || null,
+      planId: r.planId || null,
+      subscriptionId: r.subscriptionId || null,
+      expiresAt: r.expiresAt || null,
+      maxDevices: Number.isFinite(Number(r.maxDevices)) ? Number(r.maxDevices) : null,
+      offlineGraceHours: Number.isFinite(Number(r.offlineGraceHours)) ? Number(r.offlineGraceHours) : null,
+      installerUrl: '',
+      activations: { used: installs.filter(x => x.status === 'active').length, max: Number.isFinite(Number(r.maxDevices)) ? Number(r.maxDevices) : null },
+      instances: installs.map(x => ({ id: x.id, name: x.device_name || x.deviceName || x.device_id || x.deviceId, platform: x.platform || '—', version: x.core_version || x.coreVersion || '—', last: x.last_seen_at || x.lastSeenAt || x.created_at || x.createdAt, status: x.status })),
+      licenses: r.status === 'active' ? [{ id: r.subscriptionId, key: r.subscriptionId, expires: r.expiresAt, status: 'Activa' }] : []
     };
   }
   if (key === 'account') {
