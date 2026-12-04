@@ -170,8 +170,8 @@ core.post("/oauth/token", async (c) => {
     if (isPg()) {
       userId = await tx(async (cx) => {
         const row = (await cx.query(
-          \`SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
-           WHERE code_hash=$1 AND expires_at>$2 AND used_at IS NULL LIMIT 1 FOR UPDATE\`,
+          `SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
+           WHERE code_hash=$1 AND expires_at>$2 AND used_at IS NULL LIMIT 1 FOR UPDATE`,
           [codeHash, now],
         )).rows[0];
         if (!row || row.redirect_uri !== parsed.data.redirectUri || row.code_challenge !== challenge) return null;
@@ -181,14 +181,14 @@ core.post("/oauth/token", async (c) => {
         );
         if (consumed.rowCount !== 1) return null;
         await cx.query(
-          \`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type)
-           VALUES($1,$2,$3,$4,$5,'core_service')\`,
+          `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type)
+           VALUES($1,$2,$3,$4,$5,'core_service')`,
           [sessionId, row.user_id, hashToken(accessToken), accessExpiresAt, now],
         );
         await cx.query(
-          \`INSERT INTO core_service_refresh_tokens
+          `INSERT INTO core_service_refresh_tokens
            (id,family_id,user_id,session_id,token_hash,expires_at,created_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7)\`,
+           VALUES($1,$2,$3,$4,$5,$6,$7)`,
           [refreshId, familyId, row.user_id, sessionId, hashToken(refreshToken), refreshExpiresAt, now],
         );
         return String(row.user_id);
@@ -196,8 +196,8 @@ core.post("/oauth/token", async (c) => {
     } else {
       userId = state.sqlite.transaction(() => {
         const row = state.sqlite.prepare(
-          \`SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
-           WHERE code_hash=? AND expires_at>? AND used_at IS NULL LIMIT 1\`,
+          `SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
+           WHERE code_hash=? AND expires_at>? AND used_at IS NULL LIMIT 1`,
         ).get(codeHash, now.getTime()) as any;
         if (!row || row.redirect_uri !== parsed.data.redirectUri || row.code_challenge !== challenge) return null;
         const consumed = state.sqlite.prepare(
@@ -205,13 +205,13 @@ core.post("/oauth/token", async (c) => {
         ).run(now.getTime(), row.id);
         if (Number(consumed.changes) !== 1) return null;
         state.sqlite.prepare(
-          \`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type)
-           VALUES(?,?,?,?,?,'core_service')\`,
+          `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type)
+           VALUES(?,?,?,?,?,'core_service')`,
         ).run(sessionId, row.user_id, hashToken(accessToken), accessExpiresAt.getTime(), now.getTime());
         state.sqlite.prepare(
-          \`INSERT INTO core_service_refresh_tokens
+          `INSERT INTO core_service_refresh_tokens
            (id,family_id,user_id,session_id,token_hash,expires_at,created_at)
-           VALUES(?,?,?,?,?,?,?)\`,
+           VALUES(?,?,?,?,?,?,?)`,
         ).run(refreshId, familyId, row.user_id, sessionId, hashToken(refreshToken), refreshExpiresAt.getTime(), now.getTime());
         return String(row.user_id);
       }).immediate();
@@ -247,8 +247,8 @@ core.post("/oauth/refresh", async (c) => {
     const outcome = isPg()
       ? await tx(async (cx) => {
           const current = (await cx.query(
-            \`SELECT id,family_id,user_id,session_id,installation_id,expires_at,used_at,revoked_at
-             FROM core_service_refresh_tokens WHERE token_hash=$1 LIMIT 1 FOR UPDATE\`,
+            `SELECT id,family_id,user_id,session_id,installation_id,expires_at,used_at,revoked_at
+             FROM core_service_refresh_tokens WHERE token_hash=$1 LIMIT 1 FOR UPDATE`,
             [tokenHash],
           )).rows[0];
           if (!current) return { status: "invalid" as const };
@@ -271,13 +271,13 @@ core.post("/oauth/refresh", async (c) => {
           )).rows[0];
           if (!installation) return { status: "invalid" as const };
           const entitlement = (await cx.query(
-            \`SELECT s.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+            `SELECT s.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
              JOIN core_plan_entitlements e ON e.plan_id=p.id AND e.enabled=true
              WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>$2
                AND p.id<>$3 AND NOT EXISTS (
                  SELECT 1 FROM subscription_period_revocations r
                  WHERE r.subscription_id=s.id AND $2>=r.period_start AND $2<r.period_end
-               ) ORDER BY s.current_period_end DESC LIMIT 1\`,
+               ) ORDER BY s.current_period_end DESC LIMIT 1`,
             [current.user_id, now, FREE_PLAN_ID],
           )).rows[0];
           if (!entitlement) return { status: "inactive" as const };
@@ -287,14 +287,14 @@ core.post("/oauth/refresh", async (c) => {
             [current.id, now],
           );
           await cx.query(
-            \`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type,core_installation_id)
-             VALUES($1,$2,$3,$4,$5,'core_service',$6)\`,
+            `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type,core_installation_id)
+             VALUES($1,$2,$3,$4,$5,'core_service',$6)`,
             [nextSessionId, current.user_id, hashToken(accessToken), accessExpiresAt, now, parsed.data.installationId],
           );
           await cx.query(
-            \`INSERT INTO core_service_refresh_tokens
+            `INSERT INTO core_service_refresh_tokens
              (id,family_id,user_id,session_id,installation_id,token_hash,expires_at,created_at)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8)\`,
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
             [nextRefreshId, current.family_id, current.user_id, nextSessionId, parsed.data.installationId, hashToken(nextRefreshToken), refreshExpiresAt, now],
           );
           await cx.query("UPDATE core_service_refresh_tokens SET replaced_by=$2 WHERE id=$1", [current.id, nextRefreshId]);
@@ -302,8 +302,8 @@ core.post("/oauth/refresh", async (c) => {
         })
       : state.sqlite.transaction(() => {
           const current = state.sqlite.prepare(
-            \`SELECT id,family_id,user_id,session_id,installation_id,expires_at,used_at,revoked_at
-             FROM core_service_refresh_tokens WHERE token_hash=? LIMIT 1\`,
+            `SELECT id,family_id,user_id,session_id,installation_id,expires_at,used_at,revoked_at
+             FROM core_service_refresh_tokens WHERE token_hash=? LIMIT 1`,
           ).get(tokenHash) as any;
           if (!current) return { status: "invalid" as const };
           if (current.used_at || current.revoked_at) {
@@ -322,13 +322,13 @@ core.post("/oauth/refresh", async (c) => {
           ).get(parsed.data.installationId, current.user_id);
           if (!installation) return { status: "invalid" as const };
           const entitlement = state.sqlite.prepare(
-            \`SELECT s.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+            `SELECT s.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
              JOIN core_plan_entitlements e ON e.plan_id=p.id AND e.enabled=1
              WHERE s.user_id=? AND s.status='active' AND s.current_period_end>?
                AND p.id<>? AND NOT EXISTS (
                  SELECT 1 FROM subscription_period_revocations r
                  WHERE r.subscription_id=s.id AND ? >= r.period_start AND ? < r.period_end
-               ) ORDER BY s.current_period_end DESC LIMIT 1\`,
+               ) ORDER BY s.current_period_end DESC LIMIT 1`,
           ).get(current.user_id, now.getTime(), FREE_PLAN_ID, now.getTime(), now.getTime());
           if (!entitlement) return { status: "inactive" as const };
           state.sqlite.prepare("UPDATE sessions SET revoked_at=? WHERE id=? AND revoked_at IS NULL").run(now.getTime(), current.session_id);
@@ -336,13 +336,13 @@ core.post("/oauth/refresh", async (c) => {
             "UPDATE core_service_refresh_tokens SET used_at=?,revoked_at=? WHERE id=? AND used_at IS NULL",
           ).run(now.getTime(), now.getTime(), current.id);
           state.sqlite.prepare(
-            \`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type,core_installation_id)
-             VALUES(?,?,?,?,?,'core_service',?)\`,
+            `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type,core_installation_id)
+             VALUES(?,?,?,?,?,'core_service',?)`,
           ).run(nextSessionId, current.user_id, hashToken(accessToken), accessExpiresAt.getTime(), now.getTime(), parsed.data.installationId);
           state.sqlite.prepare(
-            \`INSERT INTO core_service_refresh_tokens
+            `INSERT INTO core_service_refresh_tokens
              (id,family_id,user_id,session_id,installation_id,token_hash,expires_at,created_at)
-             VALUES(?,?,?,?,?,?,?,?)\`,
+             VALUES(?,?,?,?,?,?,?,?)`,
           ).run(nextRefreshId, current.family_id, current.user_id, nextSessionId, parsed.data.installationId, hashToken(nextRefreshToken), refreshExpiresAt.getTime(), now.getTime());
           state.sqlite.prepare("UPDATE core_service_refresh_tokens SET replaced_by=? WHERE id=?").run(nextRefreshId, current.id);
           return { status: "ok" as const };
