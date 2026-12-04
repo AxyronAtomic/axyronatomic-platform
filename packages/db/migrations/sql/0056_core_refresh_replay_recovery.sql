@@ -4,5 +4,3 @@ ALTER TABLE core_service_refresh_tokens
   ADD COLUMN IF NOT EXISTS rotation_request_id text;
 ALTER TABLE core_service_refresh_tokens
   ADD COLUMN IF NOT EXISTS rotation_response_ciphertext text;
-CREATE UNIQUE INDEX IF NOT EXISTS core_service_refresh_rotation_request_idx
-  ON core_service_refresh_tokens(id,rotation_request_id);
