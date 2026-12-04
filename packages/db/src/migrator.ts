@@ -1202,6 +1202,28 @@ UPDATE core_installations
 SET revocation_source='unknown'
 WHERE status='revoked' AND revocation_source='none';
 `) },
+  { id: "0055_core_service_refresh_tokens", up: sqlite => sqlite.exec(`
+ALTER TABLE sessions ADD COLUMN session_type TEXT NOT NULL DEFAULT 'user'
+  CHECK (session_type IN ('user','core_service'));
+ALTER TABLE sessions ADD COLUMN core_installation_id TEXT REFERENCES core_installations(id) ON DELETE CASCADE;
+CREATE TABLE IF NOT EXISTS core_service_refresh_tokens (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  installation_id TEXT REFERENCES core_installations(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash)=64),
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER,
+  revoked_at INTEGER,
+  replaced_by TEXT REFERENCES core_service_refresh_tokens(id),
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS core_service_refresh_family_idx
+  ON core_service_refresh_tokens(family_id);
+CREATE INDEX IF NOT EXISTS core_service_refresh_user_idx
+  ON core_service_refresh_tokens(user_id, created_at DESC);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

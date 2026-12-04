@@ -34,21 +34,27 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
   const now = new Date();
   let userRow: any;
   let sessionId = "";
+  let sessionType = "user";
+  let installationId: string | null = null;
   try {
     if (mode() === "postgres") {
       const r = await state.pg.query(
-        `SELECT s.id AS session_id, u.* FROM sessions s JOIN users u ON u.id=s.user_id
+        `SELECT s.id AS session_id, s.session_type, s.core_installation_id, u.* FROM sessions s JOIN users u ON u.id=s.user_id
          WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at > $2 LIMIT 1`,
         [hashToken(raw), now]
       );
       userRow = r.rows[0];
       sessionId = userRow?.session_id || "";
+      sessionType = userRow?.session_type || "user";
+      installationId = userRow?.core_installation_id || null;
     } else {
       const srow = state.db.select({ session: sessions, user: users }).from(sessions)
         .innerJoin(users, eq(users.id, sessions.userId))
         .where(and(eq(sessions.tokenHash, hashToken(raw)), isNull(sessions.revokedAt), gt(sessions.expiresAt, now))).get();
       userRow = srow?.user;
       sessionId = srow?.session?.id || "";
+      sessionType = srow?.session?.sessionType || "user";
+      installationId = srow?.session?.coreInstallationId || null;
     }
   } catch {
     // Authentication storage failures must fail closed without leaking driver
@@ -57,6 +63,28 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
   }
   if (!userRow || !sessionId) return c.json({ ok: false, error: "unauthorized", ...(rid ? { requestId: rid } : {}) }, 401);
   if (userRow.status !== "active") return c.json({ ok: false, error: "account_blocked", ...(rid ? { requestId: rid } : {}) }, 403);
+  if (sessionType === "core_service") {
+    const path = c.req.path;
+    const unboundRegistration = !installationId && c.req.method === "POST" && path === "/api/core/installations";
+    const boundSessionRoute = Boolean(installationId) && (
+      (c.req.method === "GET" && path === "/api/core/session") ||
+      (c.req.method === "GET" && path === `/api/core/installations/${installationId}/lease/status`) ||
+      (c.req.method === "POST" && path === `/api/core/installations/${installationId}/lease`)
+    );
+    if (!unboundRegistration && !boundSessionRoute) {
+      return c.json({ ok: false, error: "core_service_scope_denied", ...(rid ? { requestId: rid } : {}) }, 403);
+    }
+    if (installationId) {
+      try {
+        const active = mode() === "postgres"
+          ? (await state.pg.query("SELECT 1 FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1", [installationId, userRow.id])).rowCount === 1
+          : Boolean(state.sqlite.prepare("SELECT 1 FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1").get(installationId, userRow.id));
+        if (!active) return c.json({ ok: false, error: "core_installation_inactive", ...(rid ? { requestId: rid } : {}) }, 403);
+      } catch {
+        return c.json({ ok: false, error: "authentication_store_unavailable", ...(rid ? { requestId: rid } : {}) }, 503);
+      }
+    }
+  }
   c.set("user", userRow);
   c.set("sessionId", sessionId);
   await next();

@@ -21,6 +21,8 @@ export const sessions = sqliteTable("sessions", {
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+  sessionType: text("session_type").notNull().default("user"),
+  coreInstallationId: text("core_installation_id"),
 });
 
 export const authTokens = sqliteTable("auth_tokens", {

@@ -12,7 +12,7 @@ const FREE_PLAN_ID = "00000000-0000-4000-8000-000000000011";
 // The PKCE code exchange is intentionally public: the native client has no bearer token yet.
  // All other Core endpoints still require an authenticated AXYRON ATOMIC session.
 core.use("*", async (c, next) => {
-  if ((c.req.method === "POST" && c.req.path.endsWith("/oauth/token")) ||
+  if ((c.req.method === "POST" && (c.req.path.endsWith("/oauth/token") || c.req.path.endsWith("/oauth/refresh"))) ||
       (c.req.method === "GET" && c.req.path.endsWith("/release/public-key"))) {
     await next();
     return;
@@ -159,11 +159,19 @@ core.post("/oauth/token", async (c) => {
   const challenge = createHash("sha256").update(parsed.data.codeVerifier).digest("base64url");
   const now = new Date();
   try {
+    const accessToken = makeToken();
+    const refreshToken = makeToken();
+    const sessionId = randomUUID();
+    const refreshId = randomUUID();
+    const familyId = randomUUID();
+    const accessExpiresAt = new Date(now.getTime() + 15 * 60_000);
+    const refreshExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60_000);
+    let userId: string | null = null;
     if (isPg()) {
-      const result = await tx(async (cx) => {
+      userId = await tx(async (cx) => {
         const row = (await cx.query(
-          `SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
-           WHERE code_hash=$1 AND expires_at>$2 AND used_at IS NULL LIMIT 1 FOR UPDATE`,
+          \`SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
+           WHERE code_hash=$1 AND expires_at>$2 AND used_at IS NULL LIMIT 1 FOR UPDATE\`,
           [codeHash, now],
         )).rows[0];
         if (!row || row.redirect_uri !== parsed.data.redirectUri || row.code_challenge !== challenge) return null;
@@ -172,40 +180,183 @@ core.post("/oauth/token", async (c) => {
           [now, row.id],
         );
         if (consumed.rowCount !== 1) return null;
-        const token = makeToken();
-        const sessionId = randomUUID();
         await cx.query(
-          `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at)
-           VALUES($1,$2,$3,$4,$5)`,
-          [sessionId, row.user_id, hashToken(token), new Date(now.getTime() + 24 * 60 * 60_000), now],
+          \`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type)
+           VALUES($1,$2,$3,$4,$5,'core_service')\`,
+          [sessionId, row.user_id, hashToken(accessToken), accessExpiresAt, now],
         );
-        return { token, sessionId, userId: row.user_id };
+        await cx.query(
+          \`INSERT INTO core_service_refresh_tokens
+           (id,family_id,user_id,session_id,token_hash,expires_at,created_at)
+           VALUES($1,$2,$3,$4,$5,$6,$7)\`,
+          [refreshId, familyId, row.user_id, sessionId, hashToken(refreshToken), refreshExpiresAt, now],
+        );
+        return String(row.user_id);
       });
-      if (!result) return c.json({ ok: false, error: "invalid_or_expired_code" }, 400);
-      return c.json({ ok: true, token: result.token, tokenType: "Bearer", expiresIn: 86400 });
+    } else {
+      userId = state.sqlite.transaction(() => {
+        const row = state.sqlite.prepare(
+          \`SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
+           WHERE code_hash=? AND expires_at>? AND used_at IS NULL LIMIT 1\`,
+        ).get(codeHash, now.getTime()) as any;
+        if (!row || row.redirect_uri !== parsed.data.redirectUri || row.code_challenge !== challenge) return null;
+        const consumed = state.sqlite.prepare(
+          "UPDATE core_auth_codes SET used_at=? WHERE id=? AND used_at IS NULL",
+        ).run(now.getTime(), row.id);
+        if (Number(consumed.changes) !== 1) return null;
+        state.sqlite.prepare(
+          \`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type)
+           VALUES(?,?,?,?,?,'core_service')\`,
+        ).run(sessionId, row.user_id, hashToken(accessToken), accessExpiresAt.getTime(), now.getTime());
+        state.sqlite.prepare(
+          \`INSERT INTO core_service_refresh_tokens
+           (id,family_id,user_id,session_id,token_hash,expires_at,created_at)
+           VALUES(?,?,?,?,?,?,?)\`,
+        ).run(refreshId, familyId, row.user_id, sessionId, hashToken(refreshToken), refreshExpiresAt.getTime(), now.getTime());
+        return String(row.user_id);
+      }).immediate();
     }
-    const result = state.sqlite.transaction(() => {
-      const row = state.sqlite.prepare(
-        `SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
-         WHERE code_hash=? AND expires_at>? AND used_at IS NULL LIMIT 1`,
-      ).get(codeHash, now.getTime()) as any;
-      if (!row || row.redirect_uri !== parsed.data.redirectUri || row.code_challenge !== challenge) return null;
-      const consumed = state.sqlite.prepare(
-        "UPDATE core_auth_codes SET used_at=? WHERE id=? AND used_at IS NULL",
-      ).run(now.getTime(), row.id);
-      if (Number(consumed.changes) !== 1) return null;
-      const token = makeToken();
-      const sessionId = randomUUID();
-      state.sqlite.prepare(
-        `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at)
-         VALUES(?,?,?,?,?)`,
-      ).run(sessionId, row.user_id, hashToken(token), now.getTime() + 24 * 60 * 60_000, now.getTime());
-      return { token, sessionId, userId: row.user_id };
-    }).immediate();
-    if (!result) return c.json({ ok: false, error: "invalid_or_expired_code" }, 400);
-    return c.json({ ok: true, token: result.token, tokenType: "Bearer", expiresIn: 86400 });
+    if (!userId) return c.json({ ok: false, error: "invalid_or_expired_code" }, 400);
+    return c.json({
+      ok: true, token: accessToken, tokenType: "Bearer", expiresIn: 900,
+      refreshToken, refreshExpiresIn: 2_592_000, tokenScope: "core_service",
+    });
   } catch {
     return c.json({ ok: false, error: "token_exchange_unavailable" }, 503);
+  }
+});
+
+core.post("/oauth/refresh", async (c) => {
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    refreshToken: z.string().min(32).max(256),
+    installationId: z.string().uuid(),
+  }).strict().safeParse(body.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_refresh_request" }, 400);
+
+  const now = new Date();
+  const tokenHash = hashToken(parsed.data.refreshToken);
+  const accessToken = makeToken();
+  const nextRefreshToken = makeToken();
+  const nextSessionId = randomUUID();
+  const nextRefreshId = randomUUID();
+  const accessExpiresAt = new Date(now.getTime() + 15 * 60_000);
+  const refreshExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60_000);
+  try {
+    const outcome = isPg()
+      ? await tx(async (cx) => {
+          const current = (await cx.query(
+            \`SELECT id,family_id,user_id,session_id,installation_id,expires_at,used_at,revoked_at
+             FROM core_service_refresh_tokens WHERE token_hash=$1 LIMIT 1 FOR UPDATE\`,
+            [tokenHash],
+          )).rows[0];
+          if (!current) return { status: "invalid" as const };
+          if (current.used_at || current.revoked_at) {
+            await cx.query(
+              "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE family_id=$1",
+              [current.family_id, now],
+            );
+            await cx.query(
+              "UPDATE sessions SET revoked_at=COALESCE(revoked_at,$2) WHERE id IN (SELECT session_id FROM core_service_refresh_tokens WHERE family_id=$1)",
+              [current.family_id, now],
+            );
+            return { status: "reuse" as const };
+          }
+          if (new Date(current.expires_at).getTime() <= now.getTime()) return { status: "invalid" as const };
+          if (current.installation_id && current.installation_id !== parsed.data.installationId) return { status: "invalid" as const };
+          const installation = (await cx.query(
+            "SELECT id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1",
+            [parsed.data.installationId, current.user_id],
+          )).rows[0];
+          if (!installation) return { status: "invalid" as const };
+          const entitlement = (await cx.query(
+            \`SELECT s.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+             JOIN core_plan_entitlements e ON e.plan_id=p.id AND e.enabled=true
+             WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end>$2
+               AND p.id<>$3 AND NOT EXISTS (
+                 SELECT 1 FROM subscription_period_revocations r
+                 WHERE r.subscription_id=s.id AND $2>=r.period_start AND $2<r.period_end
+               ) ORDER BY s.current_period_end DESC LIMIT 1\`,
+            [current.user_id, now, FREE_PLAN_ID],
+          )).rows[0];
+          if (!entitlement) return { status: "inactive" as const };
+          await cx.query("UPDATE sessions SET revoked_at=$2 WHERE id=$1 AND revoked_at IS NULL", [current.session_id, now]);
+          await cx.query(
+            "UPDATE core_service_refresh_tokens SET used_at=$2,revoked_at=$2 WHERE id=$1 AND used_at IS NULL",
+            [current.id, now],
+          );
+          await cx.query(
+            \`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type,core_installation_id)
+             VALUES($1,$2,$3,$4,$5,'core_service',$6)\`,
+            [nextSessionId, current.user_id, hashToken(accessToken), accessExpiresAt, now, parsed.data.installationId],
+          );
+          await cx.query(
+            \`INSERT INTO core_service_refresh_tokens
+             (id,family_id,user_id,session_id,installation_id,token_hash,expires_at,created_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8)\`,
+            [nextRefreshId, current.family_id, current.user_id, nextSessionId, parsed.data.installationId, hashToken(nextRefreshToken), refreshExpiresAt, now],
+          );
+          await cx.query("UPDATE core_service_refresh_tokens SET replaced_by=$2 WHERE id=$1", [current.id, nextRefreshId]);
+          return { status: "ok" as const };
+        })
+      : state.sqlite.transaction(() => {
+          const current = state.sqlite.prepare(
+            \`SELECT id,family_id,user_id,session_id,installation_id,expires_at,used_at,revoked_at
+             FROM core_service_refresh_tokens WHERE token_hash=? LIMIT 1\`,
+          ).get(tokenHash) as any;
+          if (!current) return { status: "invalid" as const };
+          if (current.used_at || current.revoked_at) {
+            state.sqlite.prepare(
+              "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE family_id=?",
+            ).run(now.getTime(), current.family_id);
+            state.sqlite.prepare(
+              "UPDATE sessions SET revoked_at=COALESCE(revoked_at,?) WHERE id IN (SELECT session_id FROM core_service_refresh_tokens WHERE family_id=?)",
+            ).run(now.getTime(), current.family_id);
+            return { status: "reuse" as const };
+          }
+          if (Number(current.expires_at) <= now.getTime()) return { status: "invalid" as const };
+          if (current.installation_id && current.installation_id !== parsed.data.installationId) return { status: "invalid" as const };
+          const installation = state.sqlite.prepare(
+            "SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1",
+          ).get(parsed.data.installationId, current.user_id);
+          if (!installation) return { status: "invalid" as const };
+          const entitlement = state.sqlite.prepare(
+            \`SELECT s.id FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+             JOIN core_plan_entitlements e ON e.plan_id=p.id AND e.enabled=1
+             WHERE s.user_id=? AND s.status='active' AND s.current_period_end>?
+               AND p.id<>? AND NOT EXISTS (
+                 SELECT 1 FROM subscription_period_revocations r
+                 WHERE r.subscription_id=s.id AND ? >= r.period_start AND ? < r.period_end
+               ) ORDER BY s.current_period_end DESC LIMIT 1\`,
+          ).get(current.user_id, now.getTime(), FREE_PLAN_ID, now.getTime(), now.getTime());
+          if (!entitlement) return { status: "inactive" as const };
+          state.sqlite.prepare("UPDATE sessions SET revoked_at=? WHERE id=? AND revoked_at IS NULL").run(now.getTime(), current.session_id);
+          state.sqlite.prepare(
+            "UPDATE core_service_refresh_tokens SET used_at=?,revoked_at=? WHERE id=? AND used_at IS NULL",
+          ).run(now.getTime(), now.getTime(), current.id);
+          state.sqlite.prepare(
+            \`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type,core_installation_id)
+             VALUES(?,?,?,?,?,'core_service',?)\`,
+          ).run(nextSessionId, current.user_id, hashToken(accessToken), accessExpiresAt.getTime(), now.getTime(), parsed.data.installationId);
+          state.sqlite.prepare(
+            \`INSERT INTO core_service_refresh_tokens
+             (id,family_id,user_id,session_id,installation_id,token_hash,expires_at,created_at)
+             VALUES(?,?,?,?,?,?,?,?)\`,
+          ).run(nextRefreshId, current.family_id, current.user_id, nextSessionId, parsed.data.installationId, hashToken(nextRefreshToken), refreshExpiresAt.getTime(), now.getTime());
+          state.sqlite.prepare("UPDATE core_service_refresh_tokens SET replaced_by=? WHERE id=?").run(nextRefreshId, current.id);
+          return { status: "ok" as const };
+        }).immediate();
+
+    if (outcome.status === "reuse") return c.json({ ok: false, error: "refresh_token_reuse_detected", reauthenticationRequired: true }, 401);
+    if (outcome.status === "inactive") return c.json({ ok: false, error: "core_entitlement_inactive" }, 403);
+    if (outcome.status !== "ok") return c.json({ ok: false, error: "invalid_refresh_token" }, 401);
+    return c.json({
+      ok: true, token: accessToken, tokenType: "Bearer", expiresIn: 900,
+      refreshToken: nextRefreshToken, refreshExpiresIn: 2_592_000, tokenScope: "core_service",
+    });
+  } catch {
+    return c.json({ ok: false, error: "refresh_unavailable" }, 503);
   }
 });
 
