@@ -262,7 +262,7 @@ core.post("/oauth/refresh", async (c) => {
   const parsed = z.object({
     refreshToken: z.string().min(32).max(256),
     installationId: z.string().uuid(),
-    requestId: z.string().uuid(),
+    requestId: z.string().uuid().optional(),
   }).strict().safeParse(body.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_refresh_request" }, 400);
 
@@ -276,7 +276,7 @@ core.post("/oauth/refresh", async (c) => {
   const nextRefreshId = randomUUID();
   const accessExpiresAt = new Date(now.getTime() + 15 * 60_000);
   const refreshExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60_000);
-  const requestId = parsed.data.requestId;
+  const requestId = parsed.data.requestId ?? randomUUID();
   const installationId = parsed.data.installationId;
   try {
     const outcome = isPg()
