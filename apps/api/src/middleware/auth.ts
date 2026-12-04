@@ -67,14 +67,21 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
     const path = c.req.path;
     const isSession = c.req.method === "GET" && path === "/api/core/session";
     const isModelCatalog = c.req.method === "GET" && path === "/api/chat/models";
+    const coreLicense = c.req.method === "GET" && path === "/api/core/license";
     const leaseStatus = c.req.method === "GET" && /^\/api\/core\/installations\/[0-9a-f-]{36}\/lease\/status$/i.test(path);
     const leaseIssue = c.req.method === "POST" && /^\/api\/core\/installations\/[0-9a-f-]{36}\/lease$/i.test(path);
     const capabilities = c.req.method === "GET" && /^\/api\/core\/capabilities\/installations\/[0-9a-f-]{36}$/i.test(path);
     const policy = c.req.method === "GET" && path === "/api/core/policy" &&
-      c.req.query("installationId") === (installationId || c.req.query("installationId"));
+      Boolean(c.req.query("installationId")) &&
+      (!installationId || c.req.query("installationId") === installationId);
     const registration = c.req.method === "POST" && path === "/api/core/installations";
     const usageRoute = c.req.method === "POST" &&
       (path === "/api/core/usage/reservations" || /^\/api\/core\/usage\/reservations\/[0-9a-f-]{36}\/settle$/i.test(path));
+    const chatConversationCreate = c.req.method === "POST" && path === "/api/chat/conversations";
+    const chatMessages = /^\/api\/chat\/conversations\/[0-9a-f-]{36}\/messages$/i.test(path) &&
+      (c.req.method === "GET" || c.req.method === "POST");
+    const chatSubmissionLookup = c.req.method === "GET" && /^\/api\/chat\/submissions\/[A-Za-z0-9._:-]{8,128}$/i.test(path);
+    const inferenceSync = c.req.method === "POST" && /^\/api\/inference\/jobs\/[A-Za-z0-9._:-]{1,128}\/sync$/i.test(path);
     let usageBound = false;
     if (usageRoute && installationId) {
       try {
@@ -92,11 +99,12 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
       ((leaseStatus || leaseIssue || capabilities || policy) && Boolean(resourceId))
     );
     const allowedBound = Boolean(installationId) && (
-      isSession || isModelCatalog ||
+      isSession || isModelCatalog || coreLicense ||
       (leaseStatus && resourceId === installationId) ||
       (leaseIssue && resourceId === installationId) ||
       (capabilities && resourceId === installationId) ||
-      policy || usageBound
+      policy || usageBound || chatConversationCreate || chatMessages ||
+      chatSubmissionLookup || inferenceSync
     );
     if (!allowedUnbound && !allowedBound) {
       return c.json({ ok: false, error: "core_service_scope_denied", ...(rid ? { requestId: rid } : {}) }, 403);
