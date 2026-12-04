@@ -133,6 +133,110 @@ coreAdmin.delete("/installations/:installationId", async (c) => {
   return c.json({ ok: true, installationId, status: "revoked", ...result });
 });
 
+coreAdmin.get("/leases", async (c) => {
+  const limitRaw = Number(c.req.query("limit") ?? 50);
+  const offsetRaw = Number(c.req.query("offset") ?? 0);
+  const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, Math.trunc(limitRaw))) : 50;
+  const offset = Number.isFinite(offsetRaw) ? Math.min(1_000_000, Math.max(0, Math.trunc(offsetRaw))) : 0;
+  const status = c.req.query("status")?.trim() || null;
+  const q = c.req.query("q")?.trim() || null;
+  if (status && !["active","revoked","expired"].includes(status)) return c.json({ ok: false, error: "invalid_status" }, 400);
+  if (q && q.length > 160) return c.json({ ok: false, error: "invalid_filter" }, 400);
+  if (isPg()) {
+    const rows = await pg().query(
+      `SELECT l.id,l.jti,l.user_id,u.email,l.installation_id,i.device_name,l.subscription_id,
+              p.name AS plan_name,l.key_id,l.issued_at,l.expires_at,l.offline_until,l.revoked_at,
+              l.revoke_reason,actor.email AS revoked_by_email,
+              CASE WHEN l.revoked_at IS NOT NULL THEN 'revoked'
+                   WHEN l.expires_at <= now() THEN 'expired' ELSE 'active' END AS status
+       FROM core_license_leases l
+       JOIN users u ON u.id=l.user_id
+       JOIN core_installations i ON i.id=l.installation_id
+       JOIN plans p ON p.id=l.plan_id
+       LEFT JOIN users actor ON actor.id=l.revoked_by
+       WHERE ($1::text IS NULL OR
+         CASE WHEN l.revoked_at IS NOT NULL THEN 'revoked'
+              WHEN l.expires_at <= now() THEN 'expired' ELSE 'active' END = $1)
+         AND ($2::text IS NULL OR l.user_id ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%' OR l.installation_id ILIKE '%'||$2||'%' OR l.jti ILIKE '%'||$2||'%')
+       ORDER BY l.issued_at DESC,l.id DESC LIMIT $3 OFFSET $4`,
+      [status,q,limit,offset],
+    );
+    const count = await pg().query(
+      `SELECT count(*)::int AS total FROM core_license_leases l JOIN users u ON u.id=l.user_id
+       WHERE ($1::text IS NULL OR
+         CASE WHEN l.revoked_at IS NOT NULL THEN 'revoked'
+              WHEN l.expires_at <= now() THEN 'expired' ELSE 'active' END = $1)
+         AND ($2::text IS NULL OR l.user_id ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%' OR l.installation_id ILIKE '%'||$2||'%' OR l.jti ILIKE '%'||$2||'%')`,
+      [status,q],
+    );
+    return c.json({ ok: true, leases: rows.rows, pagination: { limit, offset, total: Number(count.rows[0]?.total ?? 0) } });
+  }
+  const rows = state.sqlite.prepare(
+    `SELECT l.id,l.jti,l.user_id,u.email,l.installation_id,i.device_name,l.subscription_id,
+            p.name AS plan_name,l.key_id,l.issued_at,l.expires_at,l.offline_until,l.revoked_at,
+            l.revoke_reason,actor.email AS revoked_by_email,
+            CASE WHEN l.revoked_at IS NOT NULL THEN 'revoked'
+                 WHEN l.expires_at <= ? THEN 'expired' ELSE 'active' END AS status
+     FROM core_license_leases l JOIN users u ON u.id=l.user_id
+     JOIN core_installations i ON i.id=l.installation_id JOIN plans p ON p.id=l.plan_id
+     LEFT JOIN users actor ON actor.id=l.revoked_by
+     WHERE (? IS NULL OR CASE WHEN l.revoked_at IS NOT NULL THEN 'revoked'
+              WHEN l.expires_at <= ? THEN 'expired' ELSE 'active' END = ?)
+       AND (? IS NULL OR l.user_id LIKE '%'||?||'%' OR u.email LIKE '%'||?||'%' OR l.installation_id LIKE '%'||?||'%' OR l.jti LIKE '%'||?||'%')
+     ORDER BY l.issued_at DESC,l.id DESC LIMIT ? OFFSET ?`,
+  ).all(Math.floor(Date.now()/1000),status,Math.floor(Date.now()/1000),status,q,q,q,q,q,limit,offset);
+  const count = state.sqlite.prepare(
+    `SELECT count(*) AS total FROM core_license_leases l JOIN users u ON u.id=l.user_id
+     WHERE (? IS NULL OR CASE WHEN l.revoked_at IS NOT NULL THEN 'revoked'
+              WHEN l.expires_at <= ? THEN 'expired' ELSE 'active' END = ?)
+       AND (? IS NULL OR l.user_id LIKE '%'||?||'%' OR u.email LIKE '%'||?||'%' OR l.installation_id LIKE '%'||?||'%' OR l.jti LIKE '%'||?||'%')`,
+  ).get(status,Math.floor(Date.now()/1000),status,q,q,q,q,q) as { total?: number };
+  return c.json({ ok: true, leases: rows, pagination: { limit, offset, total: Number(count.total ?? 0) } });
+});
+
+coreAdmin.post("/leases/:leaseId/revoke", async (c) => {
+  const leaseId = c.req.param("leaseId");
+  if (!z.string().uuid().safeParse(leaseId).success) return c.json({ ok: false, error: "invalid_lease_id" }, 400);
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ reason: z.string().trim().min(3).max(500) }).strict().safeParse(body.data);
+  if (!parsed.success) return c.json({ ok: false, error: "revocation_reason_required" }, 400);
+  const actor = c.get("user").id;
+  const now = new Date();
+  if (isPg()) {
+    const result = await tx(async (cx) => {
+      const row = (await cx.query(
+        `UPDATE core_license_leases SET revoked_at=$2,revoked_by=$3,revoke_reason=$4
+         WHERE id=$1 AND revoked_at IS NULL AND expires_at>$2 RETURNING id,user_id,installation_id`,
+        [leaseId,now,actor,parsed.data.reason],
+      )).rows[0];
+      if (!row) return null;
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'core.lease.revoked','core_license_lease',$3,$4::jsonb,$5)`,
+        [randomUUID(),actor,leaseId,JSON.stringify({reason:parsed.data.reason,userId:row.user_id,installationId:row.installation_id}),now],
+      );
+      return row;
+    });
+    if (!result) return c.json({ ok: false, error: "active_lease_not_found" }, 404);
+    return c.json({ ok: true, leaseId, status: "revoked" });
+  }
+  const result = state.sqlite.transaction(() => {
+    const row = state.sqlite.prepare(
+      `UPDATE core_license_leases SET revoked_at=?,revoked_by=?,revoke_reason=?
+       WHERE id=? AND revoked_at IS NULL AND expires_at>? RETURNING id,user_id,installation_id`,
+    ).get(now.getTime(),actor,parsed.data.reason,leaseId,Math.floor(now.getTime()/1000)) as any;
+    if (!row) return null;
+    state.sqlite.prepare(
+      "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
+    ).run(randomUUID(),actor,"core.lease.revoked","core_license_lease",leaseId,
+      JSON.stringify({reason:parsed.data.reason,userId:row.user_id,installationId:row.installation_id}),now.getTime());
+    return row;
+  }).immediate();
+  if (!result) return c.json({ ok: false, error: "active_lease_not_found" }, 404);
+  return c.json({ ok: true, leaseId, status: "revoked" });
+});
+
 coreAdmin.get("/audit", async (c) => {
   const limitRaw = Number(c.req.query("limit") ?? 50);
   const offsetRaw = Number(c.req.query("offset") ?? 0);
