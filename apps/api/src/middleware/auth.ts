@@ -88,8 +88,8 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
       || path.match(/^\/api\/core\/capabilities\/installations\/([0-9a-f-]{36})$/i)?.[1]
       || (path === "/api/core/policy" ? c.req.query("installationId") : null);
     const allowedUnbound = !installationId && (
-      isSession || isModelCatalog || registration || (leaseStatus && Boolean(resourceId)) ||
-      (capabilities && Boolean(resourceId))
+      isSession || isModelCatalog || registration ||
+      ((leaseStatus || leaseIssue || capabilities || policy) && Boolean(resourceId))
     );
     const allowedBound = Boolean(installationId) && (
       isSession || isModelCatalog ||
