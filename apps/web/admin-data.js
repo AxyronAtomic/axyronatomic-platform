@@ -881,7 +881,7 @@ async function api(key, o = {}) {
     };
   }
   if (key === 'coreLeases' && method === 'POST' && String(o.path || '').endsWith('/revoke')) {
-    const leaseId = String(o.path).replace(/^\\//, '').replace(/\\/revoke$/, '');
+    const leaseId = String(o.path).split('/').filter(Boolean)[0] || '';
     const reason = String(o.body?.reason || '').trim();
     if (!leaseId || leaseId.length > 128 || reason.length < 3) throw new ApiError(400, 'Lease y motivo de revocación son obligatorios.', 'invalid_input');
     const result = await request('/admin/core/leases/' + encodeURIComponent(leaseId) + '/revoke', { method: 'POST', body: { reason } });
