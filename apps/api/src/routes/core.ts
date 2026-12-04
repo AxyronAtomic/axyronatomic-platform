@@ -270,6 +270,7 @@ core.get("/installations/:id/lease/status", async (c) => {
   const installationId = c.req.param("id");
   if (!z.string().uuid().safeParse(installationId).success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const userId = c.get("user").id;
+  const entitlement = await currentEntitlement(userId);
   if (isPg()) {
     const installation = (await pg().query(
       "SELECT id,status FROM core_installations WHERE id=$1 AND user_id=$2 LIMIT 1",
@@ -283,7 +284,8 @@ core.get("/installations/:id/lease/status", async (c) => {
     )).rows;
     return c.json({ ok: true, installationStatus: installation.status, leases: rows.map((x: any) => ({
       id:x.id,keyId:x.key_id,issuedAt:x.issued_at,expiresAt:x.expires_at,offlineUntil:x.offline_until,
-      status:x.revoked_at ? "revoked" : new Date(x.expires_at).getTime() <= Date.now() ? "expired" : "active",
+      status:x.revoked_at ? "revoked" : new Date(x.expires_at).getTime() <= Date.now() ? "expired" :
+        installation.status !== "active" || !entitlement || entitlement.subscription_id !== x.subscription_id ? "inactive" : "active",
       revokedAt:x.revoked_at,revokeReason:x.revoke_reason,
     })) });
   }
@@ -297,7 +299,8 @@ core.get("/installations/:id/lease/status", async (c) => {
   ).all(installationId) as any[];
   return c.json({ ok: true, installationStatus: installation.status, leases: rows.map(x => ({
     id:x.id,keyId:x.key_id,issuedAt:new Date(x.issued_at).toISOString(),expiresAt:x.expires_at,offlineUntil:x.offline_until,
-    status:x.revoked_at ? "revoked" : x.expires_at <= Math.floor(Date.now()/1000) ? "expired" : "active",
+    status:x.revoked_at ? "revoked" : x.expires_at <= Math.floor(Date.now()/1000) ? "expired" :
+      installation.status !== "active" || !entitlement || entitlement.subscription_id !== x.subscription_id ? "inactive" : "active",
     revokedAt:x.revoked_at ? new Date(x.revoked_at).toISOString() : null,revokeReason:x.revoke_reason,
   })) });
 });
