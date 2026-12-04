@@ -334,7 +334,7 @@ async function api(key, o = {}) {
   if (key === 'users' && method === 'PATCH') {
     const id = path.replace(/^\//, '');
     const rawStatus = String(o.body?.status || '').toLowerCase();
-    const status = rawStatus === 'activo' ? 'active' : rawStatus === 'suspendido' ? 'suspended' : '';
+    const status = rawStatus === 'activo' ? 'active' : rawStatus === 'suspendido' ? 'suspended' : rawStatus === 'bloqueado' ? 'blocked' : '';
     if (!id || !status) throw new ApiError(400, 'Estado de usuario no válido.', 'invalid_input');
     const result = await request('/admin/users/' + encodeURIComponent(id) + '/status', {
       method: 'POST',
