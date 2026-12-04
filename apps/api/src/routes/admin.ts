@@ -1350,7 +1350,10 @@ admin.post("/subscriptions/:id/cancel", requirePermission("billing:manage"), asy
           if (meta.subscriptionAction !== "renewal" || String(meta.subscriptionId) !== subscriptionId) return false;
           if (invoice.provider === "trust_wallet") {
             const expiresAt = Date.parse(String(meta.crypto?.expiresAt ?? ""));
-            return Number.isFinite(expiresAt) && expiresAt > now.getTime();
+            const pendingReceipt = state.sqlite.prepare(
+              "SELECT id FROM crypto_payment_receipts WHERE invoice_id=? AND status='pending' LIMIT 1",
+            ).get(invoice.id);
+            return (Number.isFinite(expiresAt) && expiresAt > now.getTime()) || Boolean(pendingReceipt);
           }
           return true;
         } catch { return false; }
