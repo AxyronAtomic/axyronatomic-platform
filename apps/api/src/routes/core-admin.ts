@@ -295,12 +295,18 @@ coreAdmin.post("/installations/:installationId/restore", async (c) => {
   const now = new Date();
   if (isPg()) {
     const result = await tx(async (cx) => {
+      const owner = (await cx.query(
+        "SELECT user_id FROM core_installations WHERE id=$1",
+        [installationId],
+      )).rows[0];
+      if (!owner) return { error: "revoked_installation_not_found" as const };
+      // Keep the same owner-before-installation lock order as device registration.
+      await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [owner.user_id]);
       const initial = (await cx.query(
         "SELECT id,user_id,status,revocation_source FROM core_installations WHERE id=$1 FOR UPDATE",
         [installationId],
       )).rows[0];
       if (!initial || initial.status !== "revoked") return { error: "revoked_installation_not_found" as const };
-      await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [initial.user_id]);
       const entitlement = (await cx.query(
         `SELECT s.id AS subscription_id,e.max_devices
          FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=true
