@@ -1377,7 +1377,7 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({
     userId: z.string().uuid(), amount: z.number().int().min(-1000000).max(1000000).refine((value) => value !== 0),
-    reason: z.string().min(3).max(500),
+    reason: z.string().trim().min(3).max(500),
   }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const suppliedKey = c.req.header("Idempotency-Key") ?? "";
@@ -1429,6 +1429,8 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
       });
     } else {
       state.sqlite.transaction(() => {
+        const target = state.db.select({ id: users.id }).from(users).where(eq(users.id, parsed.data.userId)).get();
+        if (!target) throw new Error("user_not_found");
         const existing = state.db.select().from(creditLedger)
           .where(eq(creditLedger.idempotencyKey, idempotencyKey)).get();
         if (existing) {
