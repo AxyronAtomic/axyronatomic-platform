@@ -1245,3 +1245,13 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - La tabla de instalaciones muestra UUID y correo del usuario, permite filtrar por propietario/estado y paginar.
 - No se implementaron en este bloque emisión/renovación/revocación administrativa de licencias ni overrides individuales de usuario; los endpoints existentes de políticas de plan/usuario aún requieren una interfaz dedicada. El runtime/instalador firmado y la distribución de claves siguen siendo bloqueantes para la comercialización.
 - No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway.
+
+
+### Panel administrativo Cyber Core — políticas y revocación de instalaciones — 2026-12-04
+
+- Se conectó la interfaz de políticas por plan con los endpoints existentes `GET/PUT /admin/core/plan-policies/:planId` y el catálogo validado `GET /admin/core/catalog`. Permite cargar/guardar reglas JSON de capacidades y límites; el backend valida IDs de catálogo, reglas duplicadas, Free y registra auditoría transaccional.
+- Se conectó la gestión de excepciones individuales con `GET/PUT /admin/core/user-policies/:userId`. La interfaz busca por UUID, muestra el correo real de la cuenta, carga overrides y límites actuales y guarda cambios con motivo obligatorio, expiración opcional y auditoría del backend. Estas excepciones no sustituyen ni crean una suscripción y el runtime sigue exigiendo entitlement activo.
+- Se añadió revocación administrativa de instalaciones activas. La operación requiere motivo, marca la instalación revocada, revoca sus grants de capacidades y registra tanto auditoría administrativa como evento de capacidad en una sola transacción (PostgreSQL/SQLite).
+- La tabla de instalaciones incorpora acción de revocación solo para instalaciones activas; las ya revocadas no ofrecen esa acción.
+- No se implementó emisión/renovación manual de licencias firmadas: el backend actual no expone una operación administrativa segura para emitir leases o renovar suscripciones. No se debe simular con cambios de estado de instalación.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway.
