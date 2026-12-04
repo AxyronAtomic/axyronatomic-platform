@@ -266,10 +266,9 @@ core.post("/oauth/refresh", async (c) => {
   }).strict().safeParse(body.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_refresh_request" }, 400);
 
-  const replayCiphertext = encryptRefreshReplayToken(makeToken());
+  const nextRefreshToken = makeToken();
+  const replayCiphertext = encryptRefreshReplayToken(nextRefreshToken);
   if (!replayCiphertext) return c.json({ ok: false, error: "refresh_recovery_unavailable" }, 503);
-  const nextRefreshToken = decryptRefreshReplayToken(replayCiphertext);
-  if (!nextRefreshToken) return c.json({ ok: false, error: "refresh_recovery_unavailable" }, 503);
   const now = new Date();
   const tokenHash = hashToken(parsed.data.refreshToken);
   const accessToken = makeToken();
@@ -298,7 +297,7 @@ core.post("/oauth/refresh", async (c) => {
           if (current.used_at || current.revoked_at) {
             const replayAge = current.used_at ? now.getTime() - new Date(current.used_at).getTime() : Number.POSITIVE_INFINITY;
             if (current.used_at && !current.revoked_at && current.rotation_request_id === requestId &&
-                current.installation_id === installationId && replayAge >= 0 && replayAge <= REFRESH_REPLAY_WINDOW_MS &&
+                current.installation_id === installationId && current.revoked_at && new Date(current.revoked_at).getTime() === new Date(current.used_at).getTime() && replayAge >= 0 && replayAge <= REFRESH_REPLAY_WINDOW_MS &&
                 current.replaced_by && current.rotation_response_ciphertext) {
               const installation = (await cx.query(
                 "SELECT id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1",
@@ -361,9 +360,9 @@ core.post("/oauth/refresh", async (c) => {
           await cx.query("UPDATE sessions SET revoked_at=$2 WHERE id=$1 AND revoked_at IS NULL", [current.session_id, now]);
           await cx.query(
             `UPDATE core_service_refresh_tokens
-             SET used_at=$2,revoked_at=$2,rotation_request_id=$3,rotation_response_ciphertext=$4
+             SET used_at=$2,revoked_at=$2,installation_id=$3,rotation_request_id=$4,rotation_response_ciphertext=$5
              WHERE id=$1 AND used_at IS NULL`,
-            [current.id, now, requestId, replayCiphertext],
+            [current.id, now, installationId, requestId, replayCiphertext],
           );
           await cx.query(
             `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type,core_installation_id)
@@ -395,7 +394,7 @@ core.post("/oauth/refresh", async (c) => {
           if (current.used_at || current.revoked_at) {
             const replayAge = current.used_at ? now.getTime() - Number(current.used_at) : Number.POSITIVE_INFINITY;
             if (current.used_at && !current.revoked_at && current.rotation_request_id === requestId &&
-                current.installation_id === installationId && replayAge >= 0 && replayAge <= REFRESH_REPLAY_WINDOW_MS &&
+                current.installation_id === installationId && current.revoked_at !== null && Number(current.revoked_at) === Number(current.used_at) && replayAge >= 0 && replayAge <= REFRESH_REPLAY_WINDOW_MS &&
                 current.replaced_by && current.rotation_response_ciphertext) {
               const installation = state.sqlite.prepare(
                 "SELECT id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1",
@@ -452,9 +451,9 @@ core.post("/oauth/refresh", async (c) => {
           state.sqlite.prepare("UPDATE sessions SET revoked_at=? WHERE id=? AND revoked_at IS NULL").run(now.getTime(), current.session_id);
           state.sqlite.prepare(
             `UPDATE core_service_refresh_tokens
-             SET used_at=?,revoked_at=?,rotation_request_id=?,rotation_response_ciphertext=?
+             SET used_at=?,revoked_at=?,installation_id=?,rotation_request_id=?,rotation_response_ciphertext=?
              WHERE id=? AND used_at IS NULL`,
-          ).run(now.getTime(), now.getTime(), requestId, replayCiphertext, current.id);
+          ).run(now.getTime(), now.getTime(), installationId, requestId, replayCiphertext, current.id);
           state.sqlite.prepare(
             `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,session_type,core_installation_id)
              VALUES(?,?,?,?,?,'core_service',?)`,
