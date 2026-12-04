@@ -1366,3 +1366,15 @@ Estado de esta unidad: **inspección estática de los esquemas aprobada; estado 
 - La ruta responde 403 para entitlement inactivo; Core elimina la credencial local rechazada y requiere un nuevo inicio de sesión cuando vuelva a existir acceso elegible.
 - No se ejecutaron pruebas de integración, migraciones reales, build, typecheck ni Actions.
 - Progreso sin cambios; la integración sigue ABIERTA hasta validar ambos motores de base de datos y el ciclo de renovación real.
+
+
+### Carrera 2 — recuperación idempotente de refresh OAuth para AXYRON-CYBER-CORE (2026-12-04)
+
+- `POST /api/core/oauth/refresh` acepta ahora un `requestId` UUID opcional; opcional para no romper clientes Core antiguos.
+- Para clientes nuevos, Platform conserva en la fila del refresh anterior el identificador de petición y el refresh token siguiente cifrado con AES-256-GCM derivado de `SESSION_SECRET`. La respuesta repetida solo se recupera durante cinco minutos, con la misma instalación y el mismo identificador, y si la cuenta, el entitlement, la instalación y el refresh hijo siguen activos/no consumidos.
+- La recuperación emite un access token y una sesión nuevos y vuelve a vincular el refresh hijo a esa sesión. Si la petición no coincide, la ventana vence o el token hijo ya fue consumido/revocado, se conserva la detección de reutilización y la revocación de la familia.
+- Migraciones: SQLite `0056_core_refresh_replay_recovery`; PostgreSQL `packages/db/migrations/sql/0056_core_refresh_replay_recovery.sql`. El cargador PostgreSQL descubre los SQL numerados automáticamente.
+- `SESSION_SECRET` debe tener al menos 32 caracteres y mantenerse idéntico entre réplicas/reinicios mientras existan registros de recuperación. Si no está disponible o el ciphertext no puede descifrarse, Platform falla cerrado.
+- Commits principales: `3cfe4653`, `19a9074f`, `dcd92c54`, `246b82e6`, `805c3826`, `fa0bc284`, `c494c313`, `3229437b`, `223d6597`, `6a381cb1`.
+- No se aplicaron migraciones en producción ni se desplegó Railway. No se ejecutaron tests, build, typecheck ni Actions. Verificación estática únicamente.
+- Pendiente: pruebas de integración reales en PostgreSQL/SQLite, casos de pérdida de respuesta y concurrencia entre réplicas. Progreso sin cambios; integración sigue ABIERTA.
