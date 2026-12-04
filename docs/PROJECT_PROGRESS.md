@@ -1296,3 +1296,12 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - En el backend SQLite se valida explícitamente la existencia del usuario dentro de la transacción antes de aceptar o repetir un ajuste, alineando el comportamiento con PostgreSQL.
 - Se confirmó por inspección que los débitos usan el tipo adjust_admin con importe negativo y que la lectura del saldo SQLite rechaza y revierte transacciones que dejarían saldo negativo. PostgreSQL calcula el saldo dentro de la transacción y aborta si queda negativo.
 - No se ejecutaron pruebas automatizadas, typecheck ni CI/Actions. El despliegue API del commit b4ec877b502a9cfac2a8e5df5ad5c3f2d5420493 estaba en estado BUILDING al registrar esta nota; no se declara desplegado ni verificado en producción.
+
+
+### Panel Admin — control de estado de usuarios — 2026-12-04
+
+- La API ya admite los estados `active`, `suspended` y `blocked`; el adaptador del frontend solo traducía `Activo` y `Suspendido`, por lo que la acción de bloqueo disponible en backend no podía utilizarse desde el panel.
+- Se amplió el adaptador para enviar `blocked` y se añadió la acción explícita **Bloquear** en la tabla de usuarios. Las cuentas suspendidas o bloqueadas pueden reactivarse desde el panel. La API revoca las sesiones activas al suspender o bloquear y mantiene la protección para impedir desactivar al último administrador.
+- Se verificó sintácticamente `apps/web/admin.js` y `apps/web/admin-data.js` con el parser JavaScript del runtime; ambos pasaron. Esto no sustituye build, pruebas ni validación funcional autenticada.
+- API: commit `365d6126f0bb9783d928fd04f5b85e01b1c84365` en Railway `SUCCESS`. Frontend: commits `34f657f25e79a834bea17c4e368268c725a5e555` (Admin `SUCCESS`) y `7aa21ebbaaa1d4d74ffafff3312fd2ac0b77f25f` (Web/Admin en `BUILDING` en la última consulta).
+- No se ejecutaron pruebas automatizadas ni GitHub Actions. No se modificaron cuentas, suscripciones ni saldos reales.
