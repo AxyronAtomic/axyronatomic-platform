@@ -1357,3 +1357,12 @@ Estado de esta unidad: **inspección estática de los esquemas aprobada; estado 
 - Commits de implementación y correcciones: 2345ca54e3ab798d5cfee548356db99640872f30, 126bbbb07337dc75e1cc68aade6256117ab89133, 656403b3c4c7d8b2c8ff93c2c90d5a0eef053c6f, 23f5c28fcdab7df0c1749182ac23231b9af57e50, 8987bf336040d93079825fc956c1a1412b1600ee, d9ded231fc86e25fe2aa10da810cb1e672aca6ba, e654eea9f42b8561e7ee5f2cdcd20b09165eef3e y e364accda673ff91b9ccbde96b6df9fbb61dc5e9.
 - No se aplicó la migración a una base de datos real ni se desplegó el servicio. No se ejecutaron tests, typecheck, build ni Actions. La inspección estática no demuestra que las migraciones o el flujo HTTP estén funcionando en producción.
 - Progreso sin cambios; esta integración sigue ABIERTA hasta validar PostgreSQL/SQLite y el ciclo de autenticación real de Core.
+
+
+### Carrera 2 — revocación de credenciales al perder la suscripción Core (2026-12-04)
+
+- Si el endpoint de refresh detecta que ya no existe una suscripción activa con entitlement de Cyber-Core, ahora revoca la familia completa de refresh tokens y todas las sesiones de servicio de esa familia, tanto en PostgreSQL como en SQLite.
+- Commit adicional: d5c7223e4ba7725bd9cf4f307235397e8d0a4485.
+- La ruta responde 403 para entitlement inactivo; Core elimina la credencial local rechazada y requiere un nuevo inicio de sesión cuando vuelva a existir acceso elegible.
+- No se ejecutaron pruebas de integración, migraciones reales, build, typecheck ni Actions.
+- Progreso sin cambios; la integración sigue ABIERTA hasta validar ambos motores de base de datos y el ciclo de renovación real.
