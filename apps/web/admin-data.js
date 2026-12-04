@@ -880,6 +880,36 @@ async function api(key, o = {}) {
       total: Number(r.pagination?.total ?? (r.items || []).length)
     };
   }
+  if (key === 'coreLeases' && method === 'POST' && String(o.path || '').endsWith('/revoke')) {
+    const leaseId = String(o.path).replace(/^\\//, '').replace(/\\/revoke$/, '');
+    const reason = String(o.body?.reason || '').trim();
+    if (!leaseId || leaseId.length > 128 || reason.length < 3) throw new ApiError(400, 'Lease y motivo de revocación son obligatorios.', 'invalid_input');
+    const result = await request('/admin/core/leases/' + encodeURIComponent(leaseId) + '/revoke', { method: 'POST', body: { reason } });
+    summaryCache.clear();
+    return result;
+  }
+  if (key === 'coreLeases' && method === 'GET') {
+    const query = o.query || {};
+    const params = new URLSearchParams();
+    params.set('limit', String(Math.min(100, Math.max(1, Number(query.limit) || 100))));
+    params.set('offset', String(Math.max(0, Number(query.offset) || 0)));
+    if (query.status) params.set('status', String(query.status));
+    if (query.q) params.set('q', String(query.q));
+    const r = await request('/admin/core/leases?' + params.toString(), { includeHttpStatus: true });
+    return {
+      httpStatus: r.httpStatus,
+      items: (r.leases || []).map(x => ({
+        id:x.id, jti:x.jti, userId:x.user_id, email:x.email || '—',
+        installationId:x.installation_id, deviceName:x.device_name || '—',
+        plan:x.plan_name || '—', keyId:x.key_id || '—',
+        issuedAt:dateValue(x.issued_at), expiresAt:dateValue(x.expires_at),
+        offlineUntil:dateValue(x.offline_until), revokedAt:dateValue(x.revoked_at),
+        revokeReason:x.revoke_reason || '—', revokedBy:x.revoked_by_email || '—',
+        status:x.status || 'unknown'
+      })),
+      total:Number(r.pagination?.total ?? (r.leases || []).length)
+    };
+  }
   if (key === 'coreInstallations' && method === 'DELETE' && String(o.path || '').startsWith('/')) {
     const installationId = String(o.path).slice(1);
     if (!installationId || installationId.length > 128 || !String(o.body?.reason || '').trim()) {
