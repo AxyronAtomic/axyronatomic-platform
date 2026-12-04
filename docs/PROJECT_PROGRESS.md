@@ -1287,3 +1287,12 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - La restauración no revive leases ni grants revocados. El usuario debe reconectar para obtener un lease nuevo y la administración debe volver a conceder capacidades cuando corresponda.
 - El panel permite restaurar instalaciones revocadas; la API rechaza la operación si la suscripción no es elegible o el plan ya alcanzó el límite de dispositivos.
 - No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway. La migración aún no se ha confirmado aplicada en producción.
+
+
+### Panel Admin — ajustes de créditos y consistencia del ledger — 2026-12-04
+
+- Se revisó el flujo de ajuste manual de créditos desde el formulario hasta POST /admin/credits/adjust, incluyendo resolución exacta de usuario por correo/UUID, clave de idempotencia, escritura del ledger y auditoría.
+- Se reforzó la validación del motivo en la API: ahora elimina espacios exteriores y rechaza motivos que no tengan al menos tres caracteres efectivos.
+- En el backend SQLite se valida explícitamente la existencia del usuario dentro de la transacción antes de aceptar o repetir un ajuste, alineando el comportamiento con PostgreSQL.
+- Se confirmó por inspección que los débitos usan el tipo adjust_admin con importe negativo y que la lectura del saldo SQLite rechaza y revierte transacciones que dejarían saldo negativo. PostgreSQL calcula el saldo dentro de la transacción y aborta si queda negativo.
+- No se ejecutaron pruebas automatizadas, typecheck ni CI/Actions. El despliegue API del commit b4ec877b502a9cfac2a8e5df5ad5c3f2d5420493 estaba en estado BUILDING al registrar esta nota; no se declara desplegado ni verificado en producción.
