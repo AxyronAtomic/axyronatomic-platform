@@ -252,6 +252,12 @@ core.post("/oauth/refresh", async (c) => {
             [tokenHash],
           )).rows[0];
           if (!current) return { status: "invalid" as const };
+          const account = (await cx.query("SELECT status FROM users WHERE id=$1 LIMIT 1", [current.user_id])).rows[0];
+          if (!account || account.status !== "active") {
+            await cx.query("UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE family_id=$1", [current.family_id, now]);
+            await cx.query("UPDATE sessions SET revoked_at=COALESCE(revoked_at,$2) WHERE id IN (SELECT session_id FROM core_service_refresh_tokens WHERE family_id=$1)", [current.family_id, now]);
+            return { status: "invalid" as const };
+          }
           if (current.used_at || current.revoked_at) {
             await cx.query(
               "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE family_id=$1",
@@ -306,6 +312,12 @@ core.post("/oauth/refresh", async (c) => {
              FROM core_service_refresh_tokens WHERE token_hash=? LIMIT 1`,
           ).get(tokenHash) as any;
           if (!current) return { status: "invalid" as const };
+          const account = state.sqlite.prepare("SELECT status FROM users WHERE id=? LIMIT 1").get(current.user_id) as any;
+          if (!account || account.status !== "active") {
+            state.sqlite.prepare("UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE family_id=?").run(now.getTime(), current.family_id);
+            state.sqlite.prepare("UPDATE sessions SET revoked_at=COALESCE(revoked_at,?) WHERE id IN (SELECT session_id FROM core_service_refresh_tokens WHERE family_id=?)").run(now.getTime(), current.family_id);
+            return { status: "invalid" as const };
+          }
           if (current.used_at || current.revoked_at) {
             state.sqlite.prepare(
               "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE family_id=?",
