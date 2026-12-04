@@ -71,3 +71,15 @@ PEM public key. Then install Cyber-Core on a clean machine and verify the
 created trust-anchor file matches the endpoint public key. A 503 response
 means the release key is not configured or invalid; do not publish a release
 until this is resolved.
+
+
+## Persistent lease registry (Platform API)
+
+The Platform API now persists one record for each signed lease in `core_license_leases`. The record contains a random `jti`, SHA-256 token hash (never the raw token), owner, installation, subscription, plan, signing key ID, issue/expiry timestamps and revocation metadata. PostgreSQL migration `0053_core_license_leases.sql` and SQLite migration `0053_core_license_leases` create the registry.
+
+- `POST /api/core/installations/:id/lease` signs the lease with a unique `jti` and only returns it after the registry insert succeeds.
+- `GET /api/core/installations/:id/lease/status` is owner-authenticated and returns recent lease status without disclosing the token or hash. It reports `revoked`, `expired`, or `inactive` if the installation/current entitlement is no longer valid.
+- `GET /api/admin/core/leases` provides a paginated, searchable admin inventory; `POST /api/admin/core/leases/:leaseId/revoke` revokes one unexpired lease with a required reason and audit record.
+- Owner-initiated and administrator installation revocation also revoke all persisted leases and capability grants for that installation.
+
+**Runtime enforcement boundary:** server-side revocation is recorded immediately, but a cached signed token cannot learn that it was revoked without contacting the Platform API. The Core client/runtime must call the owner-authenticated status endpoint during activation/startup and periodically while online, fail closed when the status response says inactive/revoked/expired, and clear cached authority after a confirmed revocation. Until that client integration is implemented and validated, the admin UI explicitly does not promise immediate revocation on disconnected devices.
