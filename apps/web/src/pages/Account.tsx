@@ -123,6 +123,8 @@ export function Account() {
   </section>;
 
   const user = me.user || {};
+  const accountStatus = String(user.status || "").toLowerCase();
+  const accountStatusLabel = ({ active: "cuenta activa", suspended: "cuenta suspendida", blocked: "cuenta bloqueada" } as Record<string, string>)[accountStatus] || "estado no disponible";
   return <section className="account-screen">
     <style>{`
       .account-screen{position:relative}
@@ -170,7 +172,7 @@ export function Account() {
             void navigator.clipboard.writeText(String(user.id)).then(() => setMessage("UUID copiado al portapapeles.")).catch(() => setError("No se pudo copiar el UUID; selecciónalo manualmente."));
           }}>Copiar UUID</button>}
         </div>
-        <span className="account-badge">{user.role || "user"} · cuenta activa</span>
+        <span className={"account-badge account-status-" + (["active", "suspended", "blocked"].includes(accountStatus) ? accountStatus : "unknown")} aria-label={"Estado de cuenta: " + accountStatusLabel}>{user.role || "user"} · {accountStatusLabel}</span>
       </article>
       <article className="account-card">
         <span className="admin-kicker">PERFIL</span>
