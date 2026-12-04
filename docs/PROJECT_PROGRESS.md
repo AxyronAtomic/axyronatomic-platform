@@ -1276,3 +1276,14 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - El panel de administración incorpora inventario y revocación individual de leases. La interfaz deja claro que una revocación del servidor no se aplica instantáneamente a un cliente desconectado.
 - Se actualizaron OpenAPI, `API.md` y `docs/CORE_LICENSING.md`.
 - No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway. La migración aún no se ha confirmado aplicada en producción.
+
+
+### AXYRON-CYBER-CORE — control de revocación y recuperación administrativa — 2026-12-04
+
+- Se añadió migración PostgreSQL/SQLite `0054_core_installation_revocation_source` para distinguir revocaciones del propietario, del administrador y registros históricos de origen desconocido.
+- Se cerró una vía de reactivación: un usuario ya no puede volver a registrar silenciosamente una instalación revocada por administración. Las revocaciones antiguas sin origen conocido también requieren revisión administrativa.
+- La revocación del propietario conserva la posibilidad de registrar de nuevo su propio dispositivo.
+- Se añadió `POST /api/admin/core/installations/:installationId/restore`, con motivo obligatorio, auditoría, comprobación transaccional de suscripción elegible y límite de dispositivos.
+- La restauración no revive leases ni grants revocados. El usuario debe reconectar para obtener un lease nuevo y la administración debe volver a conceder capacidades cuando corresponda.
+- El panel permite restaurar instalaciones revocadas; la API rechaza la operación si la suscripción no es elegible o el plan ya alcanzó el límite de dispositivos.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway. La migración aún no se ha confirmado aplicada en producción.
