@@ -64,6 +64,62 @@ coreAdmin.get("/installations", async (c) => {
   return c.json({ ok: true, installations: rows, pagination: { limit, offset, total: Number(count.total ?? 0) } });
 });
 
+coreAdmin.delete("/installations/:installationId", async (c) => {
+  const installationId = c.req.param("installationId");
+  if (!installationId || installationId.length > 128) return c.json({ ok: false, error: "invalid_installation_id" }, 400);
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ reason: z.string().trim().min(3).max(500) }).strict().safeParse(body.data);
+  if (!parsed.success) return c.json({ ok: false, error: "revocation_reason_required" }, 400);
+  const actor = c.get("user").id;
+  const now = new Date();
+  const meta = { reason: parsed.data.reason, source: "admin" };
+  if (isPg()) {
+    const result = await tx(async (cx) => {
+      const updated = await cx.query(
+        "UPDATE core_installations SET status='revoked',revoked_at=$2 WHERE id=$1 AND status='active' RETURNING id,user_id",
+        [installationId, now],
+      );
+      if (!updated.rowCount) return null;
+      const grants = await cx.query(
+        "UPDATE core_capability_grants SET revoked_at=$2 WHERE installation_id=$1 AND revoked_at IS NULL RETURNING id",
+        [installationId, now],
+      );
+      await cx.query(
+        "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'core.installation.admin_revoked','core_installation',$3,$4::jsonb,$5)",
+        [randomUUID(), actor, installationId, JSON.stringify({ ...meta, userId: updated.rows[0].user_id, revokedGrantCount: grants.rowCount }), now],
+      );
+      await cx.query(
+        "INSERT INTO core_capability_events(id,user_id,installation_id,actor_user_id,event_type,meta_json,created_at) VALUES($1,$2,$3,$4,'revoked',$5::jsonb,$6)",
+        [randomUUID(), updated.rows[0].user_id, installationId, actor, JSON.stringify(meta), now],
+      );
+      return { userId: updated.rows[0].user_id, revokedGrantCount: grants.rowCount };
+    });
+    if (!result) return c.json({ ok: false, error: "active_installation_not_found" }, 404);
+    return c.json({ ok: true, installationId, status: "revoked", ...result });
+  }
+  const result = state.sqlite.transaction(() => {
+    const updated = state.sqlite.prepare(
+      "UPDATE core_installations SET status='revoked',revoked_at=? WHERE id=? AND status='active'",
+    ).run(now.getTime(), installationId);
+    if (!updated.changes) return null;
+    const row = state.sqlite.prepare("SELECT user_id FROM core_installations WHERE id=?").get(installationId) as { user_id: string };
+    const grants = state.sqlite.prepare(
+      "UPDATE core_capability_grants SET revoked_at=? WHERE installation_id=? AND revoked_at IS NULL",
+    ).run(now.getTime(), installationId);
+    state.sqlite.prepare(
+      "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
+    ).run(randomUUID(), actor, "core.installation.admin_revoked", "core_installation", installationId,
+      JSON.stringify({ ...meta, userId: row.user_id, revokedGrantCount: grants.changes }), now.getTime());
+    state.sqlite.prepare(
+      "INSERT INTO core_capability_events(id,user_id,installation_id,actor_user_id,event_type,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
+    ).run(randomUUID(), row.user_id, installationId, actor, "revoked", JSON.stringify(meta), now.getTime());
+    return { userId: row.user_id, revokedGrantCount: grants.changes };
+  }).immediate();
+  if (!result) return c.json({ ok: false, error: "active_installation_not_found" }, 404);
+  return c.json({ ok: true, installationId, status: "revoked", ...result });
+});
+
 coreAdmin.get("/plan-entitlements", async (c) => {
   const rows = isPg()
     ? (await pg().query(`SELECT p.id AS plan_id,p.name AS plan_name,
