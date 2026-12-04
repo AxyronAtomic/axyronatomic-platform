@@ -855,6 +855,31 @@ async function api(key, o = {}) {
     if (!userId) throw new ApiError(400, 'UUID de usuario obligatorio.', 'invalid_input');
     return request('/admin/core/user-policies/' + encodeURIComponent(userId), { method: 'PUT', body: o.body || {} });
   }
+  if (key === 'coreAudit' && method === 'GET') {
+    const query = o.query || {};
+    const params = new URLSearchParams();
+    params.set('limit', String(Math.min(100, Math.max(1, Number(query.limit) || 50))));
+    params.set('offset', String(Math.max(0, Number(query.offset) || 0)));
+    if (query.action) params.set('action', String(query.action));
+    if (query.q) params.set('q', String(query.q));
+    const r = await request('/admin/core/audit?' + params.toString(), { includeHttpStatus: true });
+    return {
+      httpStatus: r.httpStatus,
+      items: (r.items || []).map(x => {
+        let meta = {};
+        try { meta = typeof x.meta_json === 'string' ? JSON.parse(x.meta_json) : (x.meta_json || {}); } catch {}
+        return {
+          id: x.id, action: x.action || '—',
+          targetType: x.target_type || '—', targetId: x.target_id || '—',
+          actor: x.actor_email || 'Sistema',
+          target: x.target_email || x.target_id || '—',
+          reason: meta.reason || '—', meta,
+          created: dateValue(x.created_at)
+        };
+      }),
+      total: Number(r.pagination?.total ?? (r.items || []).length)
+    };
+  }
   if (key === 'coreInstallations' && method === 'DELETE' && String(o.path || '').startsWith('/')) {
     const installationId = String(o.path).slice(1);
     if (!installationId || installationId.length > 128 || !String(o.body?.reason || '').trim()) {
