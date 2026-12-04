@@ -550,8 +550,20 @@ auth.post("/login", async (c) => {
 });
 
 auth.post("/logout", requireAuth, async (c) => {
-  if (isPg()) await pg().query(`UPDATE sessions SET revoked_at=$1 WHERE id=$2`, [new Date(), c.get("sessionId")]);
-  else state.db.update(sessions).set({ revokedAt: new Date() }).where(eq(sessions.id, c.get("sessionId"))).run();
+  const now = new Date();
+  const sessionId = c.get("sessionId");
+  if (isPg()) {
+    await pg().query("UPDATE sessions SET revoked_at=$1 WHERE id=$2", [now, sessionId]);
+    await pg().query(
+      "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE family_id IN (SELECT family_id FROM core_service_refresh_tokens WHERE session_id=$1)",
+      [sessionId, now],
+    );
+  } else {
+    state.db.update(sessions).set({ revokedAt: now }).where(eq(sessions.id, sessionId)).run();
+    state.sqlite.prepare(
+      "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE family_id IN (SELECT family_id FROM core_service_refresh_tokens WHERE session_id=?)",
+    ).run(now.getTime(), sessionId);
+  }
   return c.json({ ok: true });
 });
 
@@ -591,6 +603,17 @@ auth.delete("/sessions/:id", requireAuth, async (c) => {
     revoked = Number((result as any)?.changes ?? 0) === 1;
   }
   if (!revoked) return c.json({ ok: false, error: "session_not_found_or_revoked" }, 404);
+  const now = new Date();
+  if (isPg()) {
+    await pg().query(
+      "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE family_id IN (SELECT family_id FROM core_service_refresh_tokens WHERE session_id=$1)",
+      [sessionId, now],
+    );
+  } else {
+    state.sqlite.prepare(
+      "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE family_id IN (SELECT family_id FROM core_service_refresh_tokens WHERE session_id=?)",
+    ).run(now.getTime(), sessionId);
+  }
   await notifySecurityEvent({
     id: "security:session-revoked:" + sessionId,
     userId: user.id,
@@ -609,10 +632,12 @@ auth.post("/logout-all", requireAuth, async (c) => {
   if (isPg()) {
     const result = await pg().query(`UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL RETURNING id`, [now, user.id]);
     revokedCount = result.rowCount ?? 0;
+    await pg().query("UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE user_id=$1", [user.id, now]);
   } else {
     const result = state.db.update(sessions).set({ revokedAt: now })
       .where(and(eq(sessions.userId, user.id), isNull(sessions.revokedAt))).run();
     revokedCount = Number((result as any)?.changes ?? 0);
+    state.sqlite.prepare("UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE user_id=?").run(now.getTime(), user.id);
   }
   if (revokedCount > 0) {
     await notifySecurityEvent({
