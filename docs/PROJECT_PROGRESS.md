@@ -1265,3 +1265,14 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - La emisión de leases sigue ligada al endpoint autenticado de la propia instalación y a la comprobación de suscripción activa. No se agregó emisión administrativa arbitraria: el administrador no debe fabricar una licencia para un dispositivo sin el flujo de autenticación y propiedad del usuario.
 - El diseño actual no conserva un registro persistente de cada token de lease emitido; el panel no afirma mostrar tokens activos ni renovaciones ya firmadas. La gestión individual de leases requiere un diseño de registro/revocación criptográfica y compatibilidad del runtime local.
 - No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway.
+
+
+### AXYRON-CYBER-CORE — registro persistente y revocación de leases — 2026-12-04
+
+- Se añadieron migraciones PostgreSQL `0053_core_license_leases.sql` y SQLite `0053_core_license_leases`. El registro almacena JTI único, hash SHA-256 del token (nunca el token), propietario, instalación, suscripción, plan, key ID, emisión, vencimiento y metadatos de revocación.
+- `POST /api/core/installations/:id/lease` ahora incluye un JTI firmado y persiste el registro antes de devolver el lease. El endpoint autenticado `GET /api/core/installations/:id/lease/status` devuelve el estado de los últimos leases del propietario sin exponer tokens.
+- Revocar una instalación desde el propietario o desde administración también revoca los leases persistidos y los grants de capacidades asociados.
+- Se añadieron `GET /api/admin/core/leases` y `POST /api/admin/core/leases/:leaseId/revoke`, protegidos por `billing:manage`, con paginación, filtros y motivo obligatorio auditado. El inventario calcula estado efectivo teniendo en cuenta instalación, suscripción, entitlement y revocaciones de período.
+- El panel de administración incorpora inventario y revocación individual de leases. La interfaz deja claro que una revocación del servidor no se aplica instantáneamente a un cliente desconectado.
+- Se actualizaron OpenAPI, `API.md` y `docs/CORE_LICENSING.md`.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway. La migración aún no se ha confirmado aplicada en producción.
