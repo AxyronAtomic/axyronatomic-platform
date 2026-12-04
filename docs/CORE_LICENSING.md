@@ -83,3 +83,9 @@ The Platform API now persists one record for each signed lease in `core_license_
 - Owner-initiated and administrator installation revocation also revoke all persisted leases and capability grants for that installation.
 
 **Runtime enforcement boundary:** server-side revocation is recorded immediately, but a cached signed token cannot learn that it was revoked without contacting the Platform API. The Core activation client now checks the exact signed JTI against the owner-authenticated status endpoint before caching a new lease and before renewal; confirmed inactive/revoked/expired status clears the local cached lease. `CorePlatformConnection.sync_license()` uses that renewal path. The synchronous local runtime gate still has no bearer token and cannot independently query Platform: the desktop/service lifecycle must invoke an authenticated sync after login and periodically while online. A disconnected device cannot receive an immediate remote revocation signal; offline revocation is not guaranteed.
+
+## Administrative installation revocation and recovery
+
+An installation revoked by an administrator is marked with `revocation_source='admin'`; the owner cannot silently reactivate it by repeating `POST /api/core/installations`. Legacy revoked rows created before the source column are marked `unknown` and also require administrator recovery. Owner-initiated revocations remain re-registerable by that owner.
+
+An administrator can restore a revoked installation through `POST /api/admin/core/installations/:installationId/restore` with a required reason. The API checks the owner's current eligible Core subscription and device limit inside a transaction, records the administrator and reason in audit, and returns `requiresNewLease=true`. Restoration does not resurrect old leases or capability grants: the user must reconnect to obtain a fresh signed lease, and grants must be issued again through the capability-governance flow.
