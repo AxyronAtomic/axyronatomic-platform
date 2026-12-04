@@ -298,7 +298,7 @@ core.get("/installations/:id/lease/status", async (c) => {
      FROM core_license_leases WHERE installation_id=? ORDER BY issued_at DESC LIMIT 10`,
   ).all(installationId) as any[];
   return c.json({ ok: true, installationStatus: installation.status, leases: rows.map(x => ({
-    id:x.id,keyId:x.key_id,issuedAt:new Date(x.issued_at).toISOString(),expiresAt:x.expires_at,offlineUntil:x.offline_until,
+    id:x.id,keyId:x.key_id,issuedAt:new Date(x.issued_at * 1000).toISOString(),expiresAt:x.expires_at,offlineUntil:x.offline_until,
     status:x.revoked_at ? "revoked" : x.expires_at <= Math.floor(Date.now()/1000) ? "expired" :
       installation.status !== "active" || !entitlement || entitlement.subscription_id !== x.subscription_id ? "inactive" : "active",
     revokedAt:x.revoked_at ? new Date(x.revoked_at).toISOString() : null,revokeReason:x.revoke_reason,
