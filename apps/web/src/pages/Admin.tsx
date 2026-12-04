@@ -101,6 +101,10 @@ export function Admin() {
   const [gpuUsageError, setGpuUsageError] = useState("");
   const [inferenceOverview, setInferenceOverview] = useState<any>(null);
   const [creditReconciliation, setCreditReconciliation] = useState<any>(null);
+  const [railwayData, setRailwayData] = useState<any>(null);
+  const [railwayLoading, setRailwayLoading] = useState(false);
+  const [railwayAction, setRailwayAction] = useState<"describe" | "status">("describe");
+  const [railwayError, setRailwayError] = useState("");
   const measuredGpuJobs = asArray<any>(data?.jobs).map(job => gpuJobBilling(job)).filter((value): value is { costUsd: number; runId: string | null } => value !== null);
   const measuredGpuCostUsd = measuredGpuJobs.reduce((sum, value) => sum + value.costUsd, 0);
   const apiOk = (v:any) => v && v.ok !== false;
@@ -325,6 +329,28 @@ export function Admin() {
     }
   }
   async function reconcileInvoice(invoiceId: string) { const r = await api(`/api/admin/invoices/${invoiceId}/reconcile`, { method: "POST", auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); await load(); }
+  async function loadRailway(action: "describe" | "status" = railwayAction) {
+    setRailwayLoading(true);
+    setRailwayError("");
+    try {
+      const result = await api("/api/admin/cloud/railway/query", {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ action, limit: 10 }),
+      });
+      if (!result?.ok) {
+        setRailwayData(null);
+        setRailwayError(String(result?.error || `railway_http_${result?.status ?? "unknown"}`));
+        return;
+      }
+      setRailwayData(result);
+    } catch (error) {
+      setRailwayData(null);
+      setRailwayError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRailwayLoading(false);
+    }
+  }
   async function createWorker() {
     setLastToken("");
     setWorkerActionResult(null);
@@ -405,6 +431,7 @@ export function Admin() {
         <a href="#inference">Inferencia</a>
         <a href="#aee">AEE</a>
         <a href="#gpu-bridge">GPU Bridge</a>
+        <a href="#railway">Railway Cloud</a>
         <a href="#diagnostics">Diagnóstico</a>
       </nav>
       <div id="overview" className="admin-metrics">
@@ -576,6 +603,29 @@ export function Admin() {
           </div>
           <button onClick={authorizeJob} disabled={!jobId || !workerId}>Autorizar job para worker</button>
           <div className="admin-worker-list">{asArray(bridge?.workers).map((w:any)=><div key={w.id}><strong>{w.label}</strong><span>{w.provider} · {w.status}</span><small>{badge(w.readiness)} · GPU {gpuName(w.hardwareJson)}</small></div>)}</div>
+        </article>
+
+        <article id="railway" className="admin-card admin-card-wide">
+          <div className="admin-card-head"><div><span className="admin-kicker">07 · CLOUD INFRASTRUCTURE</span><h2>Railway Cloud</h2></div><span className="admin-status">SOLO LECTURA</span></div>
+          <p className="muted">Consulta el proyecto Railway, sus servicios, entornos y despliegues mediante la API del backend. La credencial permanece en el servidor. Esta pantalla no ejecuta despliegues ni modifica recursos.</p>
+          <div className="admin-actions">
+            <label>Consulta<select value={railwayAction} onChange={event => setRailwayAction(event.target.value as "describe" | "status")}><option value="describe">Proyecto, servicios y entornos</option><option value="status">Estado de despliegues</option></select></label>
+            <button className="admin-primary" type="button" onClick={() => void loadRailway()} disabled={railwayLoading}>{railwayLoading ? "Consultando Railway…" : "Consultar Railway ↻"}</button>
+          </div>
+          {railwayError ? <pre className="admin-error" role="alert">{railwayError}</pre> : null}
+          {railwayData?.ok ? <>
+            <div className="admin-status-row"><span>Proveedor</span><strong>{railwayData.provider || "railway"}</strong><span>Proyecto</span><strong>{railwayData.project?.name || railwayData.scope?.projectId || "—"}</strong></div>
+            <div className="admin-metrics">
+              <article><span>SERVICIOS</span><strong>{asArray(railwayData.services).length}</strong><small>servicios del proyecto</small></article>
+              <article><span>ENTORNOS</span><strong>{asArray(railwayData.environments).length}</strong><small>entornos visibles</small></article>
+              <article><span>DESPLIEGUES</span><strong>{asArray(railwayData.deployments).length}</strong><small>registros consultados</small></article>
+              <article><span>ALCANCE</span><strong>{railwayData.readOnly ? "LECTURA" : "—"}</strong><small>{railwayData.scope?.environmentId || "entorno no especificado"}</small></article>
+            </div>
+            {asArray(railwayData.services).length ? <div className="admin-worker-list">{asArray(railwayData.services).map((service:any) => <div key={service.id}><strong>{service.name || service.id}</strong><span>{service.icon || "Servicio Railway"}</span><small>{service.id}</small></div>)}</div> : null}
+            {asArray(railwayData.environments).length ? <div className="admin-worker-list">{asArray(railwayData.environments).map((environment:any) => <div key={environment.id}><strong>{environment.name || environment.id}</strong><span>Entorno</span><small>{environment.id}</small></div>)}</div> : null}
+            {asArray(railwayData.deployments).length ? <div className="admin-worker-list">{asArray(railwayData.deployments).map((deployment:any) => <div key={deployment.id}><strong>{deployment.status || "Estado no informado"}</strong><span>{formatAdminDate(deployment.createdAt)}</span><small>{deployment.id}</small></div>)}</div> : null}
+            <details><summary>Respuesta técnica de Railway</summary><pre>{JSON.stringify(railwayData, null, 2)}</pre></details>
+          </> : !railwayError ? <p className="muted">Pulsa «Consultar Railway» para solicitar datos reales al backend.</p> : null}
         </article>
       </div>
       <section id="diagnostics" className="admin-diagnostics">
