@@ -308,6 +308,10 @@ core.post("/installations/:id/lease", async (c) => {
   const userId = c.get("user").id;
   const entitlement = await currentEntitlement(userId);
   if (!entitlement) return c.json({ ok: false, error: "active_core_subscription_required" }, 403);
+  const installation = isPg()
+    ? (await pg().query("SELECT id,device_id FROM core_installations WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1",[installationId,userId])).rows[0]
+    : state.sqlite.prepare("SELECT id,device_id FROM core_installations WHERE id=? AND user_id=? AND status='active' LIMIT 1").get(installationId,userId) as any;
+  if (!installation) return c.json({ ok: false, error: "installation_not_found" }, 404);
   const now = Math.floor(Date.now() / 1000);
   const subscriptionEnd = unixSeconds(entitlement.current_period_end);
   if (subscriptionEnd === null || subscriptionEnd <= now) return c.json({ ok: false, error: "active_core_subscription_required" }, 403);
@@ -321,7 +325,7 @@ core.post("/installations/:id/lease", async (c) => {
   const lease = signCoreLease({
     iss: "https://api.axyronatomic.com", aud: "axyron-core", product: "axyron-core",
     jti: leaseId, license_id: entitlement.subscription_id, account_id: userId,
-    installation_id: installationId, plan_id: entitlement.plan_id,
+    installation_id: installationId, device_id: installation.device_id, plan_id: entitlement.plan_id,
     iat: now, nbf: now - 30, exp: expiresAt, offline_until: offlineUntil,
   });
   if (!lease) return c.json({ ok: false, error: "license_signing_unavailable" }, 503);
@@ -338,8 +342,6 @@ core.post("/installations/:id/lease", async (c) => {
             [installationId,userId,entitlement.subscription_id,issuedAt],
           )).rows[0];
           if (!installation) return false;
-          // Bind the signed token to the device id from the database, never a client-supplied claim.
-          if (lease.token && !lease.token.includes(".")) return false;
           await cx.query(
             `INSERT INTO core_license_leases
              (id,jti,token_hash,user_id,installation_id,subscription_id,plan_id,key_id,issued_at,expires_at,offline_until,created_at)
