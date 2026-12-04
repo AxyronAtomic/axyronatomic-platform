@@ -855,6 +855,17 @@ async function api(key, o = {}) {
     if (!userId) throw new ApiError(400, 'UUID de usuario obligatorio.', 'invalid_input');
     return request('/admin/core/user-policies/' + encodeURIComponent(userId), { method: 'PUT', body: o.body || {} });
   }
+  if (key === 'coreInstallations' && method === 'DELETE' && String(o.path || '').startsWith('/')) {
+    const installationId = String(o.path).slice(1);
+    if (!installationId || installationId.length > 128 || !String(o.body?.reason || '').trim()) {
+      throw new ApiError(400, 'Instalación y motivo de revocación son obligatorios.', 'invalid_input');
+    }
+    const result = await request('/admin/core/installations/' + encodeURIComponent(installationId), {
+      method: 'DELETE', body: { reason: String(o.body.reason).trim() }
+    });
+    summaryCache.clear();
+    return result;
+  }
   if (key === 'coreInstallations' && method === 'GET') {
     const query = o.query || {};
     const params = new URLSearchParams();
