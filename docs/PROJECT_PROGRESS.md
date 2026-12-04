@@ -1235,3 +1235,13 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - `@axyron/web`, `@axyron/admin`, `@axyron/inference-agent` y PostgreSQL permanecen Online con sus despliegues activos en SUCCESS; sin avisos críticos ni warnings activos en la lectura final.
 - Los contadores de despliegues fallidos que Railway muestra corresponden a intentos anteriores; no son fallos del despliegue activo.
 - Los cambios de documentación se omiten por los patrones de despliegue, como se espera.
+
+
+### Panel administrativo Cyber Core — catálogo de planes e instalaciones — 2026-12-04
+
+- Corregido el endpoint administrativo de derechos: ahora parte del catálogo completo de planes y usa LEFT JOIN con `core_plan_entitlements`. Los planes sin fila explícita aparecen como deshabilitados con límites conservadores, en vez de desaparecer de la respuesta.
+- El endpoint de instalaciones incluye el correo del propietario y mantiene filtros por UUID/estado y paginación.
+- El panel permite guardar por plan el permiso Cyber Core, máximo de dispositivos y gracia offline usando el endpoint existente y su auditoría. Free permanece bloqueado; en producción no se permite habilitar planes si la preparación criptográfica de licencias no está confirmada.
+- La tabla de instalaciones muestra UUID y correo del usuario, permite filtrar por propietario/estado y paginar.
+- No se implementaron en este bloque emisión/renovación/revocación administrativa de licencias ni overrides individuales de usuario; los endpoints existentes de políticas de plan/usuario aún requieren una interfaz dedicada. El runtime/instalador firmado y la distribución de claves siguen siendo bloqueantes para la comercialización.
+- No se ejecutaron pruebas, builds, typechecks, lint, CI/Actions ni se verificó despliegue en Railway.
