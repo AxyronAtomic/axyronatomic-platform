@@ -1346,3 +1346,14 @@ Esta entrada prevalece sobre las notas anteriores que indicaban que la implement
 - No se ejecutaron consultas mutantes, migraciones, pruebas, builds ni typecheck. No se alteraron datos.
 
 Estado de esta unidad: **inspección estática de los esquemas aprobada; estado de aplicación en producción bloqueado por falta de acceso de solo lectura al catálogo de migraciones**.
+
+
+### Autenticación de servicio de AXYRON-CORE — 2026-12-04
+
+- Se añadió la migración PostgreSQL 0055 y su equivalente SQLite en packages/db/src/migrator.ts. Añade tipo de sesión y vínculo de instalación, además de core_service_refresh_tokens con hash único, familia, expiración, consumo, revocación y reemplazo.
+- El intercambio PKCE ahora emite access token de servicio de 15 minutos y refresh token de 30 días. El refresh endpoint rota los tokens dentro de transacción, liga la familia a una instalación activa, exige suscripción Core activa y detecta reutilización; la reutilización revoca la familia y sus sesiones.
+- El middleware limita sesiones core_service a rutas de Core, catálogo de modelos y operaciones de inferencia necesarias; no son sesiones web generales ni pueden acceder a rutas administrativas. Se añadieron límites de frecuencia al grupo OAuth de Core.
+- El centro de seguridad revoca también las familias de refresh al revocar una sesión o cerrar todas las sesiones. Las cuentas bloqueadas pierden sus familias de refresh.
+- Commits de implementación y correcciones: 2345ca54e3ab798d5cfee548356db99640872f30, 126bbbb07337dc75e1cc68aade6256117ab89133, 656403b3c4c7d8b2c8ff93c2c90d5a0eef053c6f, 23f5c28fcdab7df0c1749182ac23231b9af57e50, 8987bf336040d93079825fc956c1a1412b1600ee, d9ded231fc86e25fe2aa10da810cb1e672aca6ba, e654eea9f42b8561e7ee5f2cdcd20b09165eef3e y e364accda673ff91b9ccbde96b6df9fbb61dc5e9.
+- No se aplicó la migración a una base de datos real ni se desplegó el servicio. No se ejecutaron tests, typecheck, build ni Actions. La inspección estática no demuestra que las migraciones o el flujo HTTP estén funcionando en producción.
+- Progreso sin cambios; esta integración sigue ABIERTA hasta validar PostgreSQL/SQLite y el ciclo de autenticación real de Core.
