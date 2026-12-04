@@ -142,6 +142,10 @@ export function Account() {
       .account-session-meta{display:grid;gap:5px;min-width:0}.account-session-meta strong{font-size:.75rem;color:#dce8f4}.account-session-meta span{font-size:.62rem;color:#7f91a6}
       .account-session-state{font-size:.6rem;color:#8ce2c8}.account-session-revoke{border:1px solid rgba(240,140,140,.24);background:rgba(240,110,110,.05);color:#e7aaaa;padding:8px 10px;font-size:.62rem;cursor:pointer}.account-session-revoke:disabled{opacity:.5}
       @media(max-width:640px){.account-session-row{align-items:flex-start}.account-session-revoke{white-space:nowrap}}
+            .account-user-id{display:grid;gap:7px;width:100%;margin:14px 0;padding:12px;border:1px solid rgba(148,163,184,.22);border-radius:12px;background:rgba(15,23,42,.28);text-align:left}
+      .account-user-id span{font-size:10px;letter-spacing:.12em;font-weight:700;color:var(--muted,#94a3b8)}
+      .account-user-id code{font-size:12px;overflow-wrap:anywhere;color:var(--text,#e2e8f0);user-select:all}
+      .account-user-id button{justify-self:start;border:1px solid rgba(148,163,184,.28);border-radius:8px;padding:6px 10px;background:transparent;color:inherit;cursor:pointer}
       @media(max-width:640px){.account-hero-tools{width:100%}.account-hero-tools button{flex:1}.account-activity-row{align-items:flex-start;flex-direction:column;gap:5px}}
     `}</style>
     <header className="account-hero">
@@ -159,6 +163,13 @@ export function Account() {
         <div className="account-avatar">{(user.displayName || user.email || "A").slice(0,1).toUpperCase()}</div>
         <h2>{user.displayName || "Usuario AXYRON"}</h2>
         <p>{user.email || "—"}</p>
+        <div className="account-user-id">
+          <span>UUID DE USUARIO</span>
+          <code>{user.id || "ID no disponible"}</code>
+          {user.id && <button type="button" onClick={() => {
+            void navigator.clipboard.writeText(String(user.id)).then(() => setMessage("UUID copiado al portapapeles.")).catch(() => setError("No se pudo copiar el UUID; selecciónalo manualmente."));
+          }}>Copiar UUID</button>}
+        </div>
         <span className="account-badge">{user.role || "user"} · cuenta activa</span>
       </article>
       <article className="account-card">
