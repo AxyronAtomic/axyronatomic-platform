@@ -828,6 +828,33 @@ async function api(key, o = {}) {
     summaryCache.clear();
     return result;
   }
+  if (key === 'coreCatalog' && method === 'GET') {
+    const params = new URLSearchParams();
+    if (o.query?.type) params.set('type', String(o.query.type));
+    if (o.query?.q) params.set('q', String(o.query.q));
+    const suffix = params.toString() ? '?' + params.toString() : '';
+    return request('/admin/core/catalog' + suffix);
+  }
+  if (key === 'corePlanPolicy' && method === 'GET') {
+    const planId = String(o.path || '').replace(/^\\//, '');
+    if (!planId) throw new ApiError(400, 'Plan no válido.', 'invalid_input');
+    return request('/admin/core/plan-policies/' + encodeURIComponent(planId));
+  }
+  if (key === 'corePlanPolicy' && method === 'PUT') {
+    const planId = String(o.path || '').replace(/^\\//, '');
+    if (!planId) throw new ApiError(400, 'Plan no válido.', 'invalid_input');
+    return request('/admin/core/plan-policies/' + encodeURIComponent(planId), { method: 'PUT', body: o.body || {} });
+  }
+  if (key === 'coreUserPolicy' && method === 'GET') {
+    const userId = String(o.path || '').replace(/^\\//, '');
+    if (!userId) throw new ApiError(400, 'UUID de usuario obligatorio.', 'invalid_input');
+    return request('/admin/core/user-policies/' + encodeURIComponent(userId));
+  }
+  if (key === 'coreUserPolicy' && method === 'PUT') {
+    const userId = String(o.path || '').replace(/^\\//, '');
+    if (!userId) throw new ApiError(400, 'UUID de usuario obligatorio.', 'invalid_input');
+    return request('/admin/core/user-policies/' + encodeURIComponent(userId), { method: 'PUT', body: o.body || {} });
+  }
   if (key === 'coreInstallations' && method === 'GET') {
     const query = o.query || {};
     const params = new URLSearchParams();
