@@ -1193,6 +1193,15 @@ CREATE INDEX IF NOT EXISTS core_license_leases_user_idx
 CREATE INDEX IF NOT EXISTS core_license_leases_active_expiry_idx
   ON core_license_leases(expires_at) WHERE revoked_at IS NULL;
 `) },
+
+  { id: "0054_core_installation_revocation_source", up: sqlite => sqlite.exec(`
+ALTER TABLE core_installations
+  ADD COLUMN revocation_source TEXT NOT NULL DEFAULT 'none'
+  CHECK (revocation_source IN ('none','owner','admin','unknown'));
+UPDATE core_installations
+SET revocation_source='unknown'
+WHERE status='revoked' AND revocation_source='none';
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
