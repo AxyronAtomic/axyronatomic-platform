@@ -80,7 +80,7 @@ const pick = (o, ...keys) => {
 };
 const dateValue = v => v ? new Date(v).toISOString() : null;
 const statusLabel = v => ({
-  active: 'Activo', suspended: 'Suspendido', blocked: 'Bloqueado',
+  active: 'Activo', revoked: 'Revocada', suspended: 'Suspendido', blocked: 'Bloqueado',
   paid: 'Completado', pending: 'Pendiente', failed: 'Fallido',
   canceled: 'Cancelado', expired: 'Vencido', succeeded: 'Completado',
   queued: 'En cola', running: 'En ejecución', reserved: 'Reservado'
@@ -911,6 +911,18 @@ async function api(key, o = {}) {
       })),
       total:Number(r.pagination?.total ?? (r.leases || []).length)
     };
+  }
+  if (key === 'coreInstallations' && method === 'POST' && String(o.path || '').endsWith('/restore')) {
+    const installationId = String(o.path).split('/').filter(Boolean)[0] || '';
+    const reason = String(o.body?.reason || '').trim();
+    if (!installationId || installationId.length > 128 || reason.length < 3) {
+      throw new ApiError(400, 'Instalación y motivo de restauración son obligatorios.', 'invalid_input');
+    }
+    const result = await request('/admin/core/installations/' + encodeURIComponent(installationId) + '/restore', {
+      method: 'POST', body: { reason }
+    });
+    summaryCache.clear();
+    return result;
   }
   if (key === 'coreInstallations' && method === 'DELETE' && String(o.path || '').startsWith('/')) {
     const installationId = String(o.path).slice(1);
