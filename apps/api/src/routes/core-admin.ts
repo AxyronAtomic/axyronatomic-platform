@@ -140,7 +140,7 @@ coreAdmin.get("/leases", async (c) => {
   const offset = Number.isFinite(offsetRaw) ? Math.min(1_000_000, Math.max(0, Math.trunc(offsetRaw))) : 0;
   const status = c.req.query("status")?.trim() || null;
   const q = c.req.query("q")?.trim() || null;
-  if (status && !["active","revoked","expired"].includes(status)) return c.json({ ok: false, error: "invalid_status" }, 400);
+  if (status && !["active","revoked","expired","inactive"].includes(status)) return c.json({ ok: false, error: "invalid_status" }, 400);
   if (q && q.length > 160) return c.json({ ok: false, error: "invalid_filter" }, 400);
   if (isPg()) {
     const rows = await pg().query(
@@ -148,7 +148,13 @@ coreAdmin.get("/leases", async (c) => {
               p.name AS plan_name,l.key_id,l.issued_at,l.expires_at,l.offline_until,l.revoked_at,
               l.revoke_reason,actor.email AS revoked_by_email,
               CASE WHEN l.revoked_at IS NOT NULL THEN 'revoked'
-                   WHEN l.expires_at <= now() THEN 'expired' ELSE 'active' END AS status
+                   WHEN l.expires_at <= now() THEN 'expired'
+                   WHEN i.status <> 'active' OR s.status IS DISTINCT FROM 'active' OR s.current_period_end <= now()
+                        OR e.enabled IS DISTINCT FROM true OR EXISTS (
+                          SELECT 1 FROM subscription_period_revocations r
+                          WHERE r.subscription_id=l.subscription_id AND now()>=r.period_start AND now()<r.period_end
+                        ) THEN 'inactive'
+                   ELSE 'active' END AS status
        FROM core_license_leases l
        JOIN users u ON u.id=l.user_id
        JOIN core_installations i ON i.id=l.installation_id
@@ -194,7 +200,13 @@ coreAdmin.get("/leases", async (c) => {
             p.name AS plan_name,l.key_id,l.issued_at,l.expires_at,l.offline_until,l.revoked_at,
             l.revoke_reason,actor.email AS revoked_by_email,
             CASE WHEN l.revoked_at IS NOT NULL THEN 'revoked'
-                 WHEN l.expires_at <= ? THEN 'expired' ELSE 'active' END AS status
+                 WHEN l.expires_at <= ? THEN 'expired'
+                 WHEN i.status <> 'active' OR s.status IS NOT 'active' OR s.current_period_end <= ?
+                      OR COALESCE(e.enabled,0) <> 1 OR EXISTS (
+                        SELECT 1 FROM subscription_period_revocations r
+                        WHERE r.subscription_id=l.subscription_id AND ? >= r.period_start AND ? < r.period_end
+                      ) THEN 'inactive'
+                 ELSE 'active' END AS status
      FROM core_license_leases l JOIN users u ON u.id=l.user_id
      JOIN core_installations i ON i.id=l.installation_id JOIN plans p ON p.id=l.plan_id
      LEFT JOIN subscriptions s ON s.id=l.subscription_id
@@ -210,7 +222,7 @@ coreAdmin.get("/leases", async (c) => {
               ELSE 'active' END = ?)
        AND (? IS NULL OR l.user_id LIKE '%'||?||'%' OR u.email LIKE '%'||?||'%' OR l.installation_id LIKE '%'||?||'%' OR l.jti LIKE '%'||?||'%')
      ORDER BY l.issued_at DESC,l.id DESC LIMIT ? OFFSET ?`,
-  ).all(Math.floor(Date.now()/1000),status,Math.floor(Date.now()/1000),Date.now(),Date.now(),Date.now(),status,q,q,q,q,q,limit,offset);
+  ).all(Math.floor(Date.now()/1000),Date.now(),Date.now(),Date.now(),status,Math.floor(Date.now()/1000),Date.now(),Date.now(),Date.now(),status,q,q,q,q,q,limit,offset);
   const count = state.sqlite.prepare(
     `SELECT count(*) AS total FROM core_license_leases l JOIN users u ON u.id=l.user_id
      LEFT JOIN core_installations i ON i.id=l.installation_id
