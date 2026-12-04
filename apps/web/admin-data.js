@@ -841,6 +841,7 @@ async function api(key, o = {}) {
       items: (r.installations || []).map(x => ({
         id: x.installation_id || x.id,
         userId: x.user_id || x.userId,
+        email: x.email || '—',
         deviceName: x.device_name || x.deviceName || '—',
         platform: x.platform || '—',
         version: x.core_version || x.coreVersion || '—',
