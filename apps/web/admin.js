@@ -394,11 +394,88 @@ V.core = async el => {
     `<section class="panel"><div class="row-actions"><h3>Instalaciones registradas</h3>${B(String(installations.total) + ' registros')}</div><p class="muted">Listado administrativo de solo lectura. Busca por UUID de usuario y filtra por estado. Los identificadores permiten vincular una autorización a una instalación concreta; no se muestran secretos del dispositivo.</p>
     <div class="toolbar"><input id="core-user-filter" type="search" placeholder="UUID del usuario" value="${e(S.coreUserFilter || '')}"><select id="core-status-filter"><option value="">Todos los estados</option><option value="active" ${S.coreStatusFilter === 'active' ? 'selected' : ''}>Activas</option><option value="revoked" ${S.coreStatusFilter === 'revoked' ? 'selected' : ''}>Revocadas</option></select><button type="button" class="btn btn-outline" id="core-filter-apply">Filtrar</button><button type="button" class="btn btn-outline" id="core-filter-clear">Limpiar</button></div>
     ${table(['Installation ID', 'Usuario / UUID', 'Dispositivo', 'Plataforma', 'Versión', 'Estado', 'Registrada', 'Última actividad'],installRows)}
-    <div class="pager"><button type="button" class="btn btn-outline" id="core-prev" ${(S.coreOffset || 0) <= 0 ? 'disabled' : ''}>Anterior</button><span>${n(installations.total)} instalaciones · lote de 100</span><button type="button" class="btn btn-outline" id="core-next" ${installations.items.length < 100 ? 'disabled' : ''}>Siguiente</button></div></section>`;
+    <div class="pager"><button type="button" class="btn btn-outline" id="core-prev" ${(S.coreOffset || 0) <= 0 ? 'disabled' : ''}>Anterior</button><span>${n(installations.total)} instalaciones · lote de 100</span><button type="button" class="btn btn-outline" id="core-next" ${installations.items.length < 100 ? 'disabled' : ''}>Siguiente</button></div></section>` +
+    `<section class="panel"><h3>Políticas avanzadas por plan</h3><p class="muted">Configura permisos de agentes, herramientas y skills, además de límites de consumo. Los identificadores deben existir en el catálogo validado por el servidor.</p>
+      <div class="toolbar"><select id="core-policy-plan"><option value="">Selecciona un plan existente</option>${d.items.map(x => `<option value="${e(x.id)}">${e(x.plan)}</option>`).join('')}</select><button type="button" class="btn btn-outline" id="core-plan-policy-load">Cargar política</button></div>
+      <label>Capacidades JSON<textarea id="core-plan-capabilities" rows="7" spellcheck="false">[]</textarea></label>
+      <label>Límites JSON<textarea id="core-plan-limits" rows="10" spellcheck="false">${e(JSON.stringify({period:'month',maxInstallations:0,maxActiveDevices:0,executionsPerPeriod:0,requestsPerPeriod:0,creditsPerPeriod:0,modelCostUsdPerPeriod:0,storageBytes:0,logRetentionDays:0,maxConcurrentExecutions:0,advancedSecurityFeatures:[]},null,2))}</textarea></label>
+      <label>Motivo obligatorio y auditable<input id="core-plan-reason" maxlength="500" placeholder="Justificación del cambio"></label>
+      <button type="button" class="btn btn-primary" id="core-plan-policy-save">Guardar política del plan</button>
+      <p class="muted" id="core-plan-policy-status" aria-live="polite">Carga un plan para consultar su configuración actual.</p>
+    </section>` +
+    `<section class="panel"><h3>Excepciones individuales por usuario</h3><p class="muted">Consulta y configura permisos y límites especiales vinculados al UUID real de una cuenta. Cada excepción requiere motivo; el servidor registra la operación en auditoría.</p>
+      <div class="toolbar"><input id="core-policy-user-id" type="text" maxlength="128" placeholder="UUID exacto del usuario" value="${e(S.corePolicyUserId || '')}"><button type="button" class="btn btn-outline" id="core-user-policy-load">Consultar usuario</button></div>
+      <p class="muted" id="core-user-policy-identity" aria-live="polite">No hay usuario cargado.</p>
+      <label>Excepciones de capacidades JSON<textarea id="core-user-capabilities" rows="7" spellcheck="false">[]</textarea></label>
+      <label>Límites individuales JSON<textarea id="core-user-limits" rows="10" spellcheck="false">null</textarea></label>
+      <div class="grid two"><label>Vencimiento de límites (ISO-8601 opcional)<input id="core-user-limits-expiry" placeholder="2027-01-01T00:00:00.000Z"></label><label>Motivo de los límites (obligatorio si se establecen)<input id="core-user-limits-reason" maxlength="500"></label></div>
+      <label>Motivo general obligatorio y auditable<input id="core-user-reason" maxlength="500" placeholder="Justificación del cambio"></label>
+      <button type="button" class="btn btn-primary" id="core-user-policy-save">Guardar excepciones del usuario</button>
+      <p class="muted">Para retirar todas las excepciones, guarda capacidades vacías y límites <code>null</code>. Esto no crea suscripciones ni concede acceso comercial por sí solo.</p>
+      <p class="muted" id="core-user-policy-status" aria-live="polite">Introduce el UUID y consulta primero los datos actuales.</p>
+    </section>`;
   $('#core-filter-apply')?.addEventListener('click', () => { S.coreUserFilter = $('#core-user-filter')?.value.trim() || ''; S.coreStatusFilter = $('#core-status-filter')?.value || ''; S.coreOffset = 0; show(); });
   $('#core-filter-clear')?.addEventListener('click', () => { S.coreUserFilter = ''; S.coreStatusFilter = ''; S.coreOffset = 0; show(); });
   $('#core-prev')?.addEventListener('click', () => { S.coreOffset = Math.max(0,(S.coreOffset || 0)-100); show(); });
   $('#core-next')?.addEventListener('click', () => { S.coreOffset = (S.coreOffset || 0)+100; show(); });
+  $('#core-plan-policy-load')?.addEventListener('click', async () => {
+    const planId = $('#core-policy-plan')?.value;
+    const status = $('#core-plan-policy-status');
+    if (!planId) { if (status) status.textContent = 'Selecciona un plan.'; return; }
+    try {
+      const [policy, catalog] = await Promise.all([api('corePlanPolicy',{path:'/'+planId}),api('coreCatalog')]);
+      $('#core-plan-capabilities').value = JSON.stringify(policy.capabilities || [],null,2);
+      $('#core-plan-limits').value = JSON.stringify(policy.limits || {},null,2);
+      if (status) status.textContent = 'Política cargada: '+policy.plan.name+' · Catálogo '+String(catalog.sourceVersion || 'sin versión')+' · '+(catalog.items || []).length+' elementos disponibles.';
+      $('#core-plan-capabilities').dataset.catalog = JSON.stringify(catalog.items || []);
+    } catch(error) { if(status)status.textContent = 'Error: '+error.message; toast('No se pudo cargar la política del plan.','err'); }
+  });
+  $('#core-plan-policy-save')?.addEventListener('click', async () => {
+    const planId=$('#core-policy-plan')?.value, status=$('#core-plan-policy-status');
+    try {
+      if(!planId)throw new Error('Selecciona un plan.');
+      const capabilities=JSON.parse($('#core-plan-capabilities').value);
+      const limits=JSON.parse($('#core-plan-limits').value);
+      const reason=$('#core-plan-reason').value.trim();
+      if(!Array.isArray(capabilities)||!limits||typeof limits!=='object'||Array.isArray(limits)||!reason)throw new Error('Capacidades debe ser una lista, límites un objeto JSON y el motivo es obligatorio.');
+      await api('corePlanPolicy',{method:'PUT',path:'/'+planId,body:{capabilities,limits,reason}});
+      if(status)status.textContent='Política guardada y registrada en auditoría.';
+      toast('Política del plan guardada.','ok');
+    } catch(error) { if(status)status.textContent='No guardado: '+error.message; toast('No se pudo guardar la política. '+error.message,'err'); }
+  });
+  $('#core-user-policy-load')?.addEventListener('click', async () => {
+    const userId=$('#core-policy-user-id')?.value.trim(), status=$('#core-user-policy-status');
+    if(!userId){if(status)status.textContent='Introduce el UUID del usuario.';return;}
+    try {
+      const policy=await api('coreUserPolicy',{path:'/'+userId});
+      S.corePolicyUserId=userId;
+      $('#core-user-policy-identity').textContent='Cuenta encontrada: '+policy.user.email+' · UUID: '+policy.user.id;
+      $('#core-user-capabilities').value=JSON.stringify(policy.capabilities || [],null,2);
+      $('#core-user-limits').value=JSON.stringify(policy.limits ?? null,null,2);
+      $('#core-user-limits-expiry').value=policy.limitOverride?.expiresAt || '';
+      $('#core-user-limits-reason').value=policy.limitOverride?.reason || '';
+      if(status)status.textContent='Política actual cargada. Las excepciones vencidas o no válidas serán rechazadas por el servidor.';
+    } catch(error){if(status)status.textContent='No se encontró la cuenta o falló la consulta: '+error.message;toast('No se pudo consultar el usuario.','err');}
+  });
+  $('#core-user-policy-save')?.addEventListener('click', async () => {
+    const userId=$('#core-policy-user-id')?.value.trim(), status=$('#core-user-policy-status');
+    try {
+      if(!userId)throw new Error('UUID obligatorio.');
+      const capabilities=JSON.parse($('#core-user-capabilities').value);
+      const rawLimits=JSON.parse($('#core-user-limits').value);
+      const reason=$('#core-user-reason').value.trim();
+      if(!Array.isArray(capabilities)||!reason)throw new Error('Capacidades debe ser una lista y el motivo general es obligatorio.');
+      const body={capabilities,limits:rawLimits,reason};
+      const expiry=$('#core-user-limits-expiry').value.trim();
+      const limitsReason=$('#core-user-limits-reason').value.trim();
+      if(expiry)body.limitsExpiresAt=expiry;
+      if(limitsReason)body.limitsReason=limitsReason;
+      if(rawLimits!==null&&!limitsReason)throw new Error('Indica el motivo específico de los límites individuales.');
+      await api('coreUserPolicy',{method:'PUT',path:'/'+userId,body});
+      if(status)status.textContent='Excepciones guardadas y registradas en auditoría.';
+      toast('Política individual guardada.','ok');
+    } catch(error){if(status)status.textContent='No guardado: '+error.message;toast('No se pudo guardar la política individual. '+error.message,'err');}
+  });
 };
 V.soporte = async el => {
   if (S.ticketId) {
