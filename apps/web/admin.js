@@ -382,7 +382,7 @@ V.core = async el => {
     `<code>${e(x.userId)}</code><br><small>${e(x.email)}</small>`,
     `<code>${e(x.installationId)}</code><br><small>${e(x.deviceName)}</small>`,
     e(x.plan), e(x.keyId), x.issuedAt ? fd(x.issuedAt) : '—',
-    x.expiresAt ? fd(x.expiresAt) : '—', B(x.status),
+    x.expiresAt ? fd(x.expiresAt) : '—', B(x.status === 'active' ? 'Activo' : x.status === 'revoked' ? 'Revocado' : x.status === 'expired' ? 'Vencido' : 'Inactivo'),
     x.status === 'active' ? btn('Revocar lease', `coreLeases|POST|/${e(x.id)}/revoke`, { danger:true, reason:true, confirm:'¿Revocar este lease firmado? El cliente debe consultar el estado en línea para detectar la revocación.' }) : e(x.revokeReason)
   ]);
   const installRows = installations.items.map(x => [
