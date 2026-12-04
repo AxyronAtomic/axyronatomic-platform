@@ -945,6 +945,9 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   if (isPg()) {
     const plan = (await pg().query(`SELECT * FROM plans WHERE id=$1 LIMIT 1`, [parsed.data.planId])).rows[0];
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+    if (plan.active !== true || plan.contractable !== true || Number(plan.included_credits) <= 0) {
+      return c.json({ ok: false, error: "plan_not_assignable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    }
     if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
       return c.json({ ok: false, error: "annual_subscription_requires_365_days", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
@@ -972,6 +975,11 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   } else {
     const plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+    if (!(plan.active === true || plan.active === 1) || !(plan.contractable === true || plan.contractable === 1) || Number(plan.includedCredits) <= 0) {
+      return c.json({ ok: false, error: "plan_not_assignable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    }
+    const targetUser = state.db.select({ id: users.id }).from(users).where(eq(users.id, parsed.data.userId)).get();
+    if (!targetUser) return c.json({ ok: false, error: "subscription_user_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
       return c.json({ ok: false, error: "annual_subscription_requires_365_days", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
@@ -2626,6 +2634,40 @@ admin.patch("/settings", requirePermission("admin:write"), async (c) => {
     updatedBy: result.updated_by,
     updatedAt: toIso(result.updated_at),
   }});
+});
+
+admin.get("/users/search", requirePermission("admin:read"), async (c) => {
+  const q = String(c.req.query("q") ?? "").trim().slice(0, 120);
+  const limit = Math.min(100, Math.max(1, Number(c.req.query("limit")) || 100));
+  const offset = Math.min(100000, Math.max(0, Number(c.req.query("offset")) || 0));
+  if (isPg()) {
+    const pattern = `%${q}%`;
+    const [rows, count] = await Promise.all([
+      pg().query(
+        `SELECT id,email,role,status FROM users
+         WHERE ($1 = '' OR email ILIKE $2 OR id::text ILIKE $2)
+         ORDER BY created_at DESC LIMIT $3 OFFSET $4`,
+        [q, pattern, limit, offset],
+      ),
+      pg().query(
+        `SELECT COUNT(*)::int AS total FROM users
+         WHERE ($1 = '' OR email ILIKE $2 OR id::text ILIKE $2)`,
+        [q, pattern],
+      ),
+    ]);
+    return c.json({ ok: true, items: rows.rows, total: Number(count.rows[0]?.total ?? 0), limit, offset });
+  }
+  const pattern = `%${q}%`;
+  const items = state.sqlite.prepare(
+    `SELECT id,email,role,status FROM users
+     WHERE (? = '' OR email LIKE ? COLLATE NOCASE OR id LIKE ? COLLATE NOCASE)
+     ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+  ).all(q, pattern, pattern, limit, offset);
+  const total = state.sqlite.prepare(
+    `SELECT COUNT(*) AS total FROM users
+     WHERE (? = '' OR email LIKE ? COLLATE NOCASE OR id LIKE ? COLLATE NOCASE)`,
+  ).get(q, pattern, pattern) as { total: number };
+  return c.json({ ok: true, items, total: Number(total.total), limit, offset });
 });
 
 admin.get("/summary", async (c) => {
