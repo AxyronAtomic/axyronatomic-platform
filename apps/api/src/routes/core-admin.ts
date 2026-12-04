@@ -35,27 +35,27 @@ coreAdmin.get("/installations", async (c) => {
 
   if (isPg()) {
     const result = await pg().query(
-      `SELECT id AS installation_id,user_id,subscription_id,device_name,platform,
-              core_version,status,created_at,last_seen_at,revoked_at
-       FROM core_installations
-       WHERE ($1::text IS NULL OR user_id=$1) AND ($2::text IS NULL OR status=$2)
-       ORDER BY created_at DESC LIMIT $3 OFFSET $4`,
+      `SELECT i.id AS installation_id,i.user_id,u.email,i.subscription_id,i.device_name,i.platform,
+              i.core_version,i.status,i.created_at,i.last_seen_at,i.revoked_at
+       FROM core_installations i JOIN users u ON u.id=i.user_id
+       WHERE ($1::text IS NULL OR i.user_id=$1) AND ($2::text IS NULL OR i.status=$2)
+       ORDER BY i.created_at DESC LIMIT $3 OFFSET $4`,
       [userId, status, limit, offset],
     );
     const count = await pg().query(
-      `SELECT count(*)::int AS total FROM core_installations
-       WHERE ($1::text IS NULL OR user_id=$1) AND ($2::text IS NULL OR status=$2)`,
+      `SELECT count(*)::int AS total FROM core_installations i
+       WHERE ($1::text IS NULL OR i.user_id=$1) AND ($2::text IS NULL OR i.status=$2)`,
       [userId, status],
     );
     return c.json({ ok: true, installations: result.rows, pagination: { limit, offset, total: Number(count.rows[0]?.total ?? 0) } });
   }
 
   const rows = state.sqlite.prepare(
-    `SELECT id AS installation_id,user_id,subscription_id,device_name,platform,
-            core_version,status,created_at,last_seen_at,revoked_at
-     FROM core_installations
-     WHERE (? IS NULL OR user_id=?) AND (? IS NULL OR status=?)
-     ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+    `SELECT i.id AS installation_id,i.user_id,u.email,i.subscription_id,i.device_name,i.platform,
+            i.core_version,i.status,i.created_at,i.last_seen_at,i.revoked_at
+     FROM core_installations i JOIN users u ON u.id=i.user_id
+     WHERE (? IS NULL OR i.user_id=?) AND (? IS NULL OR i.status=?)
+     ORDER BY i.created_at DESC LIMIT ? OFFSET ?`,
   ).all(userId, userId, status, status, limit, offset);
   const count = state.sqlite.prepare(
     `SELECT count(*) AS total FROM core_installations
@@ -66,10 +66,19 @@ coreAdmin.get("/installations", async (c) => {
 
 coreAdmin.get("/plan-entitlements", async (c) => {
   const rows = isPg()
-    ? (await pg().query(`SELECT e.plan_id,p.name AS plan_name,e.enabled,e.max_devices,e.offline_grace_hours,e.updated_at
-        FROM core_plan_entitlements e JOIN plans p ON p.id=e.plan_id ORDER BY p.name`)).rows
-    : state.sqlite.prepare(`SELECT e.plan_id,p.name AS plan_name,e.enabled,e.max_devices,e.offline_grace_hours,e.updated_at
-        FROM core_plan_entitlements e JOIN plans p ON p.id=e.plan_id ORDER BY p.name`).all();
+    ? (await pg().query(`SELECT p.id AS plan_id,p.name AS plan_name,
+          COALESCE(e.enabled,FALSE) AS enabled,
+          COALESCE(e.max_devices,1) AS max_devices,
+          COALESCE(e.offline_grace_hours,0) AS offline_grace_hours,
+          e.updated_at
+        FROM plans p LEFT JOIN core_plan_entitlements e ON e.plan_id=p.id
+        ORDER BY p.name`)).rows
+    : state.sqlite.prepare(`SELECT p.id AS plan_id,p.name AS plan_name,
+        COALESCE(e.enabled,0) AS enabled,
+        COALESCE(e.max_devices,1) AS max_devices,
+        COALESCE(e.offline_grace_hours,0) AS offline_grace_hours,
+        e.updated_at
+        FROM plans p LEFT JOIN core_plan_entitlements e ON e.plan_id=p.id ORDER BY p.name`).all();
   const releaseReady = coreLicenseReleaseReady();
   return c.json({ ok: true, releaseReady, entitlements: rows });
 });
