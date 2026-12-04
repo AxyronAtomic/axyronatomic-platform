@@ -91,9 +91,13 @@ coreAdmin.delete("/installations/:installationId", async (c) => {
         "UPDATE core_capability_grants SET revoked_at=$2 WHERE installation_id=$1 AND revoked_at IS NULL RETURNING id",
         [installationId, now],
       );
+      const leases = await cx.query(
+        "UPDATE core_license_leases SET revoked_at=$2,revoked_by=$3,revoke_reason=$4 WHERE installation_id=$1 AND revoked_at IS NULL RETURNING id",
+        [installationId, now, actor, parsed.data.reason],
+      );
       await cx.query(
         "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'core.installation.admin_revoked','core_installation',$3,$4::jsonb,$5)",
-        [randomUUID(), actor, installationId, JSON.stringify({ ...meta, userId: updated.rows[0].user_id, revokedGrantCount: grants.rowCount }), now],
+        [randomUUID(), actor, installationId, JSON.stringify({ ...meta, userId: updated.rows[0].user_id, revokedGrantCount: grants.rowCount, revokedLeaseCount: leases.rowCount }), now],
       );
       await cx.query(
         "INSERT INTO core_capability_events(id,user_id,installation_id,actor_user_id,event_type,meta_json,created_at) VALUES($1,$2,$3,$4,'revoked',$5::jsonb,$6)",
@@ -113,10 +117,13 @@ coreAdmin.delete("/installations/:installationId", async (c) => {
     const grants = state.sqlite.prepare(
       "UPDATE core_capability_grants SET revoked_at=? WHERE installation_id=? AND revoked_at IS NULL",
     ).run(now.getTime(), installationId);
+    const leases = state.sqlite.prepare(
+      "UPDATE core_license_leases SET revoked_at=?,revoked_by=?,revoke_reason=? WHERE installation_id=? AND revoked_at IS NULL",
+    ).run(now.getTime(), actor, parsed.data.reason, installationId);
     state.sqlite.prepare(
       "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
     ).run(randomUUID(), actor, "core.installation.admin_revoked", "core_installation", installationId,
-      JSON.stringify({ ...meta, userId: row.user_id, revokedGrantCount: grants.changes }), now.getTime());
+      JSON.stringify({ ...meta, userId: row.user_id, revokedGrantCount: grants.changes, revokedLeaseCount: leases.changes }), now.getTime());
     state.sqlite.prepare(
       "INSERT INTO core_capability_events(id,user_id,installation_id,actor_user_id,event_type,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
     ).run(randomUUID(), row.user_id, installationId, actor, "revoked", JSON.stringify(meta), now.getTime());
