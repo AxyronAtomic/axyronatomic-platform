@@ -365,16 +365,25 @@ V.modelos = async el => {
 };
 V.inferencias = LV('Inferencias', 'Registro de solicitudes a modelos.', 'inferences', ['ID', 'Fecha', 'Usuario', 'Modelo', 'Tokens', 'Créditos', 'Latencia', 'Estado'], i => [e(i.id), fd(i.date), e(i.user), e(i.model), n(i.tokens), n(i.credits), (i.latency == null ? '—' : i.latency + ' ms'), B(i.status)], { top: () => `<section class="panel"><h3>Recuperación de trabajos atascados</h3><p class="muted">Revisa y recupera trabajos antiguos que quedaron sin heartbeat. La acción puede reencolar trabajos y queda registrada en auditoría.</p><form class="form aform" data-api="inferences|POST|/recover" data-confirm="Se ejecutará la recuperación de trabajos de inferencia antiguos. ¿Continuar?" data-ok="Recuperación ejecutada" data-reset><label>Antigüedad mínima (minutos)<input name="olderThanMinutes" type="number" min="1" max="10080" value="30" required></label><label>Límite de trabajos<input name="limit" type="number" min="1" max="500" value="50" required></label><button class="btn btn-primary">Ejecutar recuperación</button></form></section>` });
 V.core = async el => {
-  const [d, installations, audit] = await Promise.all([
+  const [d, installations, audit, leases] = await Promise.all([
     api('core', { query: { page: 1, limit: 100 } }),
     api('coreInstallations', { query: { limit: 100, offset: S.coreOffset || 0, userId: S.coreUserFilter || '', status: S.coreStatusFilter || '' } }),
-    api('coreAudit', { query: { limit: 50, offset: S.coreAuditOffset || 0, q: S.coreAuditQuery || '', action: S.coreAuditAction || '' } })
+    api('coreAudit', { query: { limit: 50, offset: S.coreAuditOffset || 0, q: S.coreAuditQuery || '', action: S.coreAuditAction || '' } }),
+    api('coreLeases', { query: { limit: 100, offset: S.coreLeaseOffset || 0, q: S.coreLeaseQuery || '', status: S.coreLeaseStatus || '' } })
   ]);
   const releaseReady = d.releaseReady === true;
   const apiChecks = `<p class="muted">Conexión API: ${d.httpStatus >= 200 && d.httpStatus < 300 ? B('HTTP ' + d.httpStatus + ' · correcta', 'ok') : B('HTTP ' + e(d.httpStatus ?? 'sin respuesta'), 'warn')} · Instalaciones: ${installations.httpStatus >= 200 && installations.httpStatus < 300 ? B('HTTP ' + installations.httpStatus + ' · correcta', 'ok') : B('HTTP ' + e(installations.httpStatus ?? 'sin respuesta'), 'warn')}</p>`;
   const auditRows = audit.items.map(x => [
     fd(x.created), e(x.action), e(x.actor), e(x.targetType + ': ' + x.target),
     e(x.reason), `<code>${e(x.id)}</code>`
+  ]);
+  const leaseRows = leases.items.map(x => [
+    `<code>${e(x.id)}</code><br><small>JTI: ${e(x.jti)}</small>`,
+    `<code>${e(x.userId)}</code><br><small>${e(x.email)}</small>`,
+    `<code>${e(x.installationId)}</code><br><small>${e(x.deviceName)}</small>`,
+    e(x.plan), e(x.keyId), x.issuedAt ? fd(x.issuedAt) : '—',
+    x.expiresAt ? fd(x.expiresAt) : '—', B(x.status),
+    x.status === 'active' ? btn('Revocar lease', `coreLeases|POST|/${e(x.id)}/revoke`, { danger:true, reason:true, confirm:'¿Revocar este lease firmado? El cliente debe consultar el estado en línea para detectar la revocación.' }) : e(x.revokeReason)
   ]);
   const installRows = installations.items.map(x => [
     `<code>${e(x.id)}</code>`,
@@ -422,13 +431,20 @@ V.core = async el => {
       <button type="button" class="btn btn-primary" id="core-user-policy-save">Guardar excepciones del usuario</button>
       <p class="muted">Para retirar todas las excepciones, guarda capacidades vacías y límites <code>null</code>. Esto no crea suscripciones ni concede acceso comercial por sí solo.</p>
       <p class="muted" id="core-user-policy-status" aria-live="polite">Introduce el UUID y consulta primero los datos actuales.</p>
-    </section>`;
+    </section>` +
     `<section class="panel"><div class="row-actions"><h3>Auditoría de Cyber Core</h3><span class="muted">${n(audit.total)} eventos</span></div>
       <p class="muted">Historial de cambios de derechos, políticas, usuarios e instalaciones. Incluye administrador, cuenta afectada, motivo y fecha. Los registros son de solo lectura.</p>
       <div class="toolbar"><input id="core-audit-query" type="search" placeholder="Buscar UUID, correo o acción" value="${e(S.coreAuditQuery || '')}"><select id="core-audit-action"><option value="">Todas las acciones</option><option value="core.entitlement.updated" ${S.coreAuditAction === 'core.entitlement.updated' ? 'selected' : ''}>Derechos por plan</option><option value="core.plan_policy.updated" ${S.coreAuditAction === 'core.plan_policy.updated' ? 'selected' : ''}>Política de plan</option><option value="core.user_policy.updated" ${S.coreAuditAction === 'core.user_policy.updated' ? 'selected' : ''}>Política de usuario</option><option value="core.installation.admin_revoked" ${S.coreAuditAction === 'core.installation.admin_revoked' ? 'selected' : ''}>Revocación de instalación</option></select><button type="button" class="btn btn-outline" id="core-audit-apply">Buscar</button><button type="button" class="btn btn-outline" id="core-audit-clear">Limpiar</button></div>
       ${table(['Fecha','Acción','Administrador','Cuenta / destino','Motivo','Evento ID'],auditRows)}
       <div class="pager"><button type="button" class="btn btn-outline" id="core-audit-prev" ${(S.coreAuditOffset || 0) <= 0 ? 'disabled' : ''}>Anterior</button><span>${audit.items.length} eventos en esta página</span><button type="button" class="btn btn-outline" id="core-audit-next" ${audit.items.length < 50 ? 'disabled' : ''}>Siguiente</button></div>
       ${audit.httpStatus >= 400 ? '<p class="muted">No se pudo consultar la auditoría. Comprueba los permisos y el estado de la API.</p>' : ''}
+    </section>` +
+    `<section class="panel"><div class="row-actions"><h3>Leases firmados</h3><span class="muted">${n(leases.total)} registros</span></div>
+      <p class="muted">Registro persistente de licencias Ed25519 emitidas. Nunca se almacena ni muestra el token secreto. Revocar aquí marca el lease en servidor; la aplicación local debe consultar este estado en línea para aplicar la revocación. No se garantiza revocación instantánea en clientes desconectados.</p>
+      <div class="toolbar"><input id="core-lease-query" type="search" placeholder="Buscar UUID, correo, instalación o JTI" value="${e(S.coreLeaseQuery || '')}"><select id="core-lease-status"><option value="">Todos los estados</option><option value="active" ${S.coreLeaseStatus === 'active' ? 'selected' : ''}>Activos</option><option value="revoked" ${S.coreLeaseStatus === 'revoked' ? 'selected' : ''}>Revocados</option><option value="expired" ${S.coreLeaseStatus === 'expired' ? 'selected' : ''}>Vencidos</option></select><button type="button" class="btn btn-outline" id="core-lease-apply">Buscar</button><button type="button" class="btn btn-outline" id="core-lease-clear">Limpiar</button></div>
+      ${table(['Lease ID / JTI','Usuario','Instalación','Plan','Key ID','Emitido','Vence','Estado','Acciones'],leaseRows)}
+      <div class="pager"><button type="button" class="btn btn-outline" id="core-lease-prev" ${(S.coreLeaseOffset || 0) <= 0 ? 'disabled' : ''}>Anterior</button><span>${leaseRows.length} leases en esta página</span><button type="button" class="btn btn-outline" id="core-lease-next" ${leaseRows.length < 100 ? 'disabled' : ''}>Siguiente</button></div>
+      ${leases.httpStatus >= 400 ? '<p class="muted">No se pudo consultar el registro de leases. Comprueba la API y el permiso billing:manage.</p>' : ''}
     </section>`;
   $('#core-filter-apply')?.addEventListener('click', () => { S.coreUserFilter = $('#core-user-filter')?.value.trim() || ''; S.coreStatusFilter = $('#core-status-filter')?.value || ''; S.coreOffset = 0; show(); });
   $('#core-filter-clear')?.addEventListener('click', () => { S.coreUserFilter = ''; S.coreStatusFilter = ''; S.coreOffset = 0; show(); });
@@ -438,6 +454,10 @@ V.core = async el => {
   $('#core-audit-clear')?.addEventListener('click', () => { S.coreAuditQuery = ''; S.coreAuditAction = ''; S.coreAuditOffset = 0; show(); });
   $('#core-audit-prev')?.addEventListener('click', () => { S.coreAuditOffset = Math.max(0,(S.coreAuditOffset || 0)-50); show(); });
   $('#core-audit-next')?.addEventListener('click', () => { S.coreAuditOffset = (S.coreAuditOffset || 0)+50; show(); });
+  $('#core-lease-apply')?.addEventListener('click', () => { S.coreLeaseQuery = $('#core-lease-query')?.value.trim() || ''; S.coreLeaseStatus = $('#core-lease-status')?.value || ''; S.coreLeaseOffset = 0; show(); });
+  $('#core-lease-clear')?.addEventListener('click', () => { S.coreLeaseQuery = ''; S.coreLeaseStatus = ''; S.coreLeaseOffset = 0; show(); });
+  $('#core-lease-prev')?.addEventListener('click', () => { S.coreLeaseOffset = Math.max(0,(S.coreLeaseOffset || 0)-100); show(); });
+  $('#core-lease-next')?.addEventListener('click', () => { S.coreLeaseOffset = (S.coreLeaseOffset || 0)+100; show(); });
   $('#core-plan-policy-load')?.addEventListener('click', async () => {
     const planId = $('#core-policy-plan')?.value;
     const status = $('#core-plan-policy-status');
