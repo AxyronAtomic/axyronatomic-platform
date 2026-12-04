@@ -367,13 +367,13 @@ V.inferencias = LV('Inferencias', 'Registro de solicitudes a modelos.', 'inferen
 V.core = async el => {
   const [d, installations] = await Promise.all([
     api('core', { query: { page: 1, limit: 100 } }),
-    api('coreInstallations', { query: { limit: 100, offset: 0 } })
+    api('coreInstallations', { query: { limit: 100, offset: S.coreOffset || 0, userId: S.coreUserFilter || '', status: S.coreStatusFilter || '' } })
   ]);
   const releaseReady = d.releaseReady === true;
   const apiChecks = `<p class="muted">Conexión API: ${d.httpStatus >= 200 && d.httpStatus < 300 ? B('HTTP ' + d.httpStatus + ' · correcta', 'ok') : B('HTTP ' + e(d.httpStatus ?? 'sin respuesta'), 'warn')} · Instalaciones: ${installations.httpStatus >= 200 && installations.httpStatus < 300 ? B('HTTP ' + installations.httpStatus + ' · correcta', 'ok') : B('HTTP ' + e(installations.httpStatus ?? 'sin respuesta'), 'warn')}</p>`;
   const installRows = installations.items.map(x => [
     `<code>${e(x.id)}</code>`,
-    `<code>${e(x.userId)}</code>`,
+    `<code>${e(x.userId)}</code><br><small>${e(x.email)}</small>`,
     e(x.deviceName),
     e(x.platform),
     e(x.version),
@@ -383,25 +383,22 @@ V.core = async el => {
   ]);
   el.innerHTML = head('AXYRON-CYBER-CORE · Licencias', 'Suscripciones, dispositivos e instalaciones del producto local de ciberseguridad.') +
     `<section class="panel"><h3>Control de disponibilidad comercial</h3>${apiChecks}<p class="muted">${releaseReady ? 'La comprobación de preparación de licencias está habilitada en este entorno.' : 'Habilitación bloqueada: no activar planes para clientes hasta completar el instalador firmado, la distribución confiable de la clave pública y la validación del runtime local. En producción se requiere AXYRON_CORE_LICENSE_RELEASE_READY=true y una clave privada Ed25519 válida.'}</p></section>` +
-    `<section class="panel"><h3>Derechos de Cyber Core por plan</h3>${table(
-      ['Plan', 'Cyber Core', 'Máx. dispositivos', 'Gracia sin conexión', 'Última actualización', 'Acciones'],
-      d.items.map(x => [
-        e(x.plan),
-        x.enabled ? B('Habilitado', 'ok') : B('Deshabilitado', 'bad'),
-        n(x.maxDevices),
-        n(x.offlineGraceHours) + ' horas',
-        fd(x.updated),
-        x.enabled || x.releaseReady ? btn(x.enabled ? 'Deshabilitar' : 'Habilitar', `core|PUT|/${e(x.id)}`, {
-          body: { enabled: !x.enabled, maxDevices: x.maxDevices, offlineGraceHours: x.offlineGraceHours },
-          confirm: x.enabled ? '¿Deshabilitar Cyber Core para este plan?' : '¿Habilitar Cyber Core para este plan?',
-          ok: 'Permisos del plan actualizados'
-        }) : B('Bloqueado hasta release', 'warn')
-      ])
-    )}</section>` +
-    `<section class="panel"><div class="row-actions"><h3>Instalaciones registradas</h3>${B(String(installations.total) + ' registros')}</div><p class="muted">Listado administrativo de solo lectura. Los identificadores permiten vincular una autorización a una instalación concreta; no se muestran secretos del dispositivo.</p>${table(
-      ['Installation ID', 'User ID', 'Dispositivo', 'Plataforma', 'Versión', 'Estado', 'Registrada', 'Última actividad'],
-      installRows
-    )}</section>`;
+    `<section class="panel"><h3>Derechos de Cyber Core por plan</h3><p class="muted">Se muestran todos los planes existentes. Los planes sin una configuración explícita permanecen deshabilitados. Free nunca puede recibir Cyber Core.</p>${d.items.length ? d.items.map(x => `<form class="panel form aform core-entitlement-form" data-api="core|PUT|/${e(x.id)}" data-confirm="Guardar los derechos de Cyber Core para ${e(x.plan)}?" data-ok="Derechos del plan guardados" data-reload>
+      <div class="row-actions" style="justify-content:space-between"><div><b>${e(x.plan)}</b><br><small>Plan ID: <code>${e(x.id)}</code></small></div>${x.enabled ? B('Habilitado','ok') : B('Deshabilitado','warn')}</div>
+      <div class="grid two"><label class="checkline">Permitir Cyber Core <input type="checkbox" name="enabled" ${x.enabled ? 'checked' : ''} ${String(x.id) === '00000000-0000-4000-8000-000000000011' || (!releaseReady && !x.enabled) ? 'disabled' : ''}></label>
+      <label>Máximo de dispositivos<input type="number" name="maxDevices" min="1" max="100" value="${n(x.maxDevices) === '—' ? 1 : Number(x.maxDevices)}" required></label>
+      <label>Gracia sin conexión (horas)<input type="number" name="offlineGraceHours" min="0" max="720" value="${n(x.offlineGraceHours) === '—' ? 0 : Number(x.offlineGraceHours)}" required></label></div>
+      ${String(x.id) === '00000000-0000-4000-8000-000000000011' ? '<p class="muted">El plan Free está protegido y no puede habilitar Cyber Core.</p>' : !releaseReady && !x.enabled ? '<p class="muted">La habilitación está bloqueada hasta que el entorno valide la firma y distribución de licencias. Puedes guardar límites sin habilitar el acceso.</p>' : ''}
+      <button class="btn btn-primary" type="submit">Guardar configuración</button>
+    </form>`).join('') : empty('No hay planes registrados en el catálogo de facturación.')}</section>` +
+    `<section class="panel"><div class="row-actions"><h3>Instalaciones registradas</h3>${B(String(installations.total) + ' registros')}</div><p class="muted">Listado administrativo de solo lectura. Busca por UUID de usuario y filtra por estado. Los identificadores permiten vincular una autorización a una instalación concreta; no se muestran secretos del dispositivo.</p>
+    <div class="toolbar"><input id="core-user-filter" type="search" placeholder="UUID del usuario" value="${e(S.coreUserFilter || '')}"><select id="core-status-filter"><option value="">Todos los estados</option><option value="active" ${S.coreStatusFilter === 'active' ? 'selected' : ''}>Activas</option><option value="revoked" ${S.coreStatusFilter === 'revoked' ? 'selected' : ''}>Revocadas</option></select><button type="button" class="btn btn-outline" id="core-filter-apply">Filtrar</button><button type="button" class="btn btn-outline" id="core-filter-clear">Limpiar</button></div>
+    ${table(['Installation ID', 'Usuario / UUID', 'Dispositivo', 'Plataforma', 'Versión', 'Estado', 'Registrada', 'Última actividad'],installRows)}
+    <div class="pager"><button type="button" class="btn btn-outline" id="core-prev" ${(S.coreOffset || 0) <= 0 ? 'disabled' : ''}>Anterior</button><span>${n(installations.total)} instalaciones · lote de 100</span><button type="button" class="btn btn-outline" id="core-next" ${installations.items.length < 100 ? 'disabled' : ''}>Siguiente</button></div></section>`;
+  $('#core-filter-apply')?.addEventListener('click', () => { S.coreUserFilter = $('#core-user-filter')?.value.trim() || ''; S.coreStatusFilter = $('#core-status-filter')?.value || ''; S.coreOffset = 0; show(); });
+  $('#core-filter-clear')?.addEventListener('click', () => { S.coreUserFilter = ''; S.coreStatusFilter = ''; S.coreOffset = 0; show(); });
+  $('#core-prev')?.addEventListener('click', () => { S.coreOffset = Math.max(0,(S.coreOffset || 0)-100); show(); });
+  $('#core-next')?.addEventListener('click', () => { S.coreOffset = (S.coreOffset || 0)+100; show(); });
 };
 V.soporte = async el => {
   if (S.ticketId) {
