@@ -641,6 +641,21 @@ async function api(key, o = {}) {
     clearAuth();
     return result;
   }
+  if (key === 'assignableUsers' && method === 'GET') {
+    const query = String(o.query?.q || '').trim();
+    if (query.length > 120) throw new ApiError(400, 'La búsqueda de usuarios no puede superar 120 caracteres.', 'invalid_user_query');
+    const params = new URLSearchParams({ limit: '100', offset: '0' });
+    if (query) params.set('q', query);
+    const result = await request('/admin/users/search?' + params.toString());
+    return {
+      items: (result.items || []).map(user => ({
+        id: String(user.id || ''),
+        email: String(user.email || '—'),
+        name: String(user.display_name || user.displayName || user.email || 'Usuario')
+      })).filter(user => user.id),
+      total: Number(result.total || 0)
+    };
+  }
   if (key === 'overview') {
     const [s, h, inf, support] = await Promise.all([
       summary(Number(o.query?.days) || 30),
@@ -783,17 +798,27 @@ async function api(key, o = {}) {
       const catalog = plans.map(plan => {
         const cents = pick(plan, 'price_cents', 'priceCents'), credits = pick(plan, 'included_credits', 'includedCredits');
         const activeValue = plan.active;
+        const contractableValue = plan.contractable;
         return {
           id: plan.id, name: plan.name || plan.id,
           price: cents == null ? null : Number(cents) / 100,
           currency: plan.currency || 'USD',
           interval: plan.interval ? String(plan.interval).toLowerCase() : null,
           includedCredits: credits == null ? null : Number(credits),
-          active: activeValue == null ? null : (activeValue === true || activeValue === 1 || activeValue === 't' || activeValue === 'true')
+          active: activeValue === true || activeValue === 1 || activeValue === 't' || activeValue === 'true',
+          contractable: contractableValue === true || contractableValue === 1 || contractableValue === 't' || contractableValue === 'true'
         };
       });
-      const assignableUsers = (s.users || []).filter(u => typeof u.id === 'string' && u.id).map(u => ({ id: u.id, email: u.email || '—', name: u.display_name || u.displayName || u.email || 'Usuario' }));
-      return { ...page, summary: planSummary, plans: plans.map(p => ({ id: p.id, name: p.name || p.id })), users: assignableUsers, catalog };
+      const assignablePlans = catalog.filter(plan => plan.active && plan.contractable && Number(plan.includedCredits) > 0);
+      const assignableUsers = await request('/admin/users/search?limit=100&offset=0');
+      return {
+        ...page,
+        summary: planSummary,
+        plans: assignablePlans.map(plan => ({ id: plan.id, name: plan.name, interval: plan.interval })),
+        users: (assignableUsers.items || []).map(user => ({ id: String(user.id), email: user.email || '—', name: user.email || 'Usuario' })),
+        userTotal: Number(assignableUsers.total || 0),
+        catalog
+      };
     }
     return page;
   }
