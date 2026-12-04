@@ -365,12 +365,17 @@ V.modelos = async el => {
 };
 V.inferencias = LV('Inferencias', 'Registro de solicitudes a modelos.', 'inferences', ['ID', 'Fecha', 'Usuario', 'Modelo', 'Tokens', 'Créditos', 'Latencia', 'Estado'], i => [e(i.id), fd(i.date), e(i.user), e(i.model), n(i.tokens), n(i.credits), (i.latency == null ? '—' : i.latency + ' ms'), B(i.status)], { top: () => `<section class="panel"><h3>Recuperación de trabajos atascados</h3><p class="muted">Revisa y recupera trabajos antiguos que quedaron sin heartbeat. La acción puede reencolar trabajos y queda registrada en auditoría.</p><form class="form aform" data-api="inferences|POST|/recover" data-confirm="Se ejecutará la recuperación de trabajos de inferencia antiguos. ¿Continuar?" data-ok="Recuperación ejecutada" data-reset><label>Antigüedad mínima (minutos)<input name="olderThanMinutes" type="number" min="1" max="10080" value="30" required></label><label>Límite de trabajos<input name="limit" type="number" min="1" max="500" value="50" required></label><button class="btn btn-primary">Ejecutar recuperación</button></form></section>` });
 V.core = async el => {
-  const [d, installations] = await Promise.all([
+  const [d, installations, audit] = await Promise.all([
     api('core', { query: { page: 1, limit: 100 } }),
-    api('coreInstallations', { query: { limit: 100, offset: S.coreOffset || 0, userId: S.coreUserFilter || '', status: S.coreStatusFilter || '' } })
+    api('coreInstallations', { query: { limit: 100, offset: S.coreOffset || 0, userId: S.coreUserFilter || '', status: S.coreStatusFilter || '' } }),
+    api('coreAudit', { query: { limit: 50, offset: S.coreAuditOffset || 0, q: S.coreAuditQuery || '', action: S.coreAuditAction || '' } })
   ]);
   const releaseReady = d.releaseReady === true;
   const apiChecks = `<p class="muted">Conexión API: ${d.httpStatus >= 200 && d.httpStatus < 300 ? B('HTTP ' + d.httpStatus + ' · correcta', 'ok') : B('HTTP ' + e(d.httpStatus ?? 'sin respuesta'), 'warn')} · Instalaciones: ${installations.httpStatus >= 200 && installations.httpStatus < 300 ? B('HTTP ' + installations.httpStatus + ' · correcta', 'ok') : B('HTTP ' + e(installations.httpStatus ?? 'sin respuesta'), 'warn')}</p>`;
+  const auditRows = audit.items.map(x => [
+    fd(x.created), e(x.action), e(x.actor), e(x.targetType + ': ' + x.target),
+    e(x.reason), `<code>${e(x.id)}</code>`
+  ]);
   const installRows = installations.items.map(x => [
     `<code>${e(x.id)}</code>`,
     `<code>${e(x.userId)}</code><br><small>${e(x.email)}</small>`,
@@ -415,10 +420,21 @@ V.core = async el => {
       <p class="muted">Para retirar todas las excepciones, guarda capacidades vacías y límites <code>null</code>. Esto no crea suscripciones ni concede acceso comercial por sí solo.</p>
       <p class="muted" id="core-user-policy-status" aria-live="polite">Introduce el UUID y consulta primero los datos actuales.</p>
     </section>`;
+    `<section class="panel"><div class="row-actions"><h3>Auditoría de Cyber Core</h3><span class="muted">${n(audit.total)} eventos</span></div>
+      <p class="muted">Historial de cambios de derechos, políticas, usuarios e instalaciones. Incluye administrador, cuenta afectada, motivo y fecha. Los registros son de solo lectura.</p>
+      <div class="toolbar"><input id="core-audit-query" type="search" placeholder="Buscar UUID, correo o acción" value="${e(S.coreAuditQuery || '')}"><select id="core-audit-action"><option value="">Todas las acciones</option><option value="core.entitlement.updated" ${S.coreAuditAction === 'core.entitlement.updated' ? 'selected' : ''}>Derechos por plan</option><option value="core.plan_policy.updated" ${S.coreAuditAction === 'core.plan_policy.updated' ? 'selected' : ''}>Política de plan</option><option value="core.user_policy.updated" ${S.coreAuditAction === 'core.user_policy.updated' ? 'selected' : ''}>Política de usuario</option><option value="core.installation.admin_revoked" ${S.coreAuditAction === 'core.installation.admin_revoked' ? 'selected' : ''}>Revocación de instalación</option></select><button type="button" class="btn btn-outline" id="core-audit-apply">Buscar</button><button type="button" class="btn btn-outline" id="core-audit-clear">Limpiar</button></div>
+      ${table(['Fecha','Acción','Administrador','Cuenta / destino','Motivo','Evento ID'],auditRows)}
+      <div class="pager"><button type="button" class="btn btn-outline" id="core-audit-prev" ${(S.coreAuditOffset || 0) <= 0 ? 'disabled' : ''}>Anterior</button><span>${audit.items.length} eventos en esta página</span><button type="button" class="btn btn-outline" id="core-audit-next" ${audit.items.length < 50 ? 'disabled' : ''}>Siguiente</button></div>
+      ${audit.httpStatus >= 400 ? '<p class="muted">No se pudo consultar la auditoría. Comprueba los permisos y el estado de la API.</p>' : ''}
+    </section>`;
   $('#core-filter-apply')?.addEventListener('click', () => { S.coreUserFilter = $('#core-user-filter')?.value.trim() || ''; S.coreStatusFilter = $('#core-status-filter')?.value || ''; S.coreOffset = 0; show(); });
   $('#core-filter-clear')?.addEventListener('click', () => { S.coreUserFilter = ''; S.coreStatusFilter = ''; S.coreOffset = 0; show(); });
   $('#core-prev')?.addEventListener('click', () => { S.coreOffset = Math.max(0,(S.coreOffset || 0)-100); show(); });
   $('#core-next')?.addEventListener('click', () => { S.coreOffset = (S.coreOffset || 0)+100; show(); });
+  $('#core-audit-apply')?.addEventListener('click', () => { S.coreAuditQuery = $('#core-audit-query')?.value.trim() || ''; S.coreAuditAction = $('#core-audit-action')?.value || ''; S.coreAuditOffset = 0; show(); });
+  $('#core-audit-clear')?.addEventListener('click', () => { S.coreAuditQuery = ''; S.coreAuditAction = ''; S.coreAuditOffset = 0; show(); });
+  $('#core-audit-prev')?.addEventListener('click', () => { S.coreAuditOffset = Math.max(0,(S.coreAuditOffset || 0)-50); show(); });
+  $('#core-audit-next')?.addEventListener('click', () => { S.coreAuditOffset = (S.coreAuditOffset || 0)+50; show(); });
   $('#core-plan-policy-load')?.addEventListener('click', async () => {
     const planId = $('#core-policy-plan')?.value;
     const status = $('#core-plan-policy-status');
