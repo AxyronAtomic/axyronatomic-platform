@@ -379,7 +379,8 @@ V.core = async el => {
     e(x.version),
     x.status === 'Activo' ? B('Activo', 'ok') : B(x.status),
     x.created ? fd(x.created) : '—',
-    x.lastSeen ? fd(x.lastSeen) : '—'
+    x.lastSeen ? fd(x.lastSeen) : '—',
+    x.status === 'Activo' ? btn('Revocar', `coreInstallations|DELETE|/${e(x.id)}`, { danger: true, reason: true, confirm: '¿Revocar esta instalación y todos sus permisos asociados?' }) : B('Sin acciones')
   ]);
   el.innerHTML = head('AXYRON-CYBER-CORE · Licencias', 'Suscripciones, dispositivos e instalaciones del producto local de ciberseguridad.') +
     `<section class="panel"><h3>Control de disponibilidad comercial</h3>${apiChecks}<p class="muted">${releaseReady ? 'La comprobación de preparación de licencias está habilitada en este entorno.' : 'Habilitación bloqueada: no activar planes para clientes hasta completar el instalador firmado, la distribución confiable de la clave pública y la validación del runtime local. En producción se requiere AXYRON_CORE_LICENSE_RELEASE_READY=true y una clave privada Ed25519 válida.'}</p></section>` +
@@ -393,7 +394,7 @@ V.core = async el => {
     </form>`).join('') : empty('No hay planes registrados en el catálogo de facturación.')}</section>` +
     `<section class="panel"><div class="row-actions"><h3>Instalaciones registradas</h3>${B(String(installations.total) + ' registros')}</div><p class="muted">Listado administrativo de solo lectura. Busca por UUID de usuario y filtra por estado. Los identificadores permiten vincular una autorización a una instalación concreta; no se muestran secretos del dispositivo.</p>
     <div class="toolbar"><input id="core-user-filter" type="search" placeholder="UUID del usuario" value="${e(S.coreUserFilter || '')}"><select id="core-status-filter"><option value="">Todos los estados</option><option value="active" ${S.coreStatusFilter === 'active' ? 'selected' : ''}>Activas</option><option value="revoked" ${S.coreStatusFilter === 'revoked' ? 'selected' : ''}>Revocadas</option></select><button type="button" class="btn btn-outline" id="core-filter-apply">Filtrar</button><button type="button" class="btn btn-outline" id="core-filter-clear">Limpiar</button></div>
-    ${table(['Installation ID', 'Usuario / UUID', 'Dispositivo', 'Plataforma', 'Versión', 'Estado', 'Registrada', 'Última actividad'],installRows)}
+    ${table(['Installation ID', 'Usuario / UUID', 'Dispositivo', 'Plataforma', 'Versión', 'Estado', 'Registrada', 'Última actividad', 'Acciones'],installRows)}
     <div class="pager"><button type="button" class="btn btn-outline" id="core-prev" ${(S.coreOffset || 0) <= 0 ? 'disabled' : ''}>Anterior</button><span>${n(installations.total)} instalaciones · lote de 100</span><button type="button" class="btn btn-outline" id="core-next" ${installations.items.length < 100 ? 'disabled' : ''}>Siguiente</button></div></section>` +
     `<section class="panel"><h3>Políticas avanzadas por plan</h3><p class="muted">Configura permisos de agentes, herramientas y skills, además de límites de consumo. Los identificadores deben existir en el catálogo validado por el servidor.</p>
       <div class="toolbar"><select id="core-policy-plan"><option value="">Selecciona un plan existente</option>${d.items.map(x => `<option value="${e(x.id)}">${e(x.plan)}</option>`).join('')}</select><button type="button" class="btn btn-outline" id="core-plan-policy-load">Cargar política</button></div>
