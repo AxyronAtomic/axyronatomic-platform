@@ -35,9 +35,12 @@ coreAdmin.get("/installations", async (c) => {
 
   if (isPg()) {
     const result = await pg().query(
-      `SELECT i.id AS installation_id,i.user_id,u.email,i.subscription_id,i.device_name,i.platform,
+      `SELECT i.id AS installation_id,i.user_id,u.email,i.subscription_id,s.status AS subscription_status,
+              p.name AS plan_name,s.current_period_end,i.device_name,i.platform,
               i.core_version,i.status,i.created_at,i.last_seen_at,i.revoked_at
        FROM core_installations i JOIN users u ON u.id=i.user_id
+       LEFT JOIN subscriptions s ON s.id=i.subscription_id
+       LEFT JOIN plans p ON p.id=s.plan_id
        WHERE ($1::text IS NULL OR i.user_id=$1) AND ($2::text IS NULL OR i.status=$2)
        ORDER BY i.created_at DESC LIMIT $3 OFFSET $4`,
       [userId, status, limit, offset],
@@ -51,9 +54,12 @@ coreAdmin.get("/installations", async (c) => {
   }
 
   const rows = state.sqlite.prepare(
-    `SELECT i.id AS installation_id,i.user_id,u.email,i.subscription_id,i.device_name,i.platform,
+    `SELECT i.id AS installation_id,i.user_id,u.email,i.subscription_id,s.status AS subscription_status,
+            p.name AS plan_name,s.current_period_end,i.device_name,i.platform,
             i.core_version,i.status,i.created_at,i.last_seen_at,i.revoked_at
      FROM core_installations i JOIN users u ON u.id=i.user_id
+     LEFT JOIN subscriptions s ON s.id=i.subscription_id
+     LEFT JOIN plans p ON p.id=s.plan_id
      WHERE (? IS NULL OR i.user_id=?) AND (? IS NULL OR i.status=?)
      ORDER BY i.created_at DESC LIMIT ? OFFSET ?`,
   ).all(userId, userId, status, status, limit, offset);
