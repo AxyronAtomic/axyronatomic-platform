@@ -286,7 +286,17 @@ core.post("/oauth/refresh", async (c) => {
                ) ORDER BY s.current_period_end DESC LIMIT 1`,
             [current.user_id, now, FREE_PLAN_ID],
           )).rows[0];
-          if (!entitlement) return { status: "inactive" as const };
+          if (!entitlement) {
+            await cx.query(
+              "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE family_id=$1",
+              [current.family_id, now],
+            );
+            await cx.query(
+              "UPDATE sessions SET revoked_at=COALESCE(revoked_at,$2) WHERE id IN (SELECT session_id FROM core_service_refresh_tokens WHERE family_id=$1)",
+              [current.family_id, now],
+            );
+            return { status: "inactive" as const };
+          }
           await cx.query("UPDATE sessions SET revoked_at=$2 WHERE id=$1 AND revoked_at IS NULL", [current.session_id, now]);
           await cx.query(
             "UPDATE core_service_refresh_tokens SET used_at=$2,revoked_at=$2 WHERE id=$1 AND used_at IS NULL",
@@ -342,7 +352,15 @@ core.post("/oauth/refresh", async (c) => {
                  WHERE r.subscription_id=s.id AND ? >= r.period_start AND ? < r.period_end
                ) ORDER BY s.current_period_end DESC LIMIT 1`,
           ).get(current.user_id, now.getTime(), FREE_PLAN_ID, now.getTime(), now.getTime());
-          if (!entitlement) return { status: "inactive" as const };
+          if (!entitlement) {
+            state.sqlite.prepare(
+              "UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE family_id=?",
+            ).run(now.getTime(), current.family_id);
+            state.sqlite.prepare(
+              "UPDATE sessions SET revoked_at=COALESCE(revoked_at,?) WHERE id IN (SELECT session_id FROM core_service_refresh_tokens WHERE family_id=?)",
+            ).run(now.getTime(), current.family_id);
+            return { status: "inactive" as const };
+          }
           state.sqlite.prepare("UPDATE sessions SET revoked_at=? WHERE id=? AND revoked_at IS NULL").run(now.getTime(), current.session_id);
           state.sqlite.prepare(
             "UPDATE core_service_refresh_tokens SET used_at=?,revoked_at=? WHERE id=? AND used_at IS NULL",
