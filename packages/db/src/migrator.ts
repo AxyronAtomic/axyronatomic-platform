@@ -1228,8 +1228,6 @@ CREATE INDEX IF NOT EXISTS core_service_refresh_user_idx
   { id: "0056_core_refresh_replay_recovery", up: sqlite => sqlite.exec(`
 ALTER TABLE core_service_refresh_tokens ADD COLUMN rotation_request_id TEXT;
 ALTER TABLE core_service_refresh_tokens ADD COLUMN rotation_response_ciphertext TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS core_service_refresh_rotation_request_idx
-  ON core_service_refresh_tokens(id,rotation_request_id);
 `) },
 ];
 
