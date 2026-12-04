@@ -105,7 +105,7 @@ function normalizeUsers(rows, subscriptions = [], plans = []) {
     if (String(sub.status).toLowerCase() === 'active') activePlanByUser.set(pick(sub, 'user_id', 'userId'), planById.get(pick(sub, 'plan_id', 'planId')) || '—');
   }
   return (rows || []).map(u => ({
-    id: u.id,
+    id: pick(u, 'id', 'user_id', 'userId') || '',
     name: u.display_name || u.displayName || u.email || '—',
     email: u.email || '—',
     plan: activePlanByUser.get(u.id) || '—',
