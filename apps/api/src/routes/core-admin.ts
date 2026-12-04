@@ -83,7 +83,7 @@ coreAdmin.delete("/installations/:installationId", async (c) => {
   if (isPg()) {
     const result = await tx(async (cx) => {
       const updated = await cx.query(
-        "UPDATE core_installations SET status='revoked',revoked_at=$2 WHERE id=$1 AND status='active' RETURNING id,user_id",
+        "UPDATE core_installations SET status='revoked',revoked_at=$2,revocation_source='admin' WHERE id=$1 AND status='active' RETURNING id,user_id",
         [installationId, now],
       );
       if (!updated.rowCount) return null;
@@ -110,7 +110,7 @@ coreAdmin.delete("/installations/:installationId", async (c) => {
   }
   const result = state.sqlite.transaction(() => {
     const updated = state.sqlite.prepare(
-      "UPDATE core_installations SET status='revoked',revoked_at=? WHERE id=? AND status='active'",
+      "UPDATE core_installations SET status='revoked',revoked_at=?,revocation_source='admin' WHERE id=? AND status='active'",
     ).run(now.getTime(), installationId);
     if (!updated.changes) return null;
     const row = state.sqlite.prepare("SELECT user_id FROM core_installations WHERE id=?").get(installationId) as { user_id: string };
@@ -282,6 +282,102 @@ coreAdmin.post("/leases/:leaseId/revoke", async (c) => {
   }).immediate();
   if (!result) return c.json({ ok: false, error: "active_lease_not_found" }, 404);
   return c.json({ ok: true, leaseId, status: "revoked" });
+});
+
+coreAdmin.post("/installations/:installationId/restore", async (c) => {
+  const installationId = c.req.param("installationId");
+  if (!z.string().uuid().safeParse(installationId).success) return c.json({ ok: false, error: "invalid_installation_id" }, 400);
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ reason: z.string().trim().min(3).max(500) }).strict().safeParse(body.data);
+  if (!parsed.success) return c.json({ ok: false, error: "restore_reason_required" }, 400);
+  const actor = c.get("user").id;
+  const now = new Date();
+  if (isPg()) {
+    const result = await tx(async (cx) => {
+      const initial = (await cx.query(
+        "SELECT id,user_id,status,revocation_source FROM core_installations WHERE id=$1 FOR UPDATE",
+        [installationId],
+      )).rows[0];
+      if (!initial || initial.status !== "revoked") return { error: "revoked_installation_not_found" as const };
+      await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [initial.user_id]);
+      const entitlement = (await cx.query(
+        `SELECT s.id AS subscription_id,e.max_devices
+         FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=true
+         WHERE s.user_id=$1 AND s.status='active' AND s.current_period_end > now()
+           AND s.plan_id<>$2
+           AND NOT EXISTS (
+             SELECT 1 FROM subscription_period_revocations r
+             WHERE r.subscription_id=s.id AND now()>=r.period_start AND now()<r.period_end
+           )
+         ORDER BY s.current_period_end DESC LIMIT 1`,
+        [initial.user_id,FREE_PLAN_ID],
+      )).rows[0];
+      if (!entitlement) return { error: "active_core_subscription_required" as const };
+      const count = await cx.query(
+        "SELECT count(*)::int AS count FROM core_installations WHERE user_id=$1 AND status='active'",
+        [initial.user_id],
+      );
+      if (Number(count.rows[0]?.count ?? 0) >= Number(entitlement.max_devices)) return { error: "device_limit_reached" as const };
+      const restored = await cx.query(
+        `UPDATE core_installations SET status='active',subscription_id=$2,revoked_at=NULL,
+           revocation_source='none',last_seen_at=$3
+         WHERE id=$1 AND status='revoked'
+         RETURNING id,user_id,device_id`,
+        [installationId,entitlement.subscription_id,now],
+      );
+      if (!restored.rowCount) return { error: "revoked_installation_not_found" as const };
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'core.installation.admin_restored','core_installation',$3,$4::jsonb,$5)`,
+        [randomUUID(),actor,installationId,JSON.stringify({reason:parsed.data.reason,userId:initial.user_id,revocationSource:initial.revocation_source}),now],
+      );
+      return { userId: initial.user_id, subscriptionId: entitlement.subscription_id };
+    });
+    if ("error" in result) {
+      const status = result.error === "revoked_installation_not_found" ? 404 : result.error === "device_limit_reached" ? 409 : 403;
+      return c.json({ ok: false, error: result.error }, status);
+    }
+    return c.json({ ok: true, installationId, status: "active", ...result, requiresNewLease: true });
+  }
+  const result = state.sqlite.transaction(() => {
+    const initial = state.sqlite.prepare(
+      "SELECT id,user_id,status,revocation_source FROM core_installations WHERE id=?",
+    ).get(installationId) as any;
+    if (!initial || initial.status !== "revoked") return { error: "revoked_installation_not_found" as const };
+    const entitlement = state.sqlite.prepare(
+      `SELECT s.id AS subscription_id,e.max_devices
+       FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=1
+       WHERE s.user_id=? AND s.status='active' AND s.current_period_end > ?
+         AND s.plan_id<>?
+         AND NOT EXISTS (
+           SELECT 1 FROM subscription_period_revocations r
+           WHERE r.subscription_id=s.id AND ? >= r.period_start AND ? < r.period_end
+         )
+       ORDER BY s.current_period_end DESC LIMIT 1`,
+    ).get(initial.user_id,now.getTime(),FREE_PLAN_ID,now.getTime(),now.getTime()) as any;
+    if (!entitlement) return { error: "active_core_subscription_required" as const };
+    const count = state.sqlite.prepare(
+      "SELECT count(*) AS count FROM core_installations WHERE user_id=? AND status='active'",
+    ).get(initial.user_id) as any;
+    if (Number(count.count) >= Number(entitlement.max_devices)) return { error: "device_limit_reached" as const };
+    const restored = state.sqlite.prepare(
+      `UPDATE core_installations SET status='active',subscription_id=?,revoked_at=NULL,
+         revocation_source='none',last_seen_at=?
+       WHERE id=? AND status='revoked'`,
+    ).run(entitlement.subscription_id,now.getTime(),installationId);
+    if (!restored.changes) return { error: "revoked_installation_not_found" as const };
+    state.sqlite.prepare(
+      "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
+    ).run(randomUUID(),actor,"core.installation.admin_restored","core_installation",installationId,
+      JSON.stringify({reason:parsed.data.reason,userId:initial.user_id,revocationSource:initial.revocation_source}),now.getTime());
+    return { userId: initial.user_id, subscriptionId: entitlement.subscription_id };
+  }).immediate();
+  if ("error" in result) {
+    const status = result.error === "revoked_installation_not_found" ? 404 : result.error === "device_limit_reached" ? 409 : 403;
+    return c.json({ ok: false, error: result.error }, status);
+  }
+  return c.json({ ok: true, installationId, status: "active", ...result, requiresNewLease: true });
 });
 
 coreAdmin.get("/audit", async (c) => {
