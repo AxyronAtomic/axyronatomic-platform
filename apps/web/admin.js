@@ -397,7 +397,7 @@ V.core = async el => {
     x.status === 'Activo' ? B('Activo', 'ok') : B(x.status),
     x.created ? fd(x.created) : '—',
     x.lastSeen ? fd(x.lastSeen) : '—',
-    x.status === 'Activo' ? btn('Revocar', `coreInstallations|DELETE|/${e(x.id)}`, { danger: true, reason: true, confirm: '¿Revocar esta instalación y todos sus permisos asociados?' }) : B('Sin acciones')
+    x.status === 'Activo' ? btn('Revocar', `coreInstallations|DELETE|/${e(x.id)}`, { danger: true, reason: true, confirm: '¿Revocar esta instalación y todos sus permisos asociados?' }) : x.status === 'Revocada' ? btn('Restaurar', `coreInstallations|POST|/${e(x.id)}/restore`, { reason: true, confirm: '¿Restaurar esta instalación? Se comprobarán de nuevo la suscripción y el límite de dispositivos.' }) : B('Sin acciones')
   ]);
   el.innerHTML = head('AXYRON-CYBER-CORE · Licencias', 'Suscripciones, dispositivos e instalaciones del producto local de ciberseguridad.') +
     `<section class="panel"><h3>Control de disponibilidad comercial</h3>${apiChecks}<p class="muted">${releaseReady ? 'La comprobación de preparación de licencias está habilitada en este entorno.' : 'Habilitación bloqueada: no activar planes para clientes hasta completar el instalador firmado, la distribución confiable de la clave pública y la validación del runtime local. En producción se requiere AXYRON_CORE_LICENSE_RELEASE_READY=true y una clave privada Ed25519 válida.'}</p></section>` +
