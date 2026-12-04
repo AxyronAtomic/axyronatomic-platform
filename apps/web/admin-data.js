@@ -902,8 +902,10 @@ async function api(key, o = {}) {
         id:x.id, jti:x.jti, userId:x.user_id, email:x.email || '—',
         installationId:x.installation_id, deviceName:x.device_name || '—',
         plan:x.plan_name || '—', keyId:x.key_id || '—',
-        issuedAt:dateValue(x.issued_at), expiresAt:dateValue(x.expires_at),
-        offlineUntil:dateValue(x.offline_until), revokedAt:dateValue(x.revoked_at),
+        issuedAt:typeof x.issued_at === 'number' ? new Date(x.issued_at * 1000).toISOString() : dateValue(x.issued_at),
+        expiresAt:typeof x.expires_at === 'number' ? new Date(x.expires_at * 1000).toISOString() : dateValue(x.expires_at),
+        offlineUntil:typeof x.offline_until === 'number' ? new Date(x.offline_until * 1000).toISOString() : dateValue(x.offline_until),
+        revokedAt:typeof x.revoked_at === 'number' ? new Date(x.revoked_at).toISOString() : dateValue(x.revoked_at),
         revokeReason:x.revoke_reason || '—', revokedBy:x.revoked_by_email || '—',
         status:x.status || 'unknown'
       })),
