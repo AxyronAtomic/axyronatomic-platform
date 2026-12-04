@@ -122,6 +122,7 @@ function normalizeSubscriptions(rows, users, plans) {
     const plan = planById.get(pick(s, 'plan_id', 'planId'));
     return ({
     id: s.id,
+    userId: pick(s, 'user_id', 'userId') || '—',
     user: userById.get(pick(s, 'user_id', 'userId')) || pick(s, 'user_id', 'userId') || '—',
     plan: plan?.name || pick(s, 'plan_id', 'planId') || '—',
     status: statusLabel(s.status),
@@ -791,7 +792,8 @@ async function api(key, o = {}) {
           active: activeValue == null ? null : (activeValue === true || activeValue === 1 || activeValue === 't' || activeValue === 'true')
         };
       });
-      return { ...page, summary: planSummary, plans: plans.map(p => ({ id: p.id, name: p.name || p.id })), catalog };
+      const assignableUsers = (s.users || []).filter(u => typeof u.id === 'string' && u.id).map(u => ({ id: u.id, email: u.email || '—', name: u.display_name || u.displayName || u.email || 'Usuario' }));
+      return { ...page, summary: planSummary, plans: plans.map(p => ({ id: p.id, name: p.name || p.id })), users: assignableUsers, catalog };
     }
     return page;
   }
