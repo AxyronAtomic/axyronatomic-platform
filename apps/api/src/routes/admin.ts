@@ -942,64 +942,86 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   const parsed = z.object({ userId: z.string().uuid(), planId: z.string().min(1), status: z.enum(["active", "past_due", "canceled", "expired"]).default("active"), periodDays: z.number().int().min(1).max(366).default(30) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const now = new Date(); const id = randomUUID();
-  if (isPg()) {
-    const plan = (await pg().query(`SELECT * FROM plans WHERE id=$1 LIMIT 1`, [parsed.data.planId])).rows[0];
-    if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
-    if (plan.active !== true || plan.contractable !== true || Number(plan.included_credits) <= 0) {
-      return c.json({ ok: false, error: "plan_not_assignable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
-    }
-    if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
-      return c.json({ ok: false, error: "annual_subscription_requires_365_days", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
-    }
-    await tx(async (cx) => {
-      // Share the account lock used by subscription checkout and settlement.
-      // This prevents a manual assignment racing a just-paid subscription.
-      const accountLock = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [parsed.data.userId]);
-      if (accountLock.rowCount !== 1) throw new Error("subscription_user_not_found");
-      if (parsed.data.status === "active") {
-        // An administrator assignment replaces the user's current active
-        // entitlement. Expire every previous paid subscription before inserting
-        // the new one, so old annual workers cannot continue granting credits.
+  try {
+    if (isPg()) {
+      await tx(async (cx) => {
+        // Lock the plan while validating and assigning it. This closes the race
+        // where another admin unpublishes a plan after validation but before insert.
+        const plan = (await cx.query("SELECT * FROM plans WHERE id=$1 LIMIT 1 FOR UPDATE", [parsed.data.planId])).rows[0];
+        if (!plan) throw new Error("plan_not_found");
+        if (plan.active !== true || plan.contractable !== true || Number(plan.included_credits) <= 0) {
+          throw new Error("plan_not_assignable");
+        }
+        if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
+          throw new Error("annual_subscription_requires_365_days");
+        }
+        // Share the account lock used by checkout and settlement.
+        const accountLock = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [parsed.data.userId]);
+        if (accountLock.rowCount !== 1) throw new Error("subscription_user_not_found");
+        if (parsed.data.status === "active") {
+          await cx.query(
+            "UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND status IN ('active','past_due')",
+            [parsed.data.userId],
+          );
+        }
         await cx.query(
-          "UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND status IN ('active','past_due')",
-          [parsed.data.userId],
+          "INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,$4,$5,$6)",
+          [id, parsed.data.userId, plan.id, parsed.data.status, new Date(now.getTime() + parsed.data.periodDays * 86400_000), now],
         );
-      }
-      await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,$4,$5,$6)`, [id, parsed.data.userId, plan.id, parsed.data.status, new Date(now.getTime() + parsed.data.periodDays * 86400_000), now]);
-      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.assigned','subscription',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), now]);
-      if (parsed.data.status === "active" && Number(plan.included_credits) > 0) {
-        await cx.query(`INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,created_at) VALUES($1,$2,'grant_subscription','subscription',$3,'subscription',$4,$5,$6) ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
-          [randomUUID(), parsed.data.userId, Number(plan.included_credits), id, `sub-grant:${id}`, now]);
-      }
-    });
-  } else {
-    const plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
-    if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
-    if (!(plan.active === true || plan.active === 1) || !(plan.contractable === true || plan.contractable === 1) || Number(plan.includedCredits) <= 0) {
-      return c.json({ ok: false, error: "plan_not_assignable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+        await cx.query(
+          "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.assigned','subscription',$3,$4::jsonb,$5)",
+          [randomUUID(), c.get("user").id, id, JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), now],
+        );
+        if (parsed.data.status === "active") {
+          await cx.query(
+            "INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,created_at) VALUES($1,$2,'grant_subscription','subscription',$3,'subscription',$4,$5,$6) ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING",
+            [randomUUID(), parsed.data.userId, Number(plan.included_credits), id, `sub-grant:${id}`, now],
+          );
+        }
+      });
+    } else {
+      state.sqlite.transaction(() => {
+        // BEGIN IMMEDIATE serializes the plan check with competing admin edits.
+        const plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
+        if (!plan) throw new Error("plan_not_found");
+        if (!(plan.active === true || plan.active === 1) || !(plan.contractable === true || plan.contractable === 1) || Number(plan.includedCredits) <= 0) {
+          throw new Error("plan_not_assignable");
+        }
+        if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
+          throw new Error("annual_subscription_requires_365_days");
+        }
+        const targetUser = state.db.select({ id: users.id }).from(users).where(eq(users.id, parsed.data.userId)).get();
+        if (!targetUser) throw new Error("subscription_user_not_found");
+        if (parsed.data.status === "active") {
+          state.db.update(subscriptions).set({ status: "expired" })
+            .where(and(eq(subscriptions.userId, parsed.data.userId), inArray(subscriptions.status, ["active", "past_due"]))).run();
+        }
+        state.db.insert(subscriptions).values({
+          id, userId: parsed.data.userId, planId: plan.id, status: parsed.data.status,
+          currentPeriodEnd: new Date(now.getTime() + parsed.data.periodDays * 86400_000), createdAt: now,
+        }).run();
+        if (parsed.data.status === "active") {
+          addLedger(state.db, {
+            userId: parsed.data.userId, type: "grant_subscription", source: "subscription",
+            amount: plan.includedCredits, refType: "subscription", refId: id, idempotencyKey: `sub-grant:${id}`,
+          });
+        }
+        state.db.insert(auditLog).values({
+          id: randomUUID(), actorUserId: c.get("user").id, action: "subscription.assigned",
+          targetType: "subscription", targetId: id,
+          metaJson: JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), createdAt: now,
+        }).run();
+      }).immediate();
     }
-    const targetUser = state.db.select({ id: users.id }).from(users).where(eq(users.id, parsed.data.userId)).get();
-    if (!targetUser) return c.json({ ok: false, error: "subscription_user_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
-    if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
-      return c.json({ ok: false, error: "annual_subscription_requires_365_days", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+  } catch (error) {
+    const code = String((error as Error)?.message ?? "");
+    if (code === "plan_not_found" || code === "subscription_user_not_found") {
+      return c.json({ ok: false, error: code, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     }
-    state.sqlite.transaction(() => {
-      if (parsed.data.status === "active") {
-        // Keep SQLite entitlement replacement in parity with PostgreSQL.
-        state.db.update(subscriptions).set({ status: "expired" })
-          .where(and(
-            eq(subscriptions.userId, parsed.data.userId),
-            inArray(subscriptions.status, ["active", "past_due"]),
-          )).run();
-      }
-      state.db.insert(subscriptions).values({ id, userId: parsed.data.userId, planId: plan.id, status: parsed.data.status, currentPeriodEnd: new Date(now.getTime() + parsed.data.periodDays * 86400_000), createdAt: now }).run();
-      if (parsed.data.status === "active" && plan.includedCredits > 0) {
-        // Synchronous ledger write is nested in this SQLite transaction; subscription,
-        // included credits, and audit record either all commit or all roll back.
-        addLedger(state.db, { userId: parsed.data.userId, type: "grant_subscription", source: "subscription", amount: plan.includedCredits, refType: "subscription", refId: id, idempotencyKey: `sub-grant:${id}` });
-      }
-      state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "subscription.assigned", targetType: "subscription", targetId: id, metaJson: JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), createdAt: now }).run();
-    }).immediate();
+    if (code === "plan_not_assignable" || code === "annual_subscription_requires_365_days") {
+      return c.json({ ok: false, error: code, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    }
+    throw error;
   }
   return c.json({ ok: true, id, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
