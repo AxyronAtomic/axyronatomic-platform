@@ -120,6 +120,62 @@ coreAdmin.delete("/installations/:installationId", async (c) => {
   return c.json({ ok: true, installationId, status: "revoked", ...result });
 });
 
+coreAdmin.get("/audit", async (c) => {
+  const limitRaw = Number(c.req.query("limit") ?? 50);
+  const offsetRaw = Number(c.req.query("offset") ?? 0);
+  const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, Math.trunc(limitRaw))) : 50;
+  const offset = Number.isFinite(offsetRaw) ? Math.min(1_000_000, Math.max(0, Math.trunc(offsetRaw))) : 0;
+  const action = c.req.query("action")?.trim() || null;
+  const q = c.req.query("q")?.trim() || null;
+  if ((action && action.length > 120) || (q && q.length > 160)) return c.json({ ok: false, error: "invalid_filter" }, 400);
+  if (isPg()) {
+    const params = [limit, offset, action, q];
+    const result = await pg().query(
+      `SELECT a.id,a.action,a.target_type,a.target_id,a.meta_json,a.created_at,
+              actor.email AS actor_email,target.email AS target_email
+       FROM audit_log a
+       LEFT JOIN users actor ON actor.id=a.actor_user_id
+       LEFT JOIN users target ON a.target_type='user' AND target.id=a.target_id
+       WHERE a.action LIKE 'core.%'
+         AND ($3::text IS NULL OR a.action=$3)
+         AND ($4::text IS NULL OR a.action ILIKE '%' || $4 || '%' OR a.target_id ILIKE '%' || $4 || '%' OR COALESCE(actor.email,'') ILIKE '%' || $4 || '%' OR COALESCE(target.email,'') ILIKE '%' || $4 || '%')
+       ORDER BY a.created_at DESC,a.id DESC LIMIT $1 OFFSET $2`,
+      params,
+    );
+    const count = await pg().query(
+      `SELECT count(*)::int AS total FROM audit_log a
+       LEFT JOIN users actor ON actor.id=a.actor_user_id
+       LEFT JOIN users target ON a.target_type='user' AND target.id=a.target_id
+       WHERE a.action LIKE 'core.%'
+         AND ($1::text IS NULL OR a.action=$1)
+         AND ($2::text IS NULL OR a.action ILIKE '%' || $2 || '%' OR a.target_id ILIKE '%' || $2 || '%' OR COALESCE(actor.email,'') ILIKE '%' || $2 || '%' OR COALESCE(target.email,'') ILIKE '%' || $2 || '%')`,
+      [action, q],
+    );
+    return c.json({ ok: true, items: result.rows, pagination: { limit, offset, total: Number(count.rows[0]?.total ?? 0) } });
+  }
+  const rows = state.sqlite.prepare(
+    `SELECT a.id,a.action,a.target_type AS target_type,a.target_id AS target_id,
+            a.meta_json AS meta_json,a.created_at AS created_at,
+            actor.email AS actor_email,target.email AS target_email
+     FROM audit_log a
+     LEFT JOIN users actor ON actor.id=a.actor_user_id
+     LEFT JOIN users target ON a.target_type='user' AND target.id=a.target_id
+     WHERE a.action LIKE 'core.%'
+       AND (? IS NULL OR a.action=?)
+       AND (? IS NULL OR a.action LIKE '%' || ? || '%' OR a.target_id LIKE '%' || ? || '%' OR COALESCE(actor.email,'') LIKE '%' || ? || '%' OR COALESCE(target.email,'') LIKE '%' || ? || '%')
+     ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?`,
+  ).all(action, action, q, q, q, q, q, limit, offset);
+  const count = state.sqlite.prepare(
+    `SELECT count(*) AS total FROM audit_log a
+     LEFT JOIN users actor ON actor.id=a.actor_user_id
+     LEFT JOIN users target ON a.target_type='user' AND target.id=a.target_id
+     WHERE a.action LIKE 'core.%'
+       AND (? IS NULL OR a.action=?)
+       AND (? IS NULL OR a.action LIKE '%' || ? || '%' OR a.target_id LIKE '%' || ? || '%' OR COALESCE(actor.email,'') LIKE '%' || ? || '%' OR COALESCE(target.email,'') LIKE '%' || ? || '%')`,
+  ).get(action, action, q, q, q, q, q) as { total?: number };
+  return c.json({ ok: true, items: rows, pagination: { limit, offset, total: Number(count.total ?? 0) } });
+});
+
 coreAdmin.get("/plan-entitlements", async (c) => {
   const rows = isPg()
     ? (await pg().query(`SELECT p.id AS plan_id,p.name AS plan_name,
