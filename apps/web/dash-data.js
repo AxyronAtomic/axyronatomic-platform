@@ -306,10 +306,10 @@ async function api(key, o = {}) {
       planId: r.planId || null,
       subscriptionId: r.subscriptionId || null,
       expiresAt: r.expiresAt || null,
-      maxDevices: Number.isFinite(Number(r.maxDevices)) ? Number(r.maxDevices) : null,
-      offlineGraceHours: Number.isFinite(Number(r.offlineGraceHours)) ? Number(r.offlineGraceHours) : null,
+      maxDevices: r.maxDevices != null && Number.isFinite(Number(r.maxDevices)) ? Number(r.maxDevices) : null,
+      offlineGraceHours: r.offlineGraceHours != null && Number.isFinite(Number(r.offlineGraceHours)) ? Number(r.offlineGraceHours) : null,
       installerUrl: '',
-      activations: { used: installs.filter(x => x.status === 'active').length, max: Number.isFinite(Number(r.maxDevices)) ? Number(r.maxDevices) : null },
+      activations: { used: installs.filter(x => x.status === 'active').length, max: r.maxDevices != null && Number.isFinite(Number(r.maxDevices)) ? Number(r.maxDevices) : null },
       instances: installs.map(x => ({ id: x.id, name: x.device_name || x.deviceName || x.device_id || x.deviceId, platform: x.platform || '—', version: x.core_version || x.coreVersion || '—', last: x.last_seen_at || x.lastSeenAt || x.created_at || x.createdAt, status: x.status })),
       licenses: r.status === 'active' ? [{ id: r.subscriptionId, key: r.subscriptionId, expires: r.expiresAt, status: 'Activa' }] : []
     };
