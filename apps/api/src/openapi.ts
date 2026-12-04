@@ -64,6 +64,7 @@ export const openApiLite = {
     "/api/core/oauth/authorize": { post: { security: [{ bearerAuth: [] }] } },
     "/api/core/oauth/token": { post: { security: [] } },
     "/api/admin/core/installations": { get: { security: [{ bearerAuth: [] }], description: "Admin-only paginated list of registered AXYRON-CYBER-CORE installations. Requires billing:manage; returns installation and owner identifiers, never device secrets." } },
+    "/api/admin/core/installations/{installationId}/restore": { post: { security: [{ bearerAuth: [] }], description: "Admin-only audited restoration of a revoked Core installation. Requires billing:manage, a reason, an active eligible subscription and an available device slot. Revoked leases remain revoked; the client must obtain a new lease." } },
     "/api/admin/core/leases": { get: { security: [{ bearerAuth: [] }], description: "Admin-only paginated inventory of persisted signed Core leases. Requires billing:manage; never returns the signed token or token hash." } },
     "/api/admin/core/leases/{leaseId}/revoke": { post: { security: [{ bearerAuth: [] }], description: "Audited revocation of one unexpired persisted Core lease. Requires billing:manage and a reason." } },
     "/api/core/license": { get: { security: [{ bearerAuth: [] }] } },
