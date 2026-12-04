@@ -393,7 +393,7 @@ core.post("/installations", async (c) => {
         // Serialize registrations per account before enforcing the device cap.
         await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
         const existing = (await cx.query(
-          "SELECT id,status FROM core_installations WHERE user_id=$1 AND device_id=$2 LIMIT 1",
+          "SELECT id,status,revocation_source FROM core_installations WHERE user_id=$1 AND device_id=$2 LIMIT 1",
           [userId, parsed.data.deviceId],
         )).rows[0];
         const entitlement = (await cx.query(
@@ -421,9 +421,10 @@ core.post("/installations", async (c) => {
         );
         if (Number(count.rows[0]?.count ?? 0) >= Number(entitlement.max_devices)) return { error: "device_limit_reached" as const };
         if (existing?.status === "revoked") {
+          if (existing.revocation_source !== "owner") return { error: "installation_revoked_by_admin" as const };
           const updated = await cx.query(
             `UPDATE core_installations SET status='active',subscription_id=$3,device_name=$4,platform=$5,
-             core_version=$6,last_seen_at=$7,revoked_at=NULL WHERE id=$1 AND user_id=$2
+             core_version=$6,last_seen_at=$7,revoked_at=NULL,revocation_source='none' WHERE id=$1 AND user_id=$2
              RETURNING id,device_id,device_name,platform,core_version,status,created_at,last_seen_at`,
             [existing.id,userId,entitlement.subscription_id,parsed.data.deviceName,parsed.data.platform,parsed.data.coreVersion,now],
           );
@@ -442,7 +443,7 @@ core.post("/installations", async (c) => {
     }
 
     const result = state.sqlite.transaction(() => {
-      const existing = state.sqlite.prepare("SELECT id,status FROM core_installations WHERE user_id=? AND device_id=? LIMIT 1").get(userId,parsed.data.deviceId) as any;
+      const existing = state.sqlite.prepare("SELECT id,status,revocation_source FROM core_installations WHERE user_id=? AND device_id=? LIMIT 1").get(userId,parsed.data.deviceId) as any;
       const entitlement = state.sqlite.prepare(
         `SELECT s.id AS subscription_id,e.max_devices
          FROM subscriptions s JOIN core_plan_entitlements e ON e.plan_id=s.plan_id AND e.enabled=1
@@ -464,8 +465,9 @@ core.post("/installations", async (c) => {
       const count = state.sqlite.prepare("SELECT count(*) AS count FROM core_installations WHERE user_id=? AND status='active'").get(userId) as any;
       if (Number(count.count) >= Number(entitlement.max_devices)) return { error: "device_limit_reached" as const };
       if (existing?.status === "revoked") {
+        if (existing.revocation_source !== "owner") return { error: "installation_revoked_by_admin" as const };
         state.sqlite.prepare(
-          `UPDATE core_installations SET status='active',subscription_id=?,device_name=?,platform=?,core_version=?,last_seen_at=?,revoked_at=NULL WHERE id=? AND user_id=?`,
+          `UPDATE core_installations SET status='active',subscription_id=?,device_name=?,platform=?,core_version=?,last_seen_at=?,revoked_at=NULL,revocation_source='none' WHERE id=? AND user_id=?`,
         ).run(entitlement.subscription_id,parsed.data.deviceName,parsed.data.platform,parsed.data.coreVersion,Date.now(),existing.id,userId);
         return { installation: state.sqlite.prepare("SELECT id,device_id,device_name,platform,core_version,status,created_at,last_seen_at FROM core_installations WHERE id=?").get(existing.id), maxDevices: Number(entitlement.max_devices), existing: true };
       }
@@ -491,7 +493,7 @@ core.delete("/installations/:id", async (c) => {
   if (isPg()) {
     const revoked = await tx(async (cx) => {
       const result = await cx.query(
-        `UPDATE core_installations SET status='revoked',revoked_at=$3
+        `UPDATE core_installations SET status='revoked',revoked_at=$3,revocation_source='owner'
          WHERE id=$1 AND user_id=$2 AND status='active' RETURNING id`, [id,userId,now],
       );
       if (!result.rowCount) return false;
@@ -514,7 +516,7 @@ core.delete("/installations/:id", async (c) => {
   } else {
     const revoked = state.sqlite.transaction(() => {
       const result = state.sqlite.prepare(
-        "UPDATE core_installations SET status='revoked',revoked_at=? WHERE id=? AND user_id=? AND status='active'",
+        "UPDATE core_installations SET status='revoked',revoked_at=?,revocation_source='owner' WHERE id=? AND user_id=? AND status='active'",
       ).run(now.getTime(),id,userId);
       if (!result.changes) return false;
       const leases = state.sqlite.prepare(
