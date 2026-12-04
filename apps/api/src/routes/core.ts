@@ -484,6 +484,7 @@ core.delete("/installations/:id", async (c) => {
   if (!z.string().uuid().safeParse(id).success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const userId = c.get("user").id;
   const now = new Date();
+  const reason = "Revoked by installation owner";
   if (isPg()) {
     const revoked = await tx(async (cx) => {
       const result = await cx.query(
@@ -491,10 +492,18 @@ core.delete("/installations/:id", async (c) => {
          WHERE id=$1 AND user_id=$2 AND status='active' RETURNING id`, [id,userId,now],
       );
       if (!result.rowCount) return false;
+      const leases = await cx.query(
+        "UPDATE core_license_leases SET revoked_at=$2,revoked_by=$3,revoke_reason=$4 WHERE installation_id=$1 AND revoked_at IS NULL RETURNING id",
+        [id,now,userId,reason],
+      );
+      const grants = await cx.query(
+        "UPDATE core_capability_grants SET revoked_at=$2 WHERE installation_id=$1 AND revoked_at IS NULL RETURNING id",
+        [id,now],
+      );
       await cx.query(
         `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
          VALUES($1,$2,'core.installation.revoked','core_installation',$3,$4::jsonb,$5)`,
-        [randomUUID(),userId,id,JSON.stringify({}),now],
+        [randomUUID(),userId,id,JSON.stringify({ reason, revokedLeaseCount: leases.rowCount, revokedGrantCount: grants.rowCount }),now],
       );
       return true;
     });
@@ -505,14 +514,21 @@ core.delete("/installations/:id", async (c) => {
         "UPDATE core_installations SET status='revoked',revoked_at=? WHERE id=? AND user_id=? AND status='active'",
       ).run(now.getTime(),id,userId);
       if (!result.changes) return false;
+      const leases = state.sqlite.prepare(
+        "UPDATE core_license_leases SET revoked_at=?,revoked_by=?,revoke_reason=? WHERE installation_id=? AND revoked_at IS NULL",
+      ).run(now.getTime(),userId,reason,id);
+      const grants = state.sqlite.prepare(
+        "UPDATE core_capability_grants SET revoked_at=? WHERE installation_id=? AND revoked_at IS NULL",
+      ).run(now.getTime(),id);
       state.sqlite.prepare(
         "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
-      ).run(randomUUID(),userId,"core.installation.revoked","core_installation",id,JSON.stringify({}),now.getTime());
+      ).run(randomUUID(),userId,"core.installation.revoked","core_installation",id,
+        JSON.stringify({ reason, revokedLeaseCount: leases.changes, revokedGrantCount: grants.changes }),now.getTime());
       return true;
     }).immediate();
     if (!revoked) return c.json({ ok: false, error: "installation_not_found" }, 404);
   }
-  return c.json({ ok: true, installationId: id, status: "revoked" });
+  return c.json({ ok: true, installationId: id, status: "revoked", leasesRevoked: true });
 });
 
 
