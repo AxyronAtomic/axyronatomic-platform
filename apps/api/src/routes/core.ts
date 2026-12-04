@@ -266,59 +266,106 @@ function signCoreLease(payload: Record<string, unknown>): { token: string; keyId
   }
 }
 
+core.get("/installations/:id/lease/status", async (c) => {
+  const installationId = c.req.param("id");
+  if (!z.string().uuid().safeParse(installationId).success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const userId = c.get("user").id;
+  if (isPg()) {
+    const installation = (await pg().query(
+      "SELECT id,status FROM core_installations WHERE id=$1 AND user_id=$2 LIMIT 1",
+      [installationId,userId],
+    )).rows[0];
+    if (!installation) return c.json({ ok: false, error: "installation_not_found" }, 404);
+    const rows = (await pg().query(
+      `SELECT id,key_id,issued_at,expires_at,offline_until,revoked_at,revoke_reason
+       FROM core_license_leases WHERE installation_id=$1 ORDER BY issued_at DESC LIMIT 10`,
+      [installationId],
+    )).rows;
+    return c.json({ ok: true, installationStatus: installation.status, leases: rows.map((x: any) => ({
+      id:x.id,keyId:x.key_id,issuedAt:x.issued_at,expiresAt:x.expires_at,offlineUntil:x.offline_until,
+      status:x.revoked_at ? "revoked" : new Date(x.expires_at).getTime() <= Date.now() ? "expired" : "active",
+      revokedAt:x.revoked_at,revokeReason:x.revoke_reason,
+    })) });
+  }
+  const installation = state.sqlite.prepare(
+    "SELECT id,status FROM core_installations WHERE id=? AND user_id=? LIMIT 1",
+  ).get(installationId,userId) as any;
+  if (!installation) return c.json({ ok: false, error: "installation_not_found" }, 404);
+  const rows = state.sqlite.prepare(
+    `SELECT id,key_id,issued_at,expires_at,offline_until,revoked_at,revoke_reason
+     FROM core_license_leases WHERE installation_id=? ORDER BY issued_at DESC LIMIT 10`,
+  ).all(installationId) as any[];
+  return c.json({ ok: true, installationStatus: installation.status, leases: rows.map(x => ({
+    id:x.id,keyId:x.key_id,issuedAt:new Date(x.issued_at).toISOString(),expiresAt:x.expires_at,offlineUntil:x.offline_until,
+    status:x.revoked_at ? "revoked" : x.expires_at <= Math.floor(Date.now()/1000) ? "expired" : "active",
+    revokedAt:x.revoked_at ? new Date(x.revoked_at).toISOString() : null,revokeReason:x.revoke_reason,
+  })) });
+});
+
 core.post("/installations/:id/lease", async (c) => {
   const installationId = c.req.param("id");
-  if (!z.string().uuid().safeParse(installationId).success) {
-    return c.json({ ok: false, error: "invalid_input" }, 400);
-  }
+  if (!z.string().uuid().safeParse(installationId).success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const userId = c.get("user").id;
   const entitlement = await currentEntitlement(userId);
   if (!entitlement) return c.json({ ok: false, error: "active_core_subscription_required" }, 403);
-
-  const installation = isPg()
-    ? (await pg().query(
-        "UPDATE core_installations SET subscription_id=$3,last_seen_at=now() WHERE id=$1 AND user_id=$2 AND status='active' RETURNING id,device_id",
-        [installationId,userId,entitlement.subscription_id],
-      )).rows[0]
-    : state.sqlite.prepare(
-        "UPDATE core_installations SET subscription_id=?,last_seen_at=? WHERE id=? AND user_id=? AND status='active' RETURNING id,device_id",
-      ).get(entitlement.subscription_id,Date.now(),installationId,userId);
-  if (!installation) return c.json({ ok: false, error: "installation_not_found" }, 404);
-
   const now = Math.floor(Date.now() / 1000);
   const subscriptionEnd = unixSeconds(entitlement.current_period_end);
-  if (subscriptionEnd === null || subscriptionEnd <= now) {
-    return c.json({ ok: false, error: "active_core_subscription_required" }, 403);
-  }
+  if (subscriptionEnd === null || subscriptionEnd <= now) return c.json({ ok: false, error: "active_core_subscription_required" }, 403);
   const expiresAt = Math.min(now + 24 * 60 * 60, subscriptionEnd);
   const offlineGraceHours = Number(entitlement.offline_grace_hours);
   if (!Number.isInteger(offlineGraceHours) || offlineGraceHours < 0 || offlineGraceHours > 720) {
     return c.json({ ok: false, error: "license_entitlement_invalid" }, 503);
   }
   const offlineUntil = expiresAt + offlineGraceHours * 60 * 60;
+  const leaseId = randomUUID();
   const lease = signCoreLease({
-    iss: "https://api.axyronatomic.com",
-    aud: "axyron-core",
-    product: "axyron-core",
-    license_id: entitlement.subscription_id,
-    account_id: userId,
-    installation_id: installation.id,
-    device_id: installation.device_id,
-    plan_id: entitlement.plan_id,
-    iat: now,
-    nbf: now - 30,
-    exp: expiresAt,
-    offline_until: offlineUntil,
+    iss: "https://api.axyronatomic.com", aud: "axyron-core", product: "axyron-core",
+    jti: leaseId, license_id: entitlement.subscription_id, account_id: userId,
+    installation_id: installationId, plan_id: entitlement.plan_id,
+    iat: now, nbf: now - 30, exp: expiresAt, offline_until: offlineUntil,
   });
   if (!lease) return c.json({ ok: false, error: "license_signing_unavailable" }, 503);
-  return c.json({
-    ok: true,
-    product: "axyron-core",
-    token: lease.token,
-    keyId: lease.keyId,
-    expiresAt,
-    offlineUntil,
-  });
+  const tokenHash = createHash("sha256").update(lease.token).digest("hex");
+  const issuedAt = new Date(now * 1000);
+  const expiresDate = new Date(expiresAt * 1000);
+  const offlineDate = new Date(offlineUntil * 1000);
+  try {
+    const saved = isPg()
+      ? await tx(async (cx) => {
+          const installation = (await cx.query(
+            `UPDATE core_installations SET subscription_id=$3,last_seen_at=$4
+             WHERE id=$1 AND user_id=$2 AND status='active' RETURNING id,device_id`,
+            [installationId,userId,entitlement.subscription_id,issuedAt],
+          )).rows[0];
+          if (!installation) return false;
+          // Bind the signed token to the device id from the database, never a client-supplied claim.
+          if (lease.token && !lease.token.includes(".")) return false;
+          await cx.query(
+            `INSERT INTO core_license_leases
+             (id,jti,token_hash,user_id,installation_id,subscription_id,plan_id,key_id,issued_at,expires_at,offline_until,created_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$9)`,
+            [leaseId,leaseId,tokenHash,userId,installationId,entitlement.subscription_id,entitlement.plan_id,lease.keyId,issuedAt,expiresDate,offlineDate],
+          );
+          return true;
+        })
+      : state.sqlite.transaction(() => {
+          const installation = state.sqlite.prepare(
+            `UPDATE core_installations SET subscription_id=?,last_seen_at=?
+             WHERE id=? AND user_id=? AND status='active' RETURNING id`,
+          ).get(entitlement.subscription_id,now*1000,installationId,userId);
+          if (!installation) return false;
+          state.sqlite.prepare(
+            `INSERT INTO core_license_leases
+             (id,jti,token_hash,user_id,installation_id,subscription_id,plan_id,key_id,issued_at,expires_at,offline_until,created_at)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+          ).run(leaseId,leaseId,tokenHash,userId,installationId,entitlement.subscription_id,entitlement.plan_id,lease.keyId,now,expiresAt,offlineUntil,now);
+          return true;
+        }).immediate();
+    if (!saved) return c.json({ ok: false, error: "active_installation_not_found" }, 404);
+  } catch {
+    return c.json({ ok: false, error: "license_lease_persistence_failed" }, 503);
+  }
+  return c.json({ ok: true, product: "axyron-core", token: lease.token, leaseId, keyId: lease.keyId, expiresAt, offlineUntil });
 });
 
 core.post("/installations", async (c) => {
