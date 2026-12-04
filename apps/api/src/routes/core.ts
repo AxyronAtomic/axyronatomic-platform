@@ -393,7 +393,7 @@ core.post("/oauth/refresh", async (c) => {
           }
           if (current.used_at || current.revoked_at) {
             const replayAge = current.used_at ? now.getTime() - Number(current.used_at) : Number.POSITIVE_INFINITY;
-            if (current.used_at && !current.revoked_at && current.rotation_request_id === requestId &&
+            if (current.used_at && current.rotation_request_id === requestId &&
                 current.installation_id === installationId && current.revoked_at !== null && Number(current.revoked_at) === Number(current.used_at) && replayAge >= 0 && replayAge <= REFRESH_REPLAY_WINDOW_MS &&
                 current.replaced_by && current.rotation_response_ciphertext) {
               const installation = state.sqlite.prepare(
