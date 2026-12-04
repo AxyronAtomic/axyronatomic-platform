@@ -1147,6 +1147,36 @@ ON CONFLICT(invoice_id) DO NOTHING;
 `) },
 
 
+  { id: "0053_core_license_leases", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS core_license_leases (
+  id TEXT PRIMARY KEY,
+  jti TEXT NOT NULL UNIQUE,
+  token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash)=64),
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  installation_id TEXT NOT NULL REFERENCES core_installations(id) ON DELETE CASCADE,
+  subscription_id TEXT NOT NULL REFERENCES subscriptions(id) ON DELETE RESTRICT,
+  plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE RESTRICT,
+  key_id TEXT NOT NULL CHECK (length(key_id) BETWEEN 1 AND 64),
+  issued_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  offline_until INTEGER NOT NULL,
+  revoked_at INTEGER,
+  revoked_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  revoke_reason TEXT,
+  created_at INTEGER NOT NULL,
+  CHECK (expires_at > issued_at),
+  CHECK (offline_until >= expires_at),
+  CHECK ((revoked_at IS NULL AND revoked_by IS NULL AND revoke_reason IS NULL)
+      OR (revoked_at IS NOT NULL AND revoke_reason IS NOT NULL AND length(trim(revoke_reason)) BETWEEN 3 AND 500))
+);
+CREATE INDEX IF NOT EXISTS core_license_leases_installation_idx
+  ON core_license_leases(installation_id, issued_at DESC);
+CREATE INDEX IF NOT EXISTS core_license_leases_user_idx
+  ON core_license_leases(user_id, issued_at DESC);
+CREATE INDEX IF NOT EXISTS core_license_leases_active_expiry_idx
+  ON core_license_leases(expires_at) WHERE revoked_at IS NULL;
+`) },
+
   { id: "0052_invoice_financial_case_events", up: sqlite => sqlite.exec(`
 ALTER TABLE invoice_financial_cases ADD COLUMN evidence_reference TEXT;
 CREATE TABLE IF NOT EXISTS invoice_financial_case_events (
