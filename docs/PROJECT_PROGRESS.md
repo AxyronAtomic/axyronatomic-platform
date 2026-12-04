@@ -1314,3 +1314,23 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - Cambios en `apps/api/src/routes/admin.ts` (commit `bfb0897b948d10ae36d20c9d03b3c7a51ffdaf6e`) y `apps/api/src/routes/billing.ts` (commit `1f8c5b4ef1e27095ae52979d25bbe6d1782afedd`).
 - Railway API: ambos deployments figuraban `BUILDING` al registrar esta nota. No se declara desplegado hasta que el commit más reciente alcance `SUCCESS`.
 - No se ejecutaron pruebas automatizadas ni Actions; falta validar ambos motores de base de datos con pruebas de integración antes de cerrar este bloque.
+
+### Conciliación de reembolsos y contracargos — auditoría del estado actual — 2026-12-04
+
+Esta entrada actualiza las notas anteriores que describían el flujo de contracargos como pendiente. La inspección del código actual de `main` encontró que ya existe una implementación operativa en las rutas administrativas y sus adaptadores de frontend:
+
+- `POST /admin/invoices/:id/refund`: exige ticket aprobado y referencia externa; admite compras de créditos QvaPay y suscripciones con correlación exacta de período. Para suscripciones verifica el grant inicial, los grants mensuales anuales vinculados a `sourceInvoiceId`, el recibo Trust Wallet cuando aplica y la factura única del período.
+- `POST /admin/invoices/:id/chargeback`: registra apertura, evidencia y resolución ganada/perdida. Abrir o ganar no revierte créditos. La pérdida confirmada calcula la reversión vinculada a la factura; para suscripciones revoca solo el período facturado.
+- `invoice_financial_cases` mantiene un único caso por factura y bloquea el tratamiento cruzado refund/chargeback. `invoice_financial_case_events` y `audit_log` conservan el historial.
+- Los débitos usan claves idempotentes y no permiten saldo negativo. Si el saldo no alcanza, el caso pasa a `pending_credit_review`; la revocación del período ya se registra y la interfaz permite reintentar la reversión cuando el saldo sea suficiente.
+- La revocación por período se consulta en rutas de autorización de Core/chat y en el worker de créditos anuales. Los períodos posteriores no se revocan por compartir la misma suscripción.
+- La interfaz Admin conecta las acciones de reembolso desde tickets aprobados y las acciones de apertura/resolución de contracargos desde Pagos. La devolución monetaria se ejecuta fuera de AXYRON ATOMIC; el panel solo registra su referencia y realiza la conciliación de créditos.
+
+**Límites y verificaciones pendientes:**
+- Reembolso de créditos: solo facturas QvaPay. Contracargo de créditos: solo QvaPay. Contracargo de suscripción: QvaPay y Trust Wallet. Los reembolsos de suscripción contemplan QvaPay, Trust Wallet y wallet interno según su grant verificable.
+- Las facturas históricas sin metadatos de período/grants inequívocos fallan de forma cerrada y requieren revisión; no se infiere la correlación.
+- La inspección fue estática. No se ejecutaron pruebas automatizadas, build, typecheck, ni escenarios concurrentes. Tampoco se ejecutó una devolución o contracargo real.
+- El despliegue API del commit `1f8c5b4ef1e27095ae52979d25bbe6d1782afedd` figura `SUCCESS` en Railway. Web y Admin tienen como último despliegue satisfactorio observado el commit `7aa21ebbaaa1d4d74ffafff3312fd2ac0b77f25f`; los commits posteriores de API/documentación aparecen `SKIPPED` en esos servicios por sus rutas de despliegue.
+- No se ha comprobado desde esta auditoría que las migraciones financieras estén aplicadas en la base de datos de producción. No se debe declarar la conciliación end-to-end cerrada hasta verificar migraciones, build y pruebas controladas en staging.
+
+Esta entrada prevalece sobre las notas anteriores que indicaban que la implementación del ciclo de contracargos y su interfaz aún no existía; aquellas notas describían un estado previo del repositorio.
