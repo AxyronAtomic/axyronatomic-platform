@@ -1334,3 +1334,15 @@ Esta entrada actualiza las notas anteriores que describían el flujo de contraca
 - No se ha comprobado desde esta auditoría que las migraciones financieras estén aplicadas en la base de datos de producción. No se debe declarar la conciliación end-to-end cerrada hasta verificar migraciones, build y pruebas controladas en staging.
 
 Esta entrada prevalece sobre las notas anteriores que indicaban que la implementación del ciclo de contracargos y su interfaz aún no existía; aquellas notas describían un estado previo del repositorio.
+
+### Revisión de migraciones financieras y paridad de esquema — 2026-12-04
+
+- Verificados en el repositorio los SQL PostgreSQL `0049_subscription_period_revocations.sql`, `0050_invoice_financial_cases.sql` y `0051_invoice_financial_case_events.sql`.
+- Verificada la secuencia SQLite correspondiente en `packages/db/src/migrator.ts`: `0050_subscription_period_revocations`, `0051_invoice_financial_cases` y `0052_invoice_financial_case_events`. SQLite incluye además su migración propia `0049_support_refund_requests`; por eso los identificadores posteriores difieren en una unidad respecto a los archivos SQL PostgreSQL.
+- La tabla de casos tiene `invoice_id` como clave primaria en ambos motores, impidiendo más de un caso financiero por factura. La tabla de revocaciones también usa `invoice_id` como clave primaria y restringe el borrado de la factura/suscripción/usuario. Los eventos tienen FK restrictiva al caso.
+- PostgreSQL usa `TIMESTAMPTZ`, `JSONB` y `ADD COLUMN IF NOT EXISTS`; SQLite usa epoch en milisegundos, texto JSON y migraciones transaccionales marcadas en `schema_migrations`. Las restricciones funcionales de estado, referencia, motivo y período están representadas en ambos motores.
+- La migración PostgreSQL `0050` hace backfill de reembolsos históricos con metadatos válidos y usa `ON CONFLICT (invoice_id) DO NOTHING`. La migración SQLite `0051` hace el backfill equivalente con `ON CONFLICT(invoice_id) DO NOTHING`.
+- **No verificado:** no se consultó el catálogo de migraciones de la base de datos PostgreSQL de producción ni el estado de `schema_migrations` de una instalación SQLite activa. La existencia de los archivos en Git no demuestra que hayan sido aplicados a cada base.
+- No se ejecutaron consultas mutantes, migraciones, pruebas, builds ni typecheck. No se alteraron datos.
+
+Estado de esta unidad: **inspección estática de los esquemas aprobada; estado de aplicación en producción bloqueado por falta de acceso de solo lectura al catálogo de migraciones**.
