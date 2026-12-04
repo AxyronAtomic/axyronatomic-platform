@@ -1305,3 +1305,12 @@ Se completó el rastreo de los caminos de cobro y de los otorgamientos para evit
 - Se verificó sintácticamente `apps/web/admin.js` y `apps/web/admin-data.js` con el parser JavaScript del runtime; ambos pasaron. Esto no sustituye build, pruebas ni validación funcional autenticada.
 - API: commit `365d6126f0bb9783d928fd04f5b85e01b1c84365` en Railway `SUCCESS`. Frontend: commits `34f657f25e79a834bea17c4e368268c725a5e555` (Admin `SUCCESS`) y `7aa21ebbaaa1d4d74ffafff3312fd2ac0b77f25f` (Web/Admin en `BUILDING` en la última consulta).
 - No se ejecutaron pruebas automatizadas ni GitHub Actions. No se modificaron cuentas, suscripciones ni saldos reales.
+
+
+### Facturación — conciliación de cancelaciones y comprobantes cripto — 2026-12-04
+
+- Se detectó una diferencia entre PostgreSQL y SQLite en la cancelación de renovaciones: PostgreSQL bloquea la cancelación si existe un comprobante Trust Wallet pendiente de confirmación, incluso cuando la intención de pago ya expiró; las rutas SQLite de administración y autoservicio solo miraban la expiración.
+- Se corrigieron ambas rutas SQLite para consultar `crypto_payment_receipts` y mantener bloqueada la cancelación mientras exista un recibo `pending`. Así se evita cancelar la suscripción mientras una transacción enviada aún está siendo confirmada.
+- Cambios en `apps/api/src/routes/admin.ts` (commit `bfb0897b948d10ae36d20c9d03b3c7a51ffdaf6e`) y `apps/api/src/routes/billing.ts` (commit `1f8c5b4ef1e27095ae52979d25bbe6d1782afedd`).
+- Railway API: ambos deployments figuraban `BUILDING` al registrar esta nota. No se declara desplegado hasta que el commit más reciente alcance `SUCCESS`.
+- No se ejecutaron pruebas automatizadas ni Actions; falta validar ambos motores de base de datos con pruebas de integración antes de cerrar este bloque.
