@@ -65,13 +65,40 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
   if (userRow.status !== "active") return c.json({ ok: false, error: "account_blocked", ...(rid ? { requestId: rid } : {}) }, 403);
   if (sessionType === "core_service") {
     const path = c.req.path;
-    const unboundRegistration = !installationId && c.req.method === "POST" && path === "/api/core/installations";
-    const boundSessionRoute = Boolean(installationId) && (
-      (c.req.method === "GET" && path === "/api/core/session") ||
-      (c.req.method === "GET" && path === `/api/core/installations/${installationId}/lease/status`) ||
-      (c.req.method === "POST" && path === `/api/core/installations/${installationId}/lease`)
+    const isSession = c.req.method === "GET" && path === "/api/core/session";
+    const isModelCatalog = c.req.method === "GET" && path === "/api/chat/models";
+    const leaseStatus = c.req.method === "GET" && /^\/api\/core\/installations\/[0-9a-f-]{36}\/lease\/status$/i.test(path);
+    const leaseIssue = c.req.method === "POST" && /^\/api\/core\/installations\/[0-9a-f-]{36}\/lease$/i.test(path);
+    const capabilities = c.req.method === "GET" && /^\/api\/core\/capabilities\/installations\/[0-9a-f-]{36}$/i.test(path);
+    const policy = c.req.method === "GET" && path === "/api/core/policy" &&
+      c.req.query("installationId") === (installationId || c.req.query("installationId"));
+    const registration = c.req.method === "POST" && path === "/api/core/installations";
+    const usageRoute = c.req.method === "POST" &&
+      (path === "/api/core/usage/reservations" || /^\/api\/core\/usage\/reservations\/[0-9a-f-]{36}\/settle$/i.test(path));
+    let usageBound = false;
+    if (usageRoute && installationId) {
+      try {
+        const payload = await c.req.raw.clone().json() as { installationId?: unknown };
+        usageBound = payload?.installationId === installationId;
+      } catch {
+        usageBound = false;
+      }
+    }
+    const resourceId = path.match(/^\/api\/core\/installations\/([0-9a-f-]{36})\/lease\/(?:status)?$/i)?.[1]
+      || path.match(/^\/api\/core\/capabilities\/installations\/([0-9a-f-]{36})$/i)?.[1]
+      || (path === "/api/core/policy" ? c.req.query("installationId") : null);
+    const allowedUnbound = !installationId && (
+      isSession || isModelCatalog || registration || (leaseStatus && Boolean(resourceId)) ||
+      (capabilities && Boolean(resourceId))
     );
-    if (!unboundRegistration && !boundSessionRoute) {
+    const allowedBound = Boolean(installationId) && (
+      isSession || isModelCatalog ||
+      (leaseStatus && resourceId === installationId) ||
+      (leaseIssue && resourceId === installationId) ||
+      (capabilities && resourceId === installationId) ||
+      policy || usageBound
+    );
+    if (!allowedUnbound && !allowedBound) {
       return c.json({ ok: false, error: "core_service_scope_denied", ...(rid ? { requestId: rid } : {}) }, 403);
     }
     if (installationId) {
