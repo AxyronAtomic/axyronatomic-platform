@@ -22,7 +22,7 @@
 | Chat | `/api/chat/conversations`, `/api/chat/conversations/:id/messages` | Conversaciones y creación de trabajos; no implica inferencia real disponible |
 | Inferencia | `/api/inference/jobs`, `/api/inference/jobs/:id`, `sync`, `cancel` | Ciclo de trabajos implementado; proveedor/modelo real aún requiere validación |
 | Administración | `/api/admin/*` | Rutas protegidas por permisos; consultar OpenAPI/código |
-| AXYRON-CORE | `/api/core/license`, `/api/core/installations`, `/api/core/installations/:id/lease`, `/api/core/installations/:id/lease/status`, `/api/admin/core/leases`, `/api/admin/core/leases/:leaseId/revoke`, `/api/core/capabilities/installations/:installationId` | Licencias Ed25519 con registro persistente de leases, estado consultable por propietario, revocación administrativa auditada e inventario de instalaciones/grants; la aplicación local debe consultar el estado online para aplicar revocaciones |
+| AXYRON-CORE | `/api/core/license`, `/api/core/installations`, `/api/core/installations/:id/lease`, `/api/core/installations/:id/lease/status`, `/api/admin/core/installations/:installationId/restore`, `/api/admin/core/leases`, `/api/admin/core/leases/:leaseId/revoke`, `/api/core/capabilities/installations/:installationId` | Licencias Ed25519 con registro persistente de leases, estado consultable, revocación auditada, restauración administrativa de instalaciones y grants por instalación |
 | GPU Bridge | `/api/admin/gpu-bridge/*`, `/api/gpu-bridge/worker/*` | Puente sujeto a autorización y controles de gobernanza |
 | Webhooks | `POST /api/webhooks/qvapay` | Fail-closed; requiere secreto y contrato de firma confirmado |
 
