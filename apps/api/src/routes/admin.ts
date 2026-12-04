@@ -945,6 +945,9 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   try {
     if (isPg()) {
       await tx(async (cx) => {
+        // Keep the same account-first lock order used by checkout and settlement.
+        const accountLock = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [parsed.data.userId]);
+        if (accountLock.rowCount !== 1) throw new Error("subscription_user_not_found");
         // Lock the plan while validating and assigning it. This closes the race
         // where another admin unpublishes a plan after validation but before insert.
         const plan = (await cx.query("SELECT * FROM plans WHERE id=$1 LIMIT 1 FOR UPDATE", [parsed.data.planId])).rows[0];
@@ -955,9 +958,6 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
         if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
           throw new Error("annual_subscription_requires_365_days");
         }
-        // Share the account lock used by checkout and settlement.
-        const accountLock = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [parsed.data.userId]);
-        if (accountLock.rowCount !== 1) throw new Error("subscription_user_not_found");
         if (parsed.data.status === "active") {
           await cx.query(
             "UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND status IN ('active','past_due')",
