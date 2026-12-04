@@ -907,7 +907,7 @@ async function api(key, o = {}) {
         offlineUntil:typeof x.offline_until === 'number' ? new Date(x.offline_until * 1000).toISOString() : dateValue(x.offline_until),
         revokedAt:typeof x.revoked_at === 'number' ? new Date(x.revoked_at).toISOString() : dateValue(x.revoked_at),
         revokeReason:x.revoke_reason || '—', revokedBy:x.revoked_by_email || '—',
-        status:x.status || 'unknown'
+        status:x.status === 'active' ? 'Activo' : x.status === 'revoked' ? 'Revocado' : x.status === 'expired' ? 'Vencido' : 'Inactivo'
       })),
       total:Number(r.pagination?.total ?? (r.leases || []).length)
     };
