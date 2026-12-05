@@ -222,12 +222,16 @@ int main(int argc, char **argv) {
         return 64;
     }
 
-    if (validate_launcher_identity() != 0) {\n        fail("launcher_must_be_root_owned_and_not_group_or_world_writable");\n        return 69;\n    }\n\n    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
+    if (validate_launcher_identity() != 0) {
+        fail("launcher_must_be_root_owned_and_not_group_or_world_writable");
+        return 69;
+    }
+
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
         fail("no_new_privs_unavailable");
         return 70;
     }
 
-    uid_t uid = getuid();
     int dirfd = open_install_dir();
     if (dirfd < 0) {
         fail(errno == ENOSYS ? "openat2_required" : "install_directory_open_failed");
@@ -275,7 +279,8 @@ int main(int argc, char **argv) {
         close(executable);
         fail("controlled_working_directory_unavailable");
         return 77;
-    }\n    if (executable != 3) {
+    }
+    if (executable != 3) {
         if (dup3(executable, 3, O_CLOEXEC) < 0) {
             close(executable);
             fail("verified_descriptor_duplication_failed");
