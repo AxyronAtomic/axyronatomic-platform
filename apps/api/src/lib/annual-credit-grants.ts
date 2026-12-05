@@ -46,7 +46,7 @@ export async function grantDueAnnualCredits(
          SELECT 1 FROM credit_ledger l
          WHERE l.idempotency_key =
            'annual-sub-grant:' || s.id || ':' ||
-           (FLOOR(EXTRACT(EPOCH FROM s.current_period_end) * 1000)::bigint - 365 * 86400000)::text ||
+           (FLOOR(EXTRACT(EPOCH FROM s.current_period_end) * 1000)::bigint - 31536000000::bigint)::text ||
            ':' || due.month_index::text
        )
      ORDER BY s.current_period_end ASC,s.id ASC
