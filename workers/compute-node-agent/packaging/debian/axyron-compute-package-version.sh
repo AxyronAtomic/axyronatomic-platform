@@ -61,7 +61,7 @@ for tool in apt-get apt-cache dpkg-query dpkg; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'required_tool_missing:%s\n' "$tool" >&2; exit 69; }
 done
 
-installed_record="$(dpkg-query -W -f='\${Status}\t\${Version}\n' "$PACKAGE" 2>/dev/null || true)"
+installed_record="$(dpkg-query -W -f='${Status}\t${Version}\n' "$PACKAGE" 2>/dev/null || true)"
 current_version="$(printf '%s\n' "$installed_record" |
   awk -F '\t' '$1 == "install ok installed" { print $2; exit }')"
 
