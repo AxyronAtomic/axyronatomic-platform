@@ -1,3 +1,14 @@
+## AXYRON AI MODEL ENGINE — Fase 1: contratos neutrales — 2026-12-05
+
+- Se creó el workspace `packages/ai-model-engine` con configuración TypeScript alineada al monorepo.
+- Se añadieron contratos tipados para los tres modos (`free_shared`, `byok`, `premium`), catálogo/modelos, capacidades, estados de integración, referencias opacas de credenciales, uso, recibos de coste, resultados y errores de proveedor.
+- Se añadió un registro de adaptadores que solo consulta catálogos de proveedores marcados como verificados; no descubre ni simula proveedores.
+- Se incorporaron guardas de elegibilidad: el modo gratuito exige precio USD cero y evidencia explícita de revisión de términos y límites; BYOK exige una referencia opaca de credencial y los demás modos la rechazan.
+- Se añadieron casos de prueba para los contratos. **No se ejecutaron**, conforme al alcance de esta tarea.
+- No se conectó todavía el paquete a la API ni al frontend. No existen adaptadores reales nuevos, vault BYOK, cuotas compartidas, migraciones ni cambios al flujo premium NanoGPT. NanoGPT y su ledger permanecen intactos.
+- No se ejecutaron tests, typecheck, build, CI/Actions ni despliegues. La verificación de esta fase es revisión de los archivos y commits en `main`; la compilación queda pendiente.
+- **Estado:** Fase 1 parcialmente implementada; no se declara completada ni se aumenta el progreso global de la carrera.
+
 ## Correcciones de regresiones y validación CI — 2026-12-05
 
 - Se corrigió la propagación de respuestas del middleware de autenticación Core para que los bearer revocados devuelvan 401 en vez de provocar un 500.
