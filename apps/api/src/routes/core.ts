@@ -47,7 +47,7 @@ core.use("*", async (c, next) => {
     await next();
     return;
   }
-  await requireAuth(c, next);
+  return await requireAuth(c, next);
 });
 
 /**
