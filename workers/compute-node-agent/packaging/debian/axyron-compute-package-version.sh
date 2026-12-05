@@ -77,12 +77,15 @@ if [[ "$MODE" == "apply" ]]; then
   apt-get update
 fi
 
-simulation_args=(-s --no-install-recommends --no-remove install "$PACKAGE=$TARGET_VERSION")
 downgrade=0
 if [[ -n "$current_version" ]] && dpkg --compare-versions "$TARGET_VERSION" lt "$current_version"; then
   downgrade=1
+fi
+simulation_args=(-s --no-install-recommends --no-remove)
+if (( downgrade == 1 )); then
   simulation_args+=(--allow-downgrades)
 fi
+simulation_args+=(install "$PACKAGE=$TARGET_VERSION")
 
 echo "Simulating exact package version transaction..."
 apt-get "${simulation_args[@]}"
@@ -94,10 +97,11 @@ if [[ "$MODE" == "plan" ]]; then
   exit 0
 fi
 
-install_args=(--yes --no-install-recommends --no-remove install "$PACKAGE=$TARGET_VERSION")
+install_args=(--yes --no-install-recommends --no-remove)
 if (( downgrade == 1 )); then
   install_args+=(--allow-downgrades)
 fi
+install_args+=(install "$PACKAGE=$TARGET_VERSION")
 echo "Applying the exact version transaction..."
 apt-get "${install_args[@]}"
 installed="$(dpkg-query -W -f='${Version}' "$PACKAGE")"
