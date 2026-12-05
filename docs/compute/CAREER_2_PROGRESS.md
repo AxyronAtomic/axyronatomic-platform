@@ -10,7 +10,8 @@
 - Persistencia atómica de política, archivo temporal exclusivo con nombre aleatorio, lectura sin seguir enlaces simbólicos cuando el SO lo soporta, límite de tamaño y permisos POSIX restrictivos.
 - Validación estricta de claves permitidas en política, consentimiento, agenda y ventanas; se rechazan campos inesperados.
 - Instaladores per-user iniciales para Windows PowerShell y Linux; no elevan privilegios, instalan servicios, alteran PATH ni descargan binarios.
-- Diagnóstico de capacidades de aislamiento con detección corregida de controladores cgroup v2; no declara aislamiento ni permite lanzar procesos.
+- Diagnóstico Linux ampliado: disponibilidad de namespaces, bubblewrap, jerarquía cgroup v2, controladores visibles, límites cgroup y candidato de escritura en el cgroup actual. El diagnóstico no crea ni modifica cgroups y no declara delegación confirmada.
+- El chequeo de bubblewrap ahora falla cerrado ante cualquier error o timeout; un binario que no responde correctamente no se cuenta como disponible.
 - Contrato local declarativo de trabajo: IDs, nonce, expiración, runtime allowlist y presupuestos acotados; rechaza comandos, rutas, variables de entorno y campos arbitrarios.
 - Pruebas automatizadas añadidas para el contrato de supervisor y validación de políticas; no ejecutadas.
 
@@ -20,6 +21,7 @@
 - No hay heartbeat, polling, recepción de trabajos ni transporte de resultados.
 - El supervisor solo valida envelopes; no tiene cola durable, replay store, model allowlist, runtime executor ni aplicación real de presupuestos.
 - No hay runtime sandboxed ni aislamiento de procesos. Se diagnostican prerrequisitos, pero ninguna plataforma se declara aislada.
+- No se modifica cgroup, namespaces, firewall, seccomp ni configuración del host. La visibilidad de archivos/controladores y el permiso W_OK no prueban que el proceso tenga delegación efectiva.
 - La agenda y telemetría GPU se evalúan en una compuerta local de admisión. No hay throttling GPU, watchdog térmico continuo ni control de ancho de banda; la compuerta mantiene todo lanzamiento bloqueado.
 - En Windows, el archivo hereda las ACL del directorio de perfil; esta entrega no establece ACL explícitas ni debe interpretarse como endurecimiento de permisos de Windows.
 - No se implementan servicios Windows, daemon Linux/macOS, auto-update ni instalador firmado.
@@ -39,5 +41,6 @@
 | C2-07 | Diagnóstico de aislamiento y compuerta fail-closed | src/runtime-readiness.mjs, runtime-check | Parcial; no ejecuta ni aísla procesos |
 | C2-08 | Enforcement real de GPU/temperatura/ancho de banda | Sin runtime supervisor | Pendiente |
 | C2-09 | Contrato de trabajo local estricto y no ejecutable | src/supervisor-contract.mjs | Añadido; tests no ejecutados; no es cola ni executor |
+| C2-10 | Diagnóstico de prerrequisitos Linux | src/runtime-readiness.mjs | Añadido; solo lectura, no demuestra delegación ni aislamiento |
 
 No se aumenta el progreso global ni se marca Carrera 2 como terminada con este corte.

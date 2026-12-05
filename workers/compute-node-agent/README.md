@@ -12,7 +12,7 @@ Cross-platform local bootstrap for a future opt-in contributor node. This packag
 
 Linux: run chmod +x install.sh, then ./install.sh. The default destination is ~/.local/lib/axyron-compute-node-agent; set AXYRON_COMPUTE_INSTALL_DIR to override it. Run the installed CLI with node ~/.local/lib/axyron-compute-node-agent/src/cli.mjs status.
 
-Windows PowerShell: run .\\install.ps1 without administrator elevation. The default destination is %LOCALAPPDATA%\\Programs\\Axyron\\ComputeNodeAgent. Run the installed CLI with node "$env:LOCALAPPDATA\\Programs\\Axyron\\ComputeNodeAgent\\src\\cli.mjs" status.
+Windows PowerShell: run .\install.ps1 without administrator elevation. The default destination is %LOCALAPPDATA%\Programs\Axyron\ComputeNodeAgent. Run the installed CLI with node "$env:LOCALAPPDATA\Programs\Axyron\ComputeNodeAgent\src\cli.mjs" status.
 
 The scripts copy only the workspace manifest and source modules. They do not register services, modify PATH, schedule startup, download binaries or connect to a server. No GPU driver, runtime, model, administrator privilege or external dependency is installed.
 
@@ -24,11 +24,11 @@ The default policy is disabled. Explicit consent is required before local contri
 
 ## Runtime readiness and supervisor contract
 
-Run `node src/cli.mjs runtime-check` to inspect local opt-in, schedule, GPU telemetry and isolation prerequisites. This is a diagnostic gate only: it never launches a process, model or job. The result always reports `launchAllowed: false` until an audited executor and enforceable resource controls exist.
+Run \`node src/cli.mjs runtime-check\` to inspect local opt-in, schedule, GPU telemetry and isolation prerequisites. This is a diagnostic gate only: it never launches a process, model or job. The result always reports \`launchAllowed: false\` until an audited executor and enforceable resource controls exist.
 
-The local supervisor contract validates a small declarative inference envelope: UUID job/nonce identifiers, short expiry, fixed runtime identifiers, SHA-256 model digest and bounded CPU/RAM/GPU/duration budgets. Unknown fields are rejected, including executable names, commands, filesystem paths, environment variables, URLs and arbitrary payloads. The contract is not a queue, replay database, model allowlist or runtime. A valid envelope is reported as `validated_not_executable`; it cannot be launched.
+The local supervisor contract validates a small declarative inference envelope: UUID job/nonce identifiers, short expiry, fixed runtime identifiers, SHA-256 model digest and bounded CPU/RAM/GPU/duration budgets. Unknown fields are rejected, including executable names, commands, filesystem paths, environment variables, URLs and arbitrary payloads. The contract is not a queue, replay database, model allowlist or runtime. A valid envelope is reported as \`validated_not_executable\`; it cannot be launched.
 
-Linux readiness reports whether bubblewrap and cgroup v2 are visible; filesystem writability is only a coarse signal and does not prove delegated controller ownership. Windows requires a native Job Object/AppContainer helper that is not bundled. macOS is deliberately unsupported because `sandbox-exec` is deprecated. No platform is currently declared isolated.
+Linux readiness inspects the bubblewrap binary, visible user/mount/PID/network/IPC/UTS namespaces and cgroup v2 controller/limit files for the current process cgroup. It only reads host state. A writable cgroup directory is a diagnostic candidate, not proof of delegated controller ownership. No cgroup is created or modified, and no process isolation is claimed. Windows requires a native Job Object/AppContainer helper that is not bundled. macOS is deliberately unsupported because \`sandbox-exec\` is deprecated.
 
 ## Security boundary and limitations
 

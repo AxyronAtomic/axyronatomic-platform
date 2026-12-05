@@ -6,29 +6,31 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 
 - Documentación de proyecto consolidada alrededor de un único tablero vigente.
 - Eliminadas referencias de estado obsoletas y contradicciones entre README, roadmap y progreso.
-- El progreso por dominio se mantiene en `docs/PROJECT_PROGRESS.md`; el global queda pendiente de cálculo ponderado verificable.
+- El progreso por dominio se mantiene en \`docs/PROJECT_PROGRESS.md\`; el global queda pendiente de cálculo ponderado verificable.
 - La documentación de plataforma mantiene separado el repositorio privado del modelo nativo.
 - Se conserva la política vigente de GPU.ai y las autorizaciones independientes de entrenamiento, evaluación y publicación.
 - La documentación técnica de inferencia refleja el fencing de claim token en las transacciones de settlement/release; la matriz end-to-end sigue pendiente de ejecución.
 
 ## Carrera 2 — AXYRON Compute Node Agent (corte parcial, 2026-12-05)
 
-- Se añadió el workspace local de perfilado y política opt-in en `workers/compute-node-agent`.
+- Se añadió el workspace local de perfilado y política opt-in en \`workers/compute-node-agent\`.
 - El agente permanece desactivado por defecto; la activación requiere consentimiento explícito y puede deshabilitarse/revocarse localmente.
-- Se añadieron pruebas de política y perfilado, no ejecutadas, e instaladores per-user iniciales para Windows y Linux. El cliente aún no se conecta al Controller ni ejecuta trabajos; ver `docs/compute/CAREER_2_PROGRESS.md`.
+- Se añadieron pruebas de política y perfilado, no ejecutadas, e instaladores per-user iniciales para Windows y Linux. El cliente aún no se conecta al Controller ni ejecuta trabajos; ver \`docs/compute/CAREER_2_PROGRESS.md\`.
 - Sin cambios al worker GPU.ai, GPU Bridge, ledger comercial, backend, base de datos o frontend.
 - Se endureció la persistencia local: validación estructural, tamaño máximo, protección contra symlink cuando está soportada, escritura temporal exclusiva/aleatoria y permisos POSIX.
-- Se añadió `runtime-check` como diagnóstico fail-closed de agenda, telemetría y prerrequisitos de aislamiento. No ejecuta trabajos y mantiene los lanzamientos bloqueados; el throttling GPU, watchdog térmico, bandwidth enforcement y sandbox executor siguen pendientes.
+- Se añadió \`runtime-check\` como diagnóstico fail-closed de agenda, telemetría y prerrequisitos de aislamiento. No ejecuta trabajos y mantiene los lanzamientos bloqueados; el throttling GPU, watchdog térmico, bandwidth enforcement y sandbox executor siguen pendientes.
 - Se añadió un contrato declarativo local para validar envelopes de inferencia con IDs, nonce, expiración, runtimes permitidos y presupuestos acotados. Rechaza campos ejecutables/arbitrarios y nunca lanza procesos; no sustituye la cola durable, protección anti-replay, Model Registry ni executor.
 - Se corrigió la separación de controladores cgroup v2 y se endureció la validación de claves de la política local para rechazar campos desconocidos.
 - Se añadieron pruebas del contrato supervisor; no ejecutadas. No se modificó infraestructura ni se desplegó manualmente.
+- Se amplió el diagnóstico Linux para revisar namespaces visibles, jerarquía y controladores cgroup v2, archivos de límites y permisos candidatos del cgroup actual. El diagnóstico es de solo lectura; no demuestra delegación ni crea cgroups.
+- La comprobación de bubblewrap ahora trata timeout, error y salida no cero como no disponible, en vez de inferir disponibilidad a partir de cualquier error.
 
 ## Fuente de verdad
 
 - Código y migraciones para comportamiento implementado.
 - Tests y CI asociados al commit para resultados de validación.
 - ADRs para decisiones arquitectónicas.
-- `docs/PROJECT_PROGRESS.md` para estado actual.
-- `docs/PRODUCTION_GATES.md` para aceptación y producción.
+- \`docs/PROJECT_PROGRESS.md\` para estado actual.
+- \`docs/PRODUCTION_GATES.md\` para aceptación y producción.
 
 No interpretar esta nota como prueba de tests ejecutados ni de despliegue productivo.
