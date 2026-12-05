@@ -146,7 +146,7 @@ static int validate_launcher_identity(void) {
 
 static int open_helper(int dirfd) {
     struct open_how how = {
-        .flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW,
+        .flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK,
         .resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS
     };
     return (int)syscall(SYS_openat2, dirfd, HELPER_NAME, &how, sizeof(how));
