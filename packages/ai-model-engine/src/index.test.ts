@@ -129,7 +129,10 @@ test("registry can display an unverified catalog but cannot execute inference", 
       integrationState: "configured_unverified",
       supportedAccessModes: ["free_shared", "byok", "premium"],
     },
-    async listModels() { return catalog(); },
+    async listModels() {
+      const snapshot = catalog();
+      return { ...snapshot, provider: { ...snapshot.provider, integrationState: "configured_unverified" } };
+    },
     async generate() {
       throw new ModelEngineError("provider_not_configured");
     },
