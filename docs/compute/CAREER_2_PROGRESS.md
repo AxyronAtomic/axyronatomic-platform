@@ -154,3 +154,5 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 
 - Protocolo inicial de prueba de enrolamiento firmada: challenge estricto con UUID, nonce aleatorio base64url, audiencia fija y vigencia máxima de cinco minutos; prueba Ed25519 ligada al fingerprint del dispositivo; verificador criptográfico que comprueba esquema exacto, vigencia, clave, fingerprint y firma. CLI `enrollment-proof` acepta un challenge guardado localmente y emite la prueba. Tests de aceptación, sustitución de nonce, alteración de firma, expiración, vigencia excesiva y campos inesperados añadidos; **no ejecutar/validar aquí significa que su resultado sigue pendiente**.
+
+| C2-53 | Exigir nonce de enrolamiento canónico de 32 bytes | `src/enrollment-protocol.mjs`, `enrollment-protocol.test.mjs` | El verificador rechaza longitudes distintas de 43 caracteres base64url, codificaciones no canónicas y valores que no representen exactamente 32 bytes; se actualizan fixtures y regresiones negativas. Cambio publicado en main; ejecución de pruebas y CI pendiente de evidencia. No habilita enrolamiento remoto ni jobs. |
