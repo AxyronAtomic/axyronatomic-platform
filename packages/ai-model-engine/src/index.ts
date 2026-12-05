@@ -223,7 +223,10 @@ export class ModelProviderRegistry {
       throw new ModelEngineError("provider_not_configured", { providerId });
     }
     const snapshot = await adapter.listModels();
-    if (!isValidCatalogSnapshot(snapshot, providerId)) {
+    if (!isValidCatalogSnapshot(snapshot, providerId)
+      || snapshot.provider.integrationState !== adapter.descriptor.integrationState
+      || snapshot.provider.supportedAccessModes.length !== adapter.descriptor.supportedAccessModes.length
+      || snapshot.provider.supportedAccessModes.some(mode => !adapter.descriptor.supportedAccessModes.includes(mode))) {
       throw new ModelEngineError("provider_response_invalid", { providerId });
     }
     return snapshot;
