@@ -116,3 +116,10 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - Se incorpora identidad Ed25519 local POSIX y firma de payloads canónicos con separación de dominio.
 - La clave privada permanece en el host y no se expone por CLI; Windows y el enrolamiento remoto siguen bloqueados.
 - Se añaden pruebas de regresión para persistencia, permisos y verificación de firma; pendientes de ejecución.
+
+
+## Unreleased — AXYRON Compute enrollment protocol
+
+- Added a short-lived, audience-bound Ed25519 device enrollment challenge/proof primitive and CLI command.
+- Added server-side cryptographic verification helper and regression tests for challenge substitution, tampering, expiry and strict schemas.
+- No Controller endpoint, persistent single-use nonce consumption, account binding, consent enforcement, remote heartbeat or job transport is included yet.
