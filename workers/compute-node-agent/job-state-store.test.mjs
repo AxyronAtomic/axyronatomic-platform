@@ -1,1 +1,91 @@
-f3f45ff003466b261b48baca7e4d00f6e5889b3a
+import test from "node:test";
+import assert from "node:assert/strict";
+import os from "node:os";
+import path from "node:path";
+import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { createLocalJobStateStore } from "./src/job-state-store.mjs";
+
+function envelope(overrides = {}) {
+  const now = new Date();
+  return {
+    schemaVersion: 1,
+    jobId: randomUUID(),
+    nonce: randomUUID(),
+    issuedAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 60_000).toISOString(),
+    kind: "inference",
+    modelId: "test-model",
+    modelSha256: "a".repeat(64),
+    runtime: "llama.cpp",
+    resources: { cpuPercent: 25, memoryMb: 1024, gpuPercent: 0, durationSeconds: 30 },
+    ...overrides,
+  };
+}
+
+async function withStore(run) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "axyron-compute-state-"));
+  try { await run(directory); } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
+test("persists validated jobs and nonce replay protection across reopen", async () => withStore(async (directory) => {
+  const input = envelope();
+  const first = createLocalJobStateStore({ directory });
+  await first.open();
+  const record = await first.recordValidated(input);
+  assert.equal(record.type, "validated");
+  assert.equal(first.get(input.jobId).state, "validated");
+  await first.close();
+
+  const second = createLocalJobStateStore({ directory });
+  await second.open();
+  assert.equal(second.get(input.jobId).state, "validated");
+  await assert.rejects(() => second.recordValidated(input), /duplicate_job_id/);
+  await second.close();
+}));
+
+test("rejects a replayed nonce even when the job id changes", async () => withStore(async (directory) => {
+  const first = envelope();
+  const second = envelope({ nonce: first.nonce });
+  const store = createLocalJobStateStore({ directory });
+  await store.open();
+  await store.recordValidated(first);
+  await assert.rejects(() => store.recordValidated(second), /nonce_replay/);
+  await store.close();
+}));
+
+test("serializes writers and does not remove another process lock", async () => withStore(async (directory) => {
+  const first = createLocalJobStateStore({ directory });
+  await first.open();
+  const second = createLocalJobStateStore({ directory });
+  await assert.rejects(() => second.open());
+  await second.close();
+  const lockStillExists = await readFile(path.join(directory, "job-events.lock"), "utf8");
+  assert.match(lockStillExists, /pid/);
+  await first.close();
+}));
+
+test("rejects a modified hash-chained journal", async () => withStore(async (directory) => {
+  const input = envelope();
+  const store = createLocalJobStateStore({ directory });
+  await store.open();
+  await store.recordValidated(input);
+  await store.close();
+  const logPath = path.join(directory, "job-events.jsonl");
+  const contents = await readFile(logPath, "utf8");
+  await writeFile(logPath, contents.replace("test-model", "evil-model"));
+  const reopened = createLocalJobStateStore({ directory });
+  await assert.rejects(() => reopened.open(), /event_hash_invalid/);
+}));
+
+test("cancellation is persisted and execution remains disabled", async () => withStore(async (directory) => {
+  const input = envelope();
+  const store = createLocalJobStateStore({ directory });
+  await store.open();
+  await store.recordValidated(input);
+  await store.cancel(input.jobId);
+  assert.equal(store.get(input.jobId).state, "cancelled");
+  assert.equal(store.capabilities.executesJobs, false);
+  assert.equal(store.capabilities.marksRunning, false);
+  await store.close();
+}));

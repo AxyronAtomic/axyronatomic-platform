@@ -1,1 +1,244 @@
-cf68e48414c01c5afe403375898ddfab8c18e0f0
+import os from "node:os";
+import path from "node:path";
+import { constants } from "node:fs";
+import { mkdir, open, lstat, unlink } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { validateLocalJobEnvelope } from "./supervisor-contract.mjs";
+
+const DEFAULT_DIRECTORY = process.env.AXYRON_COMPUTE_STATE_DIR?.trim()
+  || (process.platform === "win32"
+    ? path.join(process.env.LOCALAPPDATA || os.homedir(), "Axyron", "Compute", "state")
+    : path.join(os.homedir(), ".local", "state", "axyron-compute"));
+const LOG_NAME = "job-events.jsonl";
+const LOCK_NAME = "job-events.lock";
+const MAX_LOG_BYTES = 32 * 1024 * 1024;
+const MAX_EVENTS = 100_000;
+const ZERO_HASH = "0".repeat(64);
+const TRANSITIONS = Object.freeze({ validated: ["cancelled"], cancelled: [], completed: [], failed: [] });
+
+function fail(code) {
+  const error = new Error(code);
+  error.code = code;
+  throw error;
+}
+
+function hashEvent(event) {
+  return createHash("sha256").update(JSON.stringify(event)).digest("hex");
+}
+
+function validUuid(value) {
+  return typeof value === "string"
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function assertSafeRegularFile(info, label) {
+  if (!info.isFile()) fail(label + "_not_regular_file");
+  if (typeof process.getuid === "function" && info.uid !== process.getuid()) fail(label + "_wrong_owner");
+  if (process.platform !== "win32" && (info.mode & 0o077) !== 0) fail(label + "_permissions_too_open");
+}
+
+function validateEventRecord(record, expectedSequence, previousHash) {
+  if (!record || typeof record !== "object" || Array.isArray(record)) fail("compute_state_record_invalid");
+  const keys = ["sequence", "eventId", "type", "jobId", "nonce", "at", "previousHash", "data", "hash"];
+  if (Object.keys(record).length !== keys.length || keys.some((key) => !Object.hasOwn(record, key))) {
+    fail("compute_state_record_fields_invalid");
+  }
+  if (record.sequence !== expectedSequence || !validUuid(record.eventId) || !validUuid(record.jobId)) {
+    fail("compute_state_sequence_or_id_invalid");
+  }
+  if (record.nonce !== null && !validUuid(record.nonce)) fail("compute_state_nonce_invalid");
+  if (typeof record.at !== "string" || !Number.isFinite(Date.parse(record.at))
+    || new Date(record.at).toISOString() !== record.at) fail("compute_state_timestamp_invalid");
+  if (record.previousHash !== previousHash || typeof record.hash !== "string") fail("compute_state_chain_invalid");
+  const { hash, ...unsigned } = record;
+  if (hashEvent(unsigned) !== hash) fail("compute_state_event_hash_invalid");
+  return record;
+}
+
+export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEvents = MAX_EVENTS } = {}) {
+  if (typeof directory !== "string" || !path.isAbsolute(directory)) fail("compute_state_directory_must_be_absolute");
+  if (!Number.isInteger(maxEvents) || maxEvents < 1 || maxEvents > MAX_EVENTS) fail("compute_state_max_events_invalid");
+
+  const directoryPath = path.resolve(directory);
+  const logPath = path.join(directoryPath, LOG_NAME);
+  const lockPath = path.join(directoryPath, LOCK_NAME);
+  const jobs = new Map();
+  const nonces = new Set();
+  let lockHandle = null;
+  let lockCreated = false;
+  let logHandle = null;
+  let previousHash = ZERO_HASH;
+  let sequence = 0;
+  let closed = false;
+
+  function assertOpen() {
+    if (closed || !lockHandle || !logHandle) fail("compute_state_store_not_open");
+  }
+
+  function applyRecord(record) {
+    if (record.type === "validated") {
+      if (jobs.has(record.jobId)) fail("compute_state_duplicate_job_id");
+      if (!validUuid(record.nonce) || nonces.has(record.nonce)) fail("compute_state_nonce_replay");
+      const data = record.data;
+      if (!data || typeof data.modelId !== "string" || typeof data.modelSha256 !== "string"
+        || typeof data.runtime !== "string" || !data.resources || data.status !== "validated_not_executable") {
+        fail("compute_state_validated_payload_invalid");
+      }
+      jobs.set(record.jobId, {
+        state: "validated",
+        nonce: record.nonce,
+        modelId: data.modelId,
+        modelSha256: data.modelSha256,
+      });
+      nonces.add(record.nonce);
+      return;
+    }
+    if (record.type !== "transition") fail("compute_state_event_type_invalid");
+    const current = jobs.get(record.jobId);
+    if (!current || record.nonce !== current.nonce) fail("compute_state_transition_job_missing_or_nonce_mismatch");
+    const nextState = record.data?.state;
+    if (!TRANSITIONS[current.state]?.includes(nextState)) fail("compute_state_transition_invalid");
+    jobs.set(record.jobId, { ...current, state: nextState });
+  }
+
+  async function append(type, jobId, nonce, data, at) {
+    assertOpen();
+    if (sequence >= maxEvents) fail("compute_state_event_limit_reached");
+    if (!(at instanceof Date) || !Number.isFinite(at.getTime())) fail("compute_state_timestamp_invalid");
+    const unsigned = {
+      sequence: sequence + 1,
+      eventId: randomUUID(),
+      type,
+      jobId,
+      nonce,
+      at: at.toISOString(),
+      previousHash,
+      data,
+    };
+    const record = { ...unsigned, hash: hashEvent(unsigned) };
+    const line = Buffer.from(JSON.stringify(record) + "\n", "utf8");
+    const info = await logHandle.stat();
+    if (info.size + line.length > MAX_LOG_BYTES) fail("compute_state_log_size_limit_reached");
+    let offset = 0;
+    while (offset < line.length) {
+      const result = await logHandle.write(line, offset, line.length - offset, null);
+      if (result.bytesWritten <= 0) fail("compute_state_append_failed");
+      offset += result.bytesWritten;
+    }
+    await logHandle.sync();
+    applyRecord(record);
+    sequence = record.sequence;
+    previousHash = record.hash;
+    return Object.freeze(record);
+  }
+
+  async function openStore() {
+    if (lockHandle || closed) fail("compute_state_store_already_open_or_closed");
+    await mkdir(directoryPath, { recursive: true, mode: 0o700 });
+    const dirInfo = await lstat(directoryPath);
+    if (!dirInfo.isDirectory()) fail("compute_state_directory_invalid");
+    if (typeof process.getuid === "function" && dirInfo.uid !== process.getuid()) fail("compute_state_directory_wrong_owner");
+    if (process.platform !== "win32" && (dirInfo.mode & 0o077) !== 0) fail("compute_state_directory_permissions_too_open");
+
+    try {
+      lockHandle = await open(lockPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0), 0o600);
+      lockCreated = true;
+      await lockHandle.writeFile(JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }) + "\n");
+      await lockHandle.sync();
+
+      const logFlags = constants.O_CREAT | constants.O_APPEND | constants.O_RDWR | (constants.O_NOFOLLOW ?? 0);
+      logHandle = await open(logPath, logFlags, 0o600);
+      const logInfo = await logHandle.stat();
+      assertSafeRegularFile(logInfo, "compute_state_log");
+      if (logInfo.size > MAX_LOG_BYTES) fail("compute_state_log_size_limit_reached");
+
+      if (logInfo.size > 0) {
+        const raw = await logHandle.readFile("utf8");
+        if (!raw.endsWith("\n")) fail("compute_state_log_truncated");
+        const lines = raw.split("\n");
+        lines.pop();
+        if (lines.length > maxEvents) fail("compute_state_event_limit_reached");
+        for (const line of lines) {
+          if (!line) fail("compute_state_empty_record");
+          let parsed;
+          try { parsed = JSON.parse(line); } catch { fail("compute_state_json_invalid"); }
+          const record = validateEventRecord(parsed, sequence + 1, previousHash);
+          applyRecord(record);
+          sequence = record.sequence;
+          previousHash = record.hash;
+        }
+      }
+      return Object.freeze({ opened: true, eventCount: sequence, jobCount: jobs.size, tamperEvident: true });
+    } catch (error) {
+      await logHandle?.close().catch(() => {});
+      logHandle = null;
+      await lockHandle?.close().catch(() => {});
+      lockHandle = null;
+      if (lockCreated) await unlink(lockPath).catch(() => {});
+      lockCreated = false;
+      throw error;
+    }
+  }
+
+  async function recordValidated(envelope, { now = new Date(), maxGpuPercent = 100, maxDurationSeconds = 900 } = {}) {
+    assertOpen();
+    const result = validateLocalJobEnvelope(envelope, { now, maxGpuPercent, maxDurationSeconds });
+    if (!result.accepted) fail("compute_state_envelope_rejected:" + result.reason);
+    if (jobs.has(envelope.jobId)) fail("compute_state_duplicate_job_id");
+    if (nonces.has(envelope.nonce)) fail("compute_state_nonce_replay");
+    if (!(now instanceof Date) || Date.parse(envelope.expiresAt) <= now.getTime()) fail("compute_state_envelope_expired");
+    return append("validated", envelope.jobId, envelope.nonce, {
+      modelId: envelope.modelId,
+      modelSha256: envelope.modelSha256,
+      runtime: envelope.runtime,
+      resources: envelope.resources,
+      status: "validated_not_executable",
+    }, now);
+  }
+
+  async function cancel(jobId, { now = new Date() } = {}) {
+    assertOpen();
+    if (!validUuid(jobId)) fail("compute_state_job_id_invalid");
+    const current = jobs.get(jobId);
+    if (!current || !TRANSITIONS[current.state]?.includes("cancelled")) fail("compute_state_job_not_cancellable");
+    return append("transition", jobId, current.nonce, { state: "cancelled" }, now);
+  }
+
+  function get(jobId) {
+    assertOpen();
+    if (!validUuid(jobId)) fail("compute_state_job_id_invalid");
+    const current = jobs.get(jobId);
+    return current ? Object.freeze({ jobId, ...current }) : null;
+  }
+
+  async function close() {
+    if (closed) return;
+    closed = true;
+    await logHandle?.sync().catch(() => {});
+    await logHandle?.close().catch(() => {});
+    logHandle = null;
+    await lockHandle?.close().catch(() => {});
+    lockHandle = null;
+    if (lockCreated) await unlink(lockPath).catch(() => {});
+    lockCreated = false;
+  }
+
+  return Object.freeze({
+    open: openStore,
+    recordValidated,
+    cancel,
+    get,
+    close,
+    capabilities: Object.freeze({
+      durableLocalJournal: true,
+      appendOnly: true,
+      hashChained: true,
+      crossProcessExclusiveLock: true,
+      nonceReplayProtection: true,
+      executesJobs: false,
+      marksRunning: false,
+      tamperProofAgainstLocalAdministrator: false,
+      staleLockRecovery: "manual_operator_action_only",
+    }),
+  });
+}
