@@ -128,3 +128,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 
 | C2-46 | Inspección de recuperación tras transacción Debian interrumpida | packaging/debian/inspect-package-recovery.sh, README.md | Añade diagnóstico de solo lectura del estado exacto dpkg, `dpkg --audit` y simulación `apt-get -s -f install`. No ejecuta configuración pendiente, reparación, reinstalación, downgrade, eliminación, servicios ni enrolamiento. Debe validarse y someterse a fault injection en Debian/Ubuntu; no ejecutado. |
+
+
+| C2-47 | Restringir actualización/rollback Debian al paquete del agente | packaging/debian/axyron-compute-package-version.sh | El actualizador rechaza estados dpkg incompletos y analiza la simulación APT para bloquear cualquier acción Inst/Conf/Remv/Purg sobre paquetes distintos del agente. Así evita reparación o actualización colateral del sistema. Inspección estática; parser APT y comportamiento deben probarse en Debian/Ubuntu antes de uso. |
