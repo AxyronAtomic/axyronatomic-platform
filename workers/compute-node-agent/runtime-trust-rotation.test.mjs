@@ -64,6 +64,30 @@ test("rotates only through old-key authorization and permanently revokes the act
 
   const second = keyPair();
   const rotation = signedTransition({ action: "rotate", from: first, to: second, generation: 2 });
+  const wrongAction = await revokeRuntimeTrustAnchor(rotation);
+  assert.equal(wrongAction.trusted, false);
+  assert.equal(wrongAction.reason, "runtime_trust_transition_action_mismatch");
+
+  const noncanonical = await rotateRuntimeTrustAnchor(" " + rotation, {
+    confirmationFingerprintSha256: second.fingerprintSha256,
+  });
+  assert.equal(noncanonical.trusted, false);
+  assert.equal(noncanonical.reason, "runtime_trust_transition_not_canonical");
+
+  const altered = JSON.parse(rotation);
+  altered.signature = (altered.signature[0] === "A" ? "B" : "A") + altered.signature.slice(1);
+  const invalidSignature = await rotateRuntimeTrustAnchor(canonicalJson(altered), {
+    confirmationFingerprintSha256: second.fingerprintSha256,
+  });
+  assert.equal(invalidSignature.trusted, false);
+  assert.equal(invalidSignature.reason, "runtime_trust_transition_signature_invalid");
+
+  const wrongConfirmation = await rotateRuntimeTrustAnchor(rotation, {
+    confirmationFingerprintSha256: "0".repeat(64),
+  });
+  assert.equal(wrongConfirmation.trusted, false);
+  assert.equal(wrongConfirmation.reason, "runtime_trust_rotation_confirmation_mismatch");
+
   const rotated = await rotateRuntimeTrustAnchor(rotation, {
     confirmationFingerprintSha256: second.fingerprintSha256,
   });
@@ -81,6 +105,7 @@ test("rotates only through old-key authorization and permanently revokes the act
   assert.equal(revoked.trusted, false);
   assert.equal(revoked.status, "revoked");
   assert.equal(revoked.generation, 3);
+  assert.equal(revoked.applied, true);
 
   const loaded = await loadRuntimeTrustAnchor();
   assert.equal(loaded.trusted, false);
