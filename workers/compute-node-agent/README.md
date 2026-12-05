@@ -123,7 +123,7 @@ The native source `native/linux-trusted-bootstrap.c` and explicit `make bootstra
 Build only on supported Linux x86-64 or AArch64 with Linux headers exposing openat2/memfd/close_range and OpenSSL development headers/libraries. The launcher is deliberately restricted to a system trust path: the launcher executable, every directory component from `/` to the install directory, and the helper must be owned by root and not group/world-writable. A per-user install is rejected because another process under the same UID could replace the launcher or helper.
 
 ```sh
-sudo make bootstrap AXYRON_COMPUTE_INSTALL_DIR="/usr/local/lib/axyron-compute-node-agent"
+make bootstrap AXYRON_COMPUTE_INSTALL_DIR="/usr/local/lib/axyron-compute-node-agent"
 ```
 
 The compiled helper must be installed at the exact fixed directory compiled into the launcher, using a trusted root-owned installation/package process. The launcher checks its own executable identity, requires root-owned non-writable path components and helper, and requests executable memfd creation plus `F_SEAL_EXEC` in addition to write/grow/shrink seals. Kernels that do not support these operations fail closed. This target does not install either binary, verify a package signature, or establish an independently trusted signing identity. The embedded helper digest protects the helper image only if the launcher was obtained through an authenticated package/release channel. Until that channel, native build evidence, replacement-race tests, and the sandbox are complete, this is a security prototype and MUST NOT be treated as a production trust root or enabled for remote jobs. The existing Node installer scripts do not build or install this native launcher. Windows and macOS remain unsupported by this bootstrap.
