@@ -1,0 +1,10 @@
+Package: axyron-compute-node-agent
+Version: @VERSION@
+Section: net
+Priority: optional
+Architecture: @ARCH@
+Maintainer: AXYRON Atomic
+Depends: nodejs (>= 20)
+Description: Opt-in AXYRON Compute contributor node agent
+ Local contributor agent and inert Linux descriptor-bound bootstrap.
+ Remote job execution is not enabled by this package.
