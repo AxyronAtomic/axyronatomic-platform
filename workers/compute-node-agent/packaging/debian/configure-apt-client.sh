@@ -63,9 +63,11 @@ backup_source=""
 had_keyring=0
 had_source=0
 committed=0
+transaction_started=0
 
 rollback() {
   local failed=0
+  (( transaction_started == 1 )) || return 0
   if (( committed == 0 )); then
     if (( had_keyring == 1 )); then
       if mv -f -- "$backup_key" "$keyring"; then backup_key=""; else failed=1; fi
@@ -87,7 +89,7 @@ rollback() {
 cleanup() {
   local status=$?
   local preserve_backups=0
-  if (( committed == 0 )); then
+  if (( committed == 0 && transaction_started == 1 )); then
     if ! rollback; then
       status=1
       preserve_backups=1
@@ -111,15 +113,16 @@ printf 'deb [arch=%s signed-by=%s] %s %s %s\\n' \\
 chmod 0644 "$tmp_source"
 
 if [[ -e "$keyring" ]]; then
-  had_keyring=1
   backup_key="$(mktemp "$keyring_dir/.axyron-keyring-backup.XXXXXX")"
   cp -p -- "$keyring" "$backup_key"
+  had_keyring=1
 fi
 if [[ -e "$source_file" ]]; then
-  had_source=1
   backup_source="$(mktemp "$source_dir/.axyron-source-backup.XXXXXX")"
   cp -p -- "$source_file" "$backup_source"
+  had_source=1
 fi
+transaction_started=1
 
 # Both staged files are on the same filesystems as their destinations.
 # If the second replacement fails, EXIT cleanup restores the original pair.
