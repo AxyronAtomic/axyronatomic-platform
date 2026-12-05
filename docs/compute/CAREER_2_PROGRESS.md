@@ -100,3 +100,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-34 | Evitar bootstrap obsoleto con ruta de instalación incorrecta en paquetes Debian | Makefile, README.md | El target Debian compila un binario bootstrap separado con `/usr/lib/axyron-compute-node-agent` embebido, en lugar de reutilizar el bootstrap de desarrollo potencialmente compilado para `/usr/local`. Crea el directorio de salida. Cambio revisado estáticamente; target no ejecutado. |
 
+
+| C2-35 | Preparar snapshot APT firmado sin publicar | packaging/debian/publish-apt-repository.sh, README.md | Script crea un repositorio local nuevo, valida paquete/arquitectura y fingerprint primario, genera Packages/Release, firma Release e InRelease con GPG, verifica ambas firmas y exporta la clave pública. No sube ni publica artefactos. Script no ejecutado; distribución independiente de la clave y validación Debian pendientes. |
+
