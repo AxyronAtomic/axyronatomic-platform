@@ -121,7 +121,7 @@ test("catalog validation rejects duplicate IDs, mismatched providers and invalid
   assert.equal(isValidCatalogSnapshot(catalog({ expiresAt: "2026-12-04T00:00:00.000Z" }), "provider"), false);
 });
 
-test("registry refuses catalogs from providers not marked verified", async () => {
+test("registry can display an unverified catalog but cannot execute inference", async () => {
   const adapter: ModelProviderAdapter = {
     descriptor: {
       id: "provider",
@@ -136,6 +136,21 @@ test("registry refuses catalogs from providers not marked verified", async () =>
   };
   const registry = new ModelProviderRegistry();
   registry.register(adapter);
-  await assert.rejects(() => registry.getCatalog("provider"), (error: unknown) =>
+  assert.equal((await registry.getCatalog("provider")).models.length, 1);
+  assert.equal(registry.getVerifiedProvider("provider"), undefined);
+});
+
+test("registry blocks catalogs from disabled providers", async () => {
+  const registry = new ModelProviderRegistry();
+  registry.register({
+    descriptor: {
+      id: "disabled",
+      displayName: "Disabled",
+      integrationState: "disabled",
+      supportedAccessModes: ["premium"],
+    },
+    async listModels() { return catalog({ provider: { ...catalog().provider, id: "disabled" } }); },
+  });
+  await assert.rejects(() => registry.getCatalog("disabled"), (error: unknown) =>
     error instanceof ModelEngineError && error.code === "provider_not_configured");
 });
