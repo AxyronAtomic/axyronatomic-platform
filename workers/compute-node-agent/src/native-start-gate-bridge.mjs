@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
-import { attachStoppedChildToCgroup } from "./linux-stopped-child-attach.mjs";
+import { attachStoppedChildToCgroup, parseProcStatIdentity } from "./linux-stopped-child-attach.mjs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 function fail(code) {
   const error = new Error(code);
@@ -70,8 +72,37 @@ function waitForExit(gateProcess, timeoutMs) {
   }), timeoutMs, "compute_native_start_gate_shutdown_timeout");
 }
 
+
+/**
+ * Confirm that the exact child observed before attachment no longer exists.
+ * A reused PID is acceptable only when /proc starttime proves it is a new
+ * process; unreadable or ambiguous proc state fails closed.
+ */
+export async function assertOriginalChildReaped({ pid, startTime, procRoot = "/proc" } = {}) {
+  if (!Number.isSafeInteger(pid) || pid < 2 || typeof startTime !== "string" || !/^\\d+$/.test(startTime)
+    || typeof procRoot !== "string" || !path.isAbsolute(procRoot)) {
+    fail("compute_native_start_gate_child_identity_invalid");
+  }
+  let statText;
+  try {
+    statText = await readFile(path.join(procRoot, String(pid), "stat"), "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return Object.freeze({ reaped: true, reason: "original_pid_absent" });
+    fail("compute_native_start_gate_child_reap_unverifiable");
+  }
+  const current = parseProcStatIdentity(statText);
+  if (current.pid !== pid) fail("compute_native_start_gate_child_pid_mismatch");
+  if (current.startTime === startTime) fail("compute_native_start_gate_child_still_exists");
+  return Object.freeze({ reaped: true, reason: "pid_reused_by_different_process" });
+}
+
 async function abortGate(gateProcess, timeoutMs) {
-  if (gateProcess.exitCode !== null || gateProcess.signalCode !== null) return;
+  if (gateProcess.exitCode !== null || gateProcess.signalCode !== null) {
+    if (gateProcess.exitCode !== 0 || gateProcess.signalCode !== null) {
+      fail("compute_native_start_gate_exited_uncleanly");
+    }
+    return;
+  }
   let writeError;
   try {
     await new Promise((resolve, reject) => {
@@ -146,6 +177,7 @@ export async function attachAndAbortNativeStartGate({
     attached = true;
     await abortGate(gateProcess, timeoutMs);
     abortCompleted = true;
+    const childReap = await assertOriginalChildReaped({ pid: record.pid, startTime: result.startTime });
 
     const finalGroup = await manager.inspect(provisioned.cgroupName);
     if (finalGroup.processAttached) fail("compute_native_start_gate_child_not_reaped_from_cgroup");
@@ -158,7 +190,8 @@ export async function attachAndAbortNativeStartGate({
       cgroupName: provisioned.cgroupName,
       cgroupLimitsReadbackVerified: provisioned.readbackVerified === true,
       childAttachedAndVerified: attached,
-      childAbortedAndReaped: abortCompleted,
+      childAbortedAndReaped: abortCompleted && childReap.reaped,
+      childReapEvidence: childReap.reason,
       workloadExecuted: false,
       launchAllowed: false,
       status: "start_gate_attach_abort_verified_not_executable",
