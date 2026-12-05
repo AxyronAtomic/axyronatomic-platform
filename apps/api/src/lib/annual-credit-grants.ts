@@ -38,7 +38,7 @@ export async function grantDueAnnualCredits(
        1,
        LEAST(11, GREATEST(0, FLOOR(
          EXTRACT(EPOCH FROM ($1::timestamptz - (s.current_period_end - INTERVAL '365 days'))) / 2592000
-       )::int))
+       )))::int)
      ) AS due(month_index)
      WHERE s.status='active' AND lower(p.interval)='year' AND p.included_credits>0
        AND s.current_period_end>$1
