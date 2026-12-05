@@ -4,6 +4,7 @@ import { open, lstat, realpath } from "node:fs/promises";
 import { createHash, createPublicKey, timingSafeEqual, verify as verifySignature } from "node:crypto";
 
 const MAX_MANIFEST_BYTES = 16 * 1024;
+const SIGNING_CONTEXT = "AXYRON-COMPUTE-MODEL-MANIFEST-V1\n";
 const DEFAULT_MAX_MODEL_BYTES = 100 * 1024 * 1024 * 1024;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
 const MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/;
@@ -121,7 +122,7 @@ export function verifySignedModelManifest(manifestJson, {
     const expectedFingerprint = Buffer.from(trustedRegistryKeyFingerprintSha256, "hex");
     if (expectedFingerprint.length !== actualFingerprint.length
       || !timingSafeEqual(actualFingerprint, expectedFingerprint)) return reject("registry_key_fingerprint_mismatch");
-    valid = verifySignature(null, Buffer.from(canonicalJson(signedFields), "utf8"), publicKey, signature);
+    valid = verifySignature(null, Buffer.from(SIGNING_CONTEXT + canonicalJson(signedFields), "utf8"), publicKey, signature);
   } catch {
     return reject("registry_public_key_invalid");
   }

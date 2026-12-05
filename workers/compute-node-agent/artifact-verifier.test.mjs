@@ -32,7 +32,7 @@ function makeManifest(privateKey, bytes, overrides = {}) {
     expiresAt: "2026-12-06T11:00:00.000Z",
     ...overrides,
   };
-  const signature = sign(null, Buffer.from(canonicalJson(fields)), privateKey).toString("base64");
+  const signature = sign(null, Buffer.from("AXYRON-COMPUTE-MODEL-MANIFEST-V1\n" + canonicalJson(fields)), privateKey).toString("base64");
   return { now, json: JSON.stringify({ ...fields, signature }) };
 }
 
