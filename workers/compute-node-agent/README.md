@@ -218,3 +218,22 @@ sudo env \\
 ```
 
 It verifies that the managed source and dedicated keyring are regular root-owned files, checks that the source contents exactly match the supplied configuration, then renames only the source to `axyron-atomic-compute.list.disabled`. It deliberately preserves the keyring and installed package so a reviewed source can be restored by renaming it back. It does not run `apt update`, remove packages, stop services or unenroll a node. This is a reversible repository-disable action, not a package rollback or full host recovery procedure. It has not been run on Debian/Ubuntu.
+
+
+### Explicit Debian package version update and rollback
+
+The helper `packaging/debian/axyron-compute-package-version.sh` provides an operator-controlled, exact-version package transaction. It defaults to simulation only:
+
+```sh
+sudo bash packaging/debian/axyron-compute-package-version.sh --version 0.1.0 --plan
+```
+
+Review the complete APT simulation and ensure the requested version is present in the configured, authenticated repositories. To authorize the transaction explicitly:
+
+```sh
+sudo bash packaging/debian/axyron-compute-package-version.sh --version 0.1.0 --apply
+```
+
+For package rollback, use the exact previously installed Debian version with the same command. The helper detects a lower target version and adds APT's explicit `--allow-downgrades` flag, but only in `--apply` mode. It refreshes APT indexes, simulates the exact version change, then installs only that version with `--no-remove` and without recommended packages; it verifies the installed version afterward. APT's repository signature and Release expiry checks are not disabled. The script does not enable/start a service or enroll a node.
+
+This is a package-file rollback only. It cannot reverse future database/state migrations, remote node enrollment, jobs already running, or external side effects; those require separately versioned migration and recovery procedures. It has not been executed or fault-injection tested on Debian/Ubuntu. Do not treat a successful dpkg downgrade as proof that application data or runtime state has been rolled back.
