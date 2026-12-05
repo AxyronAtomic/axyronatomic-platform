@@ -97,3 +97,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-33 | Añadir staging de paquete Debian para Linux | Makefile, packaging/debian/control.in, packaging/debian/axyron-compute-node-agent, README.md | Target package-deb prepara CLI, helper abort-only y bootstrap bajo ruta de sistema con ownership root en el archivo .deb. El artefacto resultante es explícitamente unsigned; no se instala ni distribuye como release confiable. Target no ejecutado; sin verificación de build, firma APT ni pruebas de instalación. |
 
+
+| C2-34 | Evitar bootstrap obsoleto con ruta de instalación incorrecta en paquetes Debian | Makefile, README.md | El target Debian compila un binario bootstrap separado con `/usr/lib/axyron-compute-node-agent` embebido, en lugar de reutilizar el bootstrap de desarrollo potencialmente compilado para `/usr/local`. Crea el directorio de salida. Cambio revisado estáticamente; target no ejecutado. |
+
