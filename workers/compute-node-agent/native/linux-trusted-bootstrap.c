@@ -54,6 +54,7 @@ static int open_install_dir(void) {
         close(current); free(path); errno = EPERM; return -1;
     }
 
+    int components = 0;
     char *save = NULL;
     for (char *part = strtok_r(path, "/", &save); part;
          part = strtok_r(NULL, "/", &save)) {
@@ -74,8 +75,10 @@ static int open_install_dir(void) {
         }
         close(current);
         current = next;
+        components++;
     }
     free(path);
+    if (components == 0) { close(current); errno = EINVAL; return -1; }
     return current;
 }
 
