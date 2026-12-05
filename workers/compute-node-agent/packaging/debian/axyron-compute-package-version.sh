@@ -88,7 +88,28 @@ fi
 simulation_args+=(install "$PACKAGE=$TARGET_VERSION")
 
 echo "Simulating exact package version transaction..."
-apt-get "${simulation_args[@]}"
+simulation_output="$(apt-get "${simulation_args[@]}")" || {
+  printf '%s\\n' "$simulation_output" >&2
+  echo "apt_simulation_failed_no_changes_made" >&2
+  exit 70
+}
+printf '%s\\n' "$simulation_output"
+
+# A package update must not silently repair, upgrade, or remove unrelated
+# packages. Parse APT's action records and fail closed on any other package.
+unexpected_actions="$(printf '%s\\n' "$simulation_output" | awk -v target="$PACKAGE" '
+  /^(Inst|Remv|Purg|Conf) / {
+    action=$1
+    package=$2
+    sub(/:.*/, "", package)
+    if (package != target) print action " " $2
+  }
+')"
+if [[ -n "$unexpected_actions" ]]; then
+  printf 'unexpected_package_actions:\\n%s\\n' "$unexpected_actions" >&2
+  echo "refusing_transaction_that_changes_packages_other_than_$PACKAGE" >&2
+  exit 71
+fi
 
 if [[ "$MODE" == "plan" ]]; then
   printf '%s\n' "plan_only=true"
