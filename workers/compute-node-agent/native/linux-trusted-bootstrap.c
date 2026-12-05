@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
+#include <limits.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
@@ -117,6 +118,7 @@ static int copy_hash_to_sealed_memfd(int source, const struct stat *initial, int
         errno = EIO;
     }
 
+    if (ok && fchmod(target, 0500) != 0) ok = 0;
     if (ok) {
         int seals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
         if (fcntl(target, F_ADD_SEALS, seals) != 0) ok = 0;
@@ -216,6 +218,26 @@ int main(int argc, char **argv) {
     }
 
     umask(077);
+    if (executable != 3) {
+        if (dup3(executable, 3, O_CLOEXEC) < 0) {
+            close(executable);
+            fail("verified_descriptor_duplication_failed");
+            return 77;
+        }
+        close(executable);
+        executable = 3;
+    }
+#ifdef SYS_close_range
+    if (syscall(SYS_close_range, 4U, UINT_MAX, 0U) != 0) {
+        close(executable);
+        fail("close_range_required_to_remove_inherited_descriptors");
+        return 77;
+    }
+#else
+    close(executable);
+    fail("close_range_syscall_unavailable");
+    return 77;
+#endif
     char *const helper_argv[] = { (char *)HELPER_NAME, NULL };
     char *const helper_env[] = { (char *)"PATH=/usr/bin:/bin", (char *)"LANG=C", NULL };
     syscall(SYS_execveat, executable, "", helper_argv, helper_env, AT_EMPTY_PATH);
