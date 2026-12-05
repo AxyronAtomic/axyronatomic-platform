@@ -139,3 +139,5 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 | C2-49 | Añadir inspección read-only de recuperación del journal | `src/job-state-store.mjs`, `src/cli.mjs` | Nuevo comando `job-state-inspect`: verifica integridad, cadena hash, secuencia, replay e invariantes semánticas sin crear directorios, locks, journals ni índices. Distingue estado ausente de journal verificado; no restaura ni modifica datos. Código inspeccionado estáticamente; tests y validación de concurrencia no ejecutados. |
 
 | C2-50 | Rechazar replay de identificadores de evento del journal | `src/job-state-store.mjs`, `job-state-store.test.mjs` | La reconstrucción del estado y el inspector read-only mantienen un conjunto de eventId y rechazan duplicados aunque el registro posterior tenga una cadena hash recalculada. Se añadió prueba de regresión para apertura e inspección; no ejecutada por restricción vigente. |
+
+| C2-51 | Ampliar regresiones del inspector read-only | `job-state-store.test.mjs` | Añadidos casos para distinguir directorio ausente sin crearlo y verificar un journal válido sin adquirir lock. Pruebas añadidas, no ejecutadas. |
