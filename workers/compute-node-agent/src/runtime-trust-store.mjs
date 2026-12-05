@@ -1,5 +1,4 @@
 import path from "node:path";
-import os from "node:os";
 import { constants } from "node:fs";
 import { mkdir, lstat, open, chmod, realpath } from "node:fs/promises";
 import {
@@ -166,6 +165,12 @@ export async function loadRuntimeTrustAnchor() {
   if (process.platform === "win32") return fail("windows_native_acl_verifier_required");
   let handle;
   try {
+    const directoryInfo = await lstat(TRUST_DIRECTORY);
+    if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()
+      || directoryInfo.uid !== process.getuid() || (directoryInfo.mode & 0o077) !== 0
+      || await realpath(TRUST_DIRECTORY) !== path.resolve(TRUST_DIRECTORY)) {
+      return fail("runtime_trust_directory_security_check_failed");
+    }
     const info = await lstat(RUNTIME_TRUST_PATH);
     if (!info.isFile() || info.isSymbolicLink()) return fail("runtime_trust_file_not_regular");
     if (info.uid !== process.getuid()) return fail("runtime_trust_file_owner_mismatch");
