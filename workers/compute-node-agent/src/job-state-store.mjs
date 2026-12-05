@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { constants } from "node:fs";
-import { mkdir, open, lstat, unlink } from "node:fs/promises";
+import { mkdir, open, lstat, unlink, realpath } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { validateLocalJobEnvelope } from "./supervisor-contract.mjs";
 
@@ -14,6 +14,7 @@ const LOCK_NAME = "job-events.lock";
 const MAX_LOG_BYTES = 32 * 1024 * 1024;
 const MAX_EVENTS = 100_000;
 const ZERO_HASH = "0".repeat(64);
+const DIRECTORY_FLAGS = constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0);
 const TRANSITIONS = Object.freeze({ validated: ["cancelled"], cancelled: [], completed: [], failed: [] });
 
 function fail(code) {
@@ -29,6 +30,23 @@ function hashEvent(event) {
 function validUuid(value) {
   return typeof value === "string"
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+async function verifyStateDirectory(directoryPath, { create = false } = {}) {
+  if (create) await mkdir(directoryPath, { recursive: true, mode: 0o700 });
+  const resolved = await realpath(directoryPath);
+  if (resolved !== path.resolve(directoryPath)) fail("compute_state_directory_path_not_canonical");
+  const info = await lstat(directoryPath);
+  if (!info.isDirectory() || info.isSymbolicLink()) fail("compute_state_directory_invalid");
+  if (typeof process.getuid === "function" && info.uid !== process.getuid()) fail("compute_state_directory_wrong_owner");
+  if (process.platform !== "win32" && (info.mode & 0o077) !== 0) fail("compute_state_directory_permissions_too_open");
+  return info;
+}
+
+async function syncStateDirectory(directoryPath) {
+  if (process.platform === "win32") return;
+  const directory = await open(directoryPath, DIRECTORY_FLAGS);
+  try { await directory.sync(); } finally { await directory.close(); }
 }
 
 function assertSafeRegularFile(info, label) {
@@ -169,22 +187,34 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
 
   async function openStore() {
     if (lockHandle || closed) fail("compute_state_store_already_open_or_closed");
-    await mkdir(directoryPath, { recursive: true, mode: 0o700 });
-    const dirInfo = await lstat(directoryPath);
-    if (!dirInfo.isDirectory()) fail("compute_state_directory_invalid");
-    if (typeof process.getuid === "function" && dirInfo.uid !== process.getuid()) fail("compute_state_directory_wrong_owner");
-    if (process.platform !== "win32" && (dirInfo.mode & 0o077) !== 0) fail("compute_state_directory_permissions_too_open");
+    await verifyStateDirectory(directoryPath, { create: true });
 
     try {
       lockHandle = await open(lockPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0), 0o600);
       lockCreated = true;
+      const lockInfo = await lockHandle.stat();
+      assertSafeRegularFile(lockInfo, "compute_state_lock");
+      if (lockInfo.nlink !== 1) fail("compute_state_lock_hardlink_rejected");
       await lockHandle.writeFile(JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }) + "\n");
       await lockHandle.sync();
 
       const logFlags = constants.O_CREAT | constants.O_APPEND | constants.O_RDWR | (constants.O_NOFOLLOW ?? 0);
+      let priorLogInfo = null;
+      try {
+        priorLogInfo = await lstat(logPath);
+        assertSafeRegularFile(priorLogInfo, "compute_state_log");
+        if (priorLogInfo.nlink !== 1) fail("compute_state_log_hardlink_rejected");
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+      }
       logHandle = await open(logPath, logFlags, 0o600);
       const logInfo = await logHandle.stat();
       assertSafeRegularFile(logInfo, "compute_state_log");
+      if (logInfo.nlink !== 1) fail("compute_state_log_hardlink_rejected");
+      if (priorLogInfo && (priorLogInfo.dev !== logInfo.dev || priorLogInfo.ino !== logInfo.ino)) {
+        fail("compute_state_log_changed_during_open");
+      }
+      await syncStateDirectory(directoryPath);
       if (logInfo.size > MAX_LOG_BYTES) fail("compute_state_log_size_limit_reached");
 
       if (logInfo.size > 0) {
@@ -209,7 +239,10 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
       logHandle = null;
       await lockHandle?.close().catch(() => {});
       lockHandle = null;
-      if (lockCreated) await unlink(lockPath).catch(() => {});
+      if (lockCreated) {
+        await unlink(lockPath).catch(() => {});
+        await syncStateDirectory(directoryPath).catch(() => {});
+      }
       lockCreated = false;
       throw error;
     }
@@ -255,7 +288,10 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
     logHandle = null;
     await lockHandle?.close().catch(() => {});
     lockHandle = null;
-    if (lockCreated) await unlink(lockPath).catch(() => {});
+    if (lockCreated) {
+      await unlink(lockPath).catch(() => {});
+      await syncStateDirectory(directoryPath).catch(() => {});
+    }
     lockCreated = false;
   }
 
