@@ -34,11 +34,11 @@ done
 [[ "$AXYRON_APT_ARCHITECTURE" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "invalid_architecture" >&2; exit 65; }
 
 key_listing="$(gpg --batch --with-colons --show-keys "$AXYRON_APT_KEY_FILE")"
-primary_key_count="$(printf '%s\\n' "$key_listing" | awk -F: '$1 == "pub" { count++ } END { print count + 0 }')"
+primary_key_count="$(printf '%s\n' "$key_listing" | awk -F: '$1 == "pub" { count++ } END { print count + 0 }')"
 [[ "$primary_key_count" == "1" ]] || {
   echo "repository_key_file_must_contain_exactly_one_primary_key" >&2; exit 65;
 }
-key_fingerprint="$(printf '%s\\n' "$key_listing" |
+key_fingerprint="$(printf '%s\n' "$key_listing" |
   awk -F: '$1 == "pub" { want=1; next } want && $1 == "fpr" { print toupper($10); exit }')"
 [[ "$key_fingerprint" == "$fingerprint" ]] || {
   echo "repository_key_fingerprint_mismatch" >&2; exit 67;
