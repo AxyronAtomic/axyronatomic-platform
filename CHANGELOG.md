@@ -76,3 +76,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - AXYRON Compute Node Agent: el bootstrap Linux valida ELF64 little-endian, OSABI Linux/none, ABI version, arquitectura objetivo, tipo ELF, tamaño de cabecera y límites de la tabla de program headers antes de ejecutar el memfd verificado. No compilado ni probado.
 
 - AXYRON Compute Node Agent: se añadió staging de paquete Debian mediante `make package-deb`, con CLI, helper abort-only y bootstrap bajo `/usr/lib/axyron-compute-node-agent`, ownership root en el archivo del paquete y entrypoint CLI. El paquete generado es unsigned y no se considera un release confiable; firma de repositorio APT, procedencia y pruebas de instalación siguen pendientes. No se ejecutó el target.
+
+- AXYRON Compute Node Agent: el empaquetado Debian ahora compila un bootstrap separado con el directorio `/usr/lib/axyron-compute-node-agent` fijado en el binario y crea el directorio de salida del paquete. Evita incluir accidentalmente un launcher de desarrollo con otra ruta embebida. No se ejecutó el empaquetado.
