@@ -1,6 +1,6 @@
 # Compute Node Agent — trusted native bootstrap contract
 
-**Status:** design gate; no launcher or trusted installer is implemented by this document.
+**Status:** Linux launcher prototype exists; it is not built, installed, authenticated by a signed package, or operationally tested. Windows/macOS launchers and all workload execution remain blocked.
 
 ## Security objective
 
@@ -21,15 +21,15 @@ The existing runtime trust-anchor CLI is a local key store, not a complete softw
 
 The Linux launcher design must:
 
-1. Be installed from the authenticated package/release channel above and run without setuid or ambient root.
+1. Be installed by a trusted root-owned OS package or administrator-controlled installation process; the launcher itself, every directory component from `/`, and the helper must be root-owned and not group/world-writable. The launcher runs as an unprivileged user, without setuid or ambient root.
 2. Accept only a fixed local configuration identifier; never accept a path, command, environment map, URL, or executable arguments from a remote job.
 3. Open the helper relative to a trusted installation directory descriptor using openat2 with restrictive resolution (RESOLVE_BENEATH, RESOLVE_NO_SYMLINKS, and RESOLVE_NO_MAGICLINKS where supported), or a carefully reviewed openat/O_NOFOLLOW fallback that rejects unsupported conditions.
-4. Verify the opened descriptor with fstat, owner/mode/type/size policy, and SHA-256/signature checks. Hash through that descriptor, not by reopening its pathname.
-5. Execute that exact opened file object using a reviewed descriptor-based mechanism (fexecve or execveat with AT_EMPTY_PATH), preserving the verified descriptor identity. If the platform/kernel/filesystem cannot provide the required semantics, fail closed; never fall back to execve(path) after verification.
+4. Verify the opened descriptor with fstat, root-owner/mode/type/size policy, and SHA-256/signature checks. Hash through that descriptor, not by reopening its pathname.
+5. Execute that exact opened file object using a reviewed descriptor-based mechanism (fexecve or execveat with AT_EMPTY_PATH), preserving the verified descriptor identity. The current prototype copies the opened bytes into a memfd, verifies the digest, applies write/grow/shrink/exec seals, validates native ELF architecture, and executes the sealed descriptor with execveat. If the platform/kernel/filesystem cannot provide the required semantics, fail closed; never fall back to execve(path) after verification.
 6. Set a minimal fixed environment, close every unrelated inherited descriptor, set a controlled working directory and umask, and establish parent-death/process-group behavior before any workload can run.
 7. Keep the helper's current behavior inert until the separately audited sandbox and supervisor are complete. No remote release command is allowed at this stage.
 
-The implementation must explicitly handle script/interpreter edge cases: the executable must be a native ELF binary, not a shebang script whose interpreter resolution can reintroduce pathname substitution. Verify the expected ELF class, machine architecture, and ABI before execution. Descriptor-based execution does not by itself establish sandboxing or protect a compromised kernel.
+The current prototype additionally requires `MFD_EXEC` and `F_SEAL_EXEC`; unsupported kernels fail closed. It checks that the running launcher itself is a root-owned, non-group/world-writable regular executable. This establishes a system-administrator/package-manager trust assumption, not an in-launcher package-signature verifier. The implementation must explicitly handle script/interpreter edge cases: the executable must be a native ELF binary, not a shebang script whose interpreter resolution can reintroduce pathname substitution. Verify the expected ELF class, machine architecture, and ABI before execution. Descriptor-based execution does not by itself establish sandboxing or protect a compromised kernel.
 
 ## Other operating systems
 
@@ -39,7 +39,7 @@ The implementation must explicitly handle script/interpreter edge cases: the exe
 
 ## Required negative tests and operational evidence
 
-Before the launcher can be considered implemented, tests must cover: modified manifest, wrong signing key/fingerprint, revoked key, expired release, wrong architecture/ABI, symlink and magic-link traversal, path replacement during verification, file mutation during hashing, descriptor replacement attempts, untrusted inherited descriptors/environment, helper crash, parent death, malformed protocol, and unsupported kernel/filesystem behavior. The key acceptance property is that a file swapped at its original pathname after the verified descriptor is opened cannot cause different bytes to execute.
+Before the launcher can be considered production-ready, tests must cover: modified manifest, wrong signing key/fingerprint, revoked key, expired release, wrong architecture/ABI, symlink and magic-link traversal, path replacement during verification, file mutation during hashing, descriptor replacement attempts, untrusted inherited descriptors/environment, helper crash, parent death, malformed protocol, and unsupported kernel/filesystem behavior. The key acceptance property is that a file swapped at its original pathname after the verified descriptor is opened cannot cause different bytes to execute.
 
 A controlled Linux integration run must capture the opened file identity, verified digest, executed image identity, process ancestry, inherited descriptor list, and fail-closed outcomes. Unit tests alone cannot establish kernel-level execution semantics.
 
@@ -49,4 +49,4 @@ This bootstrap does not implement the workload sandbox. Before any inference pro
 
 ## Production gate
 
-No community/user node enrollment, remote job execution, model execution, or contributor reward may be enabled until the bootstrap root, descriptor-bound execution, platform-specific sandbox, and operational evidence above pass review. Never weaken the gate to make installation appear successful.
+The Linux launcher source is now present, but no community/user node enrollment, remote job execution, model execution, or contributor reward may be enabled until a trusted root-owned packaging/install path, descriptor-bound execution, platform-specific sandbox, and operational evidence above pass review. Never weaken the gate to make installation appear successful.
