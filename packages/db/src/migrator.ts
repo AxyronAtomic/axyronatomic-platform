@@ -1229,6 +1229,54 @@ CREATE INDEX IF NOT EXISTS core_service_refresh_user_idx
 ALTER TABLE core_service_refresh_tokens ADD COLUMN rotation_request_id TEXT;
 ALTER TABLE core_service_refresh_tokens ADD COLUMN rotation_response_ciphertext TEXT;
 `) },
+  { id: "0057_model_engine_storage", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS model_engine_credentials (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider_id TEXT NOT NULL, label TEXT NOT NULL CHECK (length(trim(label)) BETWEEN 1 AND 80),
+  ciphertext TEXT NOT NULL, nonce TEXT NOT NULL, auth_tag TEXT NOT NULL, key_version TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
+  last_validated_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, revoked_at INTEGER,
+  UNIQUE (user_id, provider_id, id)
+);
+CREATE INDEX IF NOT EXISTS model_engine_credentials_owner_idx
+  ON model_engine_credentials(user_id, provider_id, status, created_at DESC);
+CREATE TABLE IF NOT EXISTS model_engine_quota_buckets (
+  id TEXT PRIMARY KEY, scope_type TEXT NOT NULL CHECK (scope_type IN ('global','user')), scope_id TEXT NOT NULL,
+  provider_id TEXT NOT NULL, window_start INTEGER NOT NULL, window_end INTEGER NOT NULL,
+  max_requests INTEGER NOT NULL CHECK (max_requests >= 0), used_requests INTEGER NOT NULL DEFAULT 0 CHECK (used_requests >= 0),
+  reserved_requests INTEGER NOT NULL DEFAULT 0 CHECK (reserved_requests >= 0),
+  max_input_tokens INTEGER NOT NULL CHECK (max_input_tokens >= 0), used_input_tokens INTEGER NOT NULL DEFAULT 0 CHECK (used_input_tokens >= 0),
+  reserved_input_tokens INTEGER NOT NULL DEFAULT 0 CHECK (reserved_input_tokens >= 0),
+  max_output_tokens INTEGER NOT NULL CHECK (max_output_tokens >= 0), used_output_tokens INTEGER NOT NULL DEFAULT 0 CHECK (used_output_tokens >= 0),
+  reserved_output_tokens INTEGER NOT NULL DEFAULT 0 CHECK (reserved_output_tokens >= 0), updated_at INTEGER NOT NULL,
+  CHECK (window_end > window_start), CHECK (used_requests + reserved_requests <= max_requests),
+  CHECK (used_input_tokens + reserved_input_tokens <= max_input_tokens),
+  CHECK (used_output_tokens + reserved_output_tokens <= max_output_tokens),
+  UNIQUE (scope_type, scope_id, provider_id, window_start)
+);
+CREATE INDEX IF NOT EXISTS model_engine_quota_window_idx ON model_engine_quota_buckets(provider_id, window_start, window_end);
+CREATE TABLE IF NOT EXISTS model_engine_quota_reservations (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider_id TEXT NOT NULL, model_id TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('reserved','settled','released','outcome_unknown')),
+  requested_input_tokens INTEGER NOT NULL CHECK (requested_input_tokens >= 0),
+  requested_output_tokens INTEGER NOT NULL CHECK (requested_output_tokens > 0),
+  actual_input_tokens INTEGER CHECK (actual_input_tokens IS NULL OR actual_input_tokens >= 0),
+  actual_output_tokens INTEGER CHECK (actual_output_tokens IS NULL OR actual_output_tokens >= 0),
+  expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  UNIQUE (user_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS model_engine_quota_reservations_expiry_idx ON model_engine_quota_reservations(status, expires_at);
+CREATE INDEX IF NOT EXISTS model_engine_quota_reservations_user_idx ON model_engine_quota_reservations(user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS model_engine_quota_reservation_buckets (
+  reservation_id TEXT NOT NULL REFERENCES model_engine_quota_reservations(id) ON DELETE CASCADE,
+  bucket_id TEXT NOT NULL REFERENCES model_engine_quota_buckets(id) ON DELETE RESTRICT,
+  reserved_requests INTEGER NOT NULL CHECK (reserved_requests >= 0),
+  reserved_input_tokens INTEGER NOT NULL CHECK (reserved_input_tokens >= 0),
+  reserved_output_tokens INTEGER NOT NULL CHECK (reserved_output_tokens >= 0),
+  PRIMARY KEY (reservation_id, bucket_id)
+);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

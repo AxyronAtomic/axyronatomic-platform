@@ -1449,3 +1449,14 @@ Estado de esta unidad: **inspección estática de los esquemas aprobada; estado 
 - Commits principales: `3cfe4653`, `19a9074f`, `dcd92c54`, `246b82e6`, `805c3826`, `fa0bc284`, `c494c313`, `3229437b`, `223d6597`, `6a381cb1`.
 - No se aplicaron migraciones en producción ni se desplegó Railway. No se ejecutaron tests, build, typecheck ni Actions. Verificación estática únicamente.
 - Pendiente: pruebas de integración reales en PostgreSQL/SQLite, casos de pérdida de respuesta y concurrencia entre réplicas. Progreso sin cambios; integración sigue ABIERTA.
+
+
+### AXYRON AI Model Engine — base segura de credenciales y cuotas (2026-12-05)
+
+- Se añadió la migración PostgreSQL `0057_model_engine_storage` y su equivalente SQLite. Crea almacenamiento de credenciales cifradas por usuario, buckets de cuota global/usuario, reservas idempotentes y la relación de cada reserva con sus buckets.
+- Las tablas imponen estados válidos, límites no negativos, ventanas temporales válidas, unicidad de idempotencia por usuario y restricciones para que los contadores usados + reservados no superen los máximos.
+- Se añadió cifrado AES-256-GCM para secretos BYOK. El AAD vincula el ciphertext al usuario, credencial, proveedor y versión de clave; cambiar cualquiera de esos datos impide descifrarlo. La clave maestra debe ser una variable independiente `MODEL_ENGINE_CREDENTIALS_KEY` en Base64 con exactamente 32 bytes. No hay fallback a `SESSION_SECRET`.
+- Se añadieron pruebas unitarias para round-trip, aislamiento por identidad, manipulación de ciphertext y validación de clave/contexto.
+- **Aún no conectado a endpoints ni al chat:** estas tablas y primitivas no activan BYOK ni cuotas por sí solas. No se ha activado OpenRouter, no se ha escrito ninguna clave de proveedor y el motor sigue pendiente de integrar operaciones transaccionales de reserva/settlement, APIs de credenciales y ejecución real.
+- La migración es aditiva. No se han aplicado migraciones en producción ni se ha alterado configuración de Railway.
+- Esta unidad solo se considerará completada tras CI, pruebas PostgreSQL/SQLite e integración HTTP/ejecución real. El progreso global permanece sin cambios.
