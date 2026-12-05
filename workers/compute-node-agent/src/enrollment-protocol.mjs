@@ -1,8 +1,10 @@
 import { createHash, createPublicKey, timingSafeEqual, verify } from "node:crypto";
 import { getDeviceIdentityStatus, signDevicePayload } from "./device-identity.mjs";
+import { loadPolicy } from "./local-policy.mjs";
 
 const PROTOCOL = "axyron.compute.enrollment.v1";
 const DOMAIN_AUDIENCE = "axyron-compute-enrollment-v1";
+const CONSENT_POLICY_VERSION = "axyron-compute-contributor-v1";
 const DOMAIN = "AXYRON-COMPUTE-DEVICE-IDENTITY-V1\n";
 const MAX_CHALLENGE_LIFETIME_MS = 5 * 60 * 1000;
 const CLOCK_SKEW_MS = 30 * 1000;
@@ -57,7 +59,7 @@ function validateChallenge(challenge, now) {
   return Object.freeze({ ...challenge });
 }
 
-function enrollmentPayload(challenge, fingerprintSha256) {
+function enrollmentPayload(challenge, fingerprintSha256, consentPolicyVersion) {
   return {
     protocol: PROTOCOL,
     challengeId: challenge.challengeId,
@@ -66,6 +68,8 @@ function enrollmentPayload(challenge, fingerprintSha256) {
     expiresAt: challenge.expiresAt,
     audience: challenge.audience,
     deviceFingerprintSha256: fingerprintSha256,
+    consentAccepted: true,
+    consentPolicyVersion,
   };
 }
 
@@ -79,9 +83,13 @@ export async function createDeviceEnrollmentProof(challenge, options = {}) {
   const now = options.now ?? Date.now();
   if (!Number.isSafeInteger(now)) fail("compute_enrollment_clock_invalid");
   const validated = validateChallenge(challenge, now);
+  const policy = await loadPolicy();
+  if (policy.consent?.accepted !== true || policy.consent?.policyVersion !== CONSENT_POLICY_VERSION) {
+    fail("compute_local_contributor_consent_required");
+  }
   const identity = await getDeviceIdentityStatus({ directory: options.directory });
   if (!identity.provisioned) fail("compute_device_identity_not_provisioned");
-  const payload = enrollmentPayload(validated, identity.fingerprintSha256);
+  const payload = enrollmentPayload(validated, identity.fingerprintSha256, policy.consent.policyVersion);
   const signed = await signDevicePayload(payload, { directory: options.directory });
   return Object.freeze({
     protocol: PROTOCOL,
@@ -89,6 +97,8 @@ export async function createDeviceEnrollmentProof(challenge, options = {}) {
     publicKeyPem: identity.publicKeyPem,
     deviceFingerprintSha256: identity.fingerprintSha256,
     signatureBase64Url: signed.signatureBase64Url,
+    consentAccepted: true,
+    consentPolicyVersion: policy.consent.policyVersion,
   });
 }
 
@@ -100,12 +110,13 @@ export function verifyDeviceEnrollmentProof({ challenge, proof, now = Date.now()
   if (!Number.isSafeInteger(now)) return { verified: false, reason: "compute_enrollment_clock_invalid" };
   try {
     const validated = validateChallenge(challenge, now);
-    const keys = ["protocol", "challengeId", "publicKeyPem", "deviceFingerprintSha256", "signatureBase64Url"];
+    const keys = ["protocol", "challengeId", "publicKeyPem", "deviceFingerprintSha256", "signatureBase64Url", "consentAccepted", "consentPolicyVersion"];
     if (!exactKeys(proof, keys) || proof.protocol !== PROTOCOL
       || proof.challengeId !== validated.challengeId
       || typeof proof.publicKeyPem !== "string" || proof.publicKeyPem.length > 2048
       || typeof proof.deviceFingerprintSha256 !== "string" || !FINGERPRINT_PATTERN.test(proof.deviceFingerprintSha256)
-      || typeof proof.signatureBase64Url !== "string" || !SIGNATURE_PATTERN.test(proof.signatureBase64Url)) {
+      || typeof proof.signatureBase64Url !== "string" || !SIGNATURE_PATTERN.test(proof.signatureBase64Url)
+      || proof.consentAccepted !== true || proof.consentPolicyVersion !== CONSENT_POLICY_VERSION) {
       fail("compute_enrollment_proof_invalid");
     }
     const publicKey = createPublicKey(proof.publicKeyPem);
@@ -115,7 +126,7 @@ export function verifyDeviceEnrollmentProof({ challenge, proof, now = Date.now()
     if (claimedFingerprint.length !== fingerprint.length || !timingSafeEqual(fingerprint, claimedFingerprint)) {
       fail("compute_enrollment_fingerprint_mismatch");
     }
-    const payload = enrollmentPayload(validated, proof.deviceFingerprintSha256);
+    const payload = enrollmentPayload(validated, proof.deviceFingerprintSha256, proof.consentPolicyVersion);
     const signature = Buffer.from(proof.signatureBase64Url, "base64url");
     if (signature.length !== 64 || signature.toString("base64url") !== proof.signatureBase64Url
       || !verify(null, Buffer.from(DOMAIN + canonicalJson(payload), "utf8"), publicKey, signature)) {
