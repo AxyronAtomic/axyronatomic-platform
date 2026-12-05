@@ -24,6 +24,8 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Se añadieron pruebas del contrato supervisor; no ejecutadas. No se modificó infraestructura ni se desplegó manualmente.
 - Se amplió el diagnóstico Linux para revisar namespaces visibles, jerarquía y controladores cgroup v2, archivos de límites y permisos candidatos del cgroup actual. El diagnóstico es de solo lectura; no demuestra delegación ni crea cgroups.
 - La comprobación de bubblewrap ahora trata timeout, error y salida no cero como no disponible, en vez de inferir disponibilidad a partir de cualquier error.
+- Se añadió un gestor cgroup v2 Linux que exige una raíz delegada explícita y propiedad del usuario, valida controladores cpu/memory/pids, aplica límites a cgroups hijos vacíos y solo elimina grupos no poblados. No adjunta procesos ni ejecuta inferencia; pruebas añadidas pero no ejecutadas.
+- Se añadió `cgroup-check` de solo lectura para inspeccionar la raíz delegada configurada. No se modificó la jerarquía cgroup del host ni se ejecutó provisión real.
 
 ## Fuente de verdad
 

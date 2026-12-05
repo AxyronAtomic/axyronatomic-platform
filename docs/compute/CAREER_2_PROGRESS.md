@@ -13,15 +13,16 @@
 - Diagnóstico Linux ampliado: disponibilidad de namespaces, bubblewrap, jerarquía cgroup v2, controladores visibles, límites cgroup y candidato de escritura en el cgroup actual. El diagnóstico no crea ni modifica cgroups y no declara delegación confirmada.
 - El chequeo de bubblewrap ahora falla cerrado ante cualquier error o timeout; un binario que no responde correctamente no se cuenta como disponible.
 - Contrato local declarativo de trabajo: IDs, nonce, expiración, runtime allowlist y presupuestos acotados; rechaza comandos, rutas, variables de entorno y campos arbitrarios.
-- Pruebas automatizadas añadidas para el contrato de supervisor y validación de políticas; no ejecutadas.
+- Pruebas automatizadas añadidas para el contrato de supervisor, validación de políticas y cálculo de límites cgroup; no ejecutadas.
+- Gestor Linux cgroup v2: preflight de directorio delegado explícito, propiedad del usuario, rechazo de symlinks/raíz global/permisos inseguros, comprobación de controladores cpu/memory/pids disponibles y habilitados, provisión de cgroups hijos vacíos con `cpu.max`, `memory.max` y `pids.max`, inspección y eliminación solo si están vacíos. No adjunta procesos ni modifica `cgroup.subtree_control` del padre.
 
 ## No entregado / bloqueos deliberados
 
 - No hay enrolamiento con Controller, certificados de dispositivo ni revocación remota: requiere endpoints y registro de Carrera 3.
 - No hay heartbeat, polling, recepción de trabajos ni transporte de resultados.
-- El supervisor solo valida envelopes; no tiene cola durable, replay store, model allowlist, runtime executor ni aplicación real de presupuestos.
+- El supervisor solo valida envelopes; no tiene cola durable, replay store, model allowlist, runtime executor ni aplicación real de presupuestos a procesos. El gestor cgroup puede configurar límites de CPU/RAM/PIDs en grupos vacíos, pero todavía no mueve ni supervisa procesos.
 - No hay runtime sandboxed ni aislamiento de procesos. Se diagnostican prerrequisitos, pero ninguna plataforma se declara aislada.
-- No se modifica cgroup, namespaces, firewall, seccomp ni configuración del host. La visibilidad de archivos/controladores y el permiso W_OK no prueban que el proceso tenga delegación efectiva.
+- El gestor cgroup solo opera bajo `AXYRON_COMPUTE_CGROUP_ROOT`, un directorio delegado explícito y propiedad del usuario; no toca `/sys/fs/cgroup` global, no sigue rutas simbólicas, no modifica controladores del padre y no adjunta procesos. El preflight comprueba condiciones necesarias, pero no demuestra que todas las operaciones de kernel vayan a funcionar hasta ejecutar una provisión controlada en un host Linux delegado.
 - La agenda y telemetría GPU se evalúan en una compuerta local de admisión. No hay throttling GPU, watchdog térmico continuo ni control de ancho de banda; la compuerta mantiene todo lanzamiento bloqueado.
 - En Windows, el archivo hereda las ACL del directorio de perfil; esta entrega no establece ACL explícitas ni debe interpretarse como endurecimiento de permisos de Windows.
 - No se implementan servicios Windows, daemon Linux/macOS, auto-update ni instalador firmado.
@@ -41,6 +42,7 @@
 | C2-07 | Diagnóstico de aislamiento y compuerta fail-closed | src/runtime-readiness.mjs, runtime-check | Parcial; no ejecuta ni aísla procesos |
 | C2-08 | Enforcement real de GPU/temperatura/ancho de banda | Sin runtime supervisor | Pendiente |
 | C2-09 | Contrato de trabajo local estricto y no ejecutable | src/supervisor-contract.mjs | Añadido; tests no ejecutados; no es cola ni executor |
-| C2-10 | Diagnóstico de prerrequisitos Linux | src/runtime-readiness.mjs | Añadido; solo lectura, no demuestra delegación ni aislamiento |
+| C2-10 | Diagnóstico de prerrequisitos Linux | src/runtime-readiness.mjs | Añadido; solo lectura, no demuestra aislamiento |
+| C2-11 | Gestor cgroup v2 con límites CPU/RAM/PIDs | src/cgroup-resource-manager.mjs | Implementado como gestor de grupos vacíos; requiere host delegado y validación operativa; no conecta procesos |
 
 No se aumenta el progreso global ni se marca Carrera 2 como terminada con este corte.
