@@ -11,7 +11,7 @@ computeEnrollment.use("*", requireAuth);
 const CONSENT_POLICY_VERSION = "axyron-compute-contributor-v1";
 const AUDIENCE = "axyron-compute-enrollment-v1";
 const PROTOCOL = "axyron.compute.enrollment.v1";
-const DOMAIN = "AXYRON-COMPUTE-DEVICE-IDENTITY-V1\\n";
+const DOMAIN = "AXYRON-COMPUTE-DEVICE-IDENTITY-V1\n";
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
