@@ -80,3 +80,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - AXYRON Compute Node Agent: el empaquetado Debian ahora compila un bootstrap separado con el directorio `/usr/lib/axyron-compute-node-agent` fijado en el binario y crea el directorio de salida del paquete. Evita incluir accidentalmente un launcher de desarrollo con otra ruta embebida. No se ejecutó el empaquetado.
 
 - AXYRON Compute Node Agent: se añadió `packaging/debian/publish-apt-repository.sh` para generar un snapshot APT local con `Packages`, `Release`, `Release.gpg`, `InRelease`, verificación GPG y exportación de clave pública. Exige fingerprint completo de clave primaria configurado por el operador y no realiza uploads ni publicación. No ejecutado; la clave debe distribuirse por canal autenticado independiente.
+
+- AXYRON Compute Node Agent: el generador de repositorio APT agrega `Valid-Until` de siete días y `Acquire-By-Hash: yes` al Release firmado. Los traps INT/TERM ahora finalizan el proceso y permiten que EXIT limpie el staging temporal. Los clientes deben mantener `Check-Valid-Until` habilitado y configurar confianza con `signed-by`. No ejecutado.
