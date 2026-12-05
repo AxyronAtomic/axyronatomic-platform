@@ -44,9 +44,9 @@ static int root_owned_directory(int fd) {
 }
 
 /* Walk every absolute path component; no writable ancestor may replace it. */
-static int open_install_dir(void) {
-    if (AXYRON_COMPUTE_INSTALL_DIR[0] != '/') { errno = EINVAL; return -1; }
-    char *path = strdup(AXYRON_COMPUTE_INSTALL_DIR);
+static int open_root_owned_directory_path(const char *absolute_path) {
+    if (!absolute_path || absolute_path[0] != '/') { errno = EINVAL; return -1; }
+    char *path = strdup(absolute_path);
     if (!path) return -1;
     int current = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
     if (current < 0) { free(path); return -1; }
@@ -82,6 +82,10 @@ static int open_install_dir(void) {
     return current;
 }
 
+static int open_install_dir(void) {
+    return open_root_owned_directory_path(AXYRON_COMPUTE_INSTALL_DIR);
+}
+
 static int validate_launcher_identity(void) {
     int self = open("/proc/self/exe", O_PATH | O_CLOEXEC);
     if (self < 0) return -1;
@@ -92,6 +96,22 @@ static int validate_launcher_identity(void) {
         && (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) != 0;
     close(self);
     if (!valid) { errno = EPERM; return -1; }
+
+    char executable_path[PATH_MAX];
+    ssize_t length = readlink("/proc/self/exe", executable_path, sizeof(executable_path) - 1);
+    if (length <= 0 || (size_t)length >= sizeof(executable_path) - 1) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    executable_path[length] = '\0';
+    char *separator = strrchr(executable_path, '/');
+    if (!separator) { errno = EINVAL; return -1; }
+    if (separator == executable_path) separator[1] = '\0';
+    else *separator = '\0';
+
+    int parent = open_root_owned_directory_path(executable_path);
+    if (parent < 0) return -1;
+    close(parent);
     return 0;
 }
 
