@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { randomUUID, createHmac, generateKeyPairSync, verify as cryptoVerify } from "node:crypto";
+import { randomUUID, createHmac, createHash, generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify } from "node:crypto";
 
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
 process.env.APP_ENV = "test";
@@ -24,6 +24,12 @@ const { state } = await import("./lib/state.ts");
 const { addLedger, getBalance, invoices, auditLog, plans, subscriptions, users } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
+function canonicalJson(value: any): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
+}
+
 async function regLogin(suffix: string) {
   const email = `${suffix}${Date.now()}@test.local`;
   const registration = await (await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) })).json();
@@ -33,6 +39,76 @@ async function regLogin(suffix: string) {
   const login = await (await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) })).json();
   return { email, token: login.token, userId: login.user.id, h: { authorization: `Bearer ${login.token}`, "content-type": "application/json" } };
 }
+
+test("compute enrollment requires device-signed local consent and consumes challenges once", async () => {
+  const user = await regLogin("compute-enrollment");
+  const challengeResponse = await app.request("/api/compute/enrollment/challenges", {
+    method: "POST",
+    headers: user.h,
+  });
+  assert.equal(challengeResponse.status, 201);
+  const challengeBody = await challengeResponse.json();
+  const challenge = challengeBody.challenge;
+  const consentPolicyVersion = challengeBody.consentPolicyVersion;
+
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const deviceFingerprintSha256 = createHash("sha256")
+    .update(publicKey.export({ type: "spki", format: "der" }))
+    .digest("hex");
+  const payload = {
+    protocol: "axyron.compute.enrollment.v1",
+    challengeId: challenge.challengeId,
+    nonce: challenge.nonce,
+    issuedAt: challenge.issuedAt,
+    expiresAt: challenge.expiresAt,
+    audience: challenge.audience,
+    deviceFingerprintSha256,
+    consentAccepted: true,
+    consentPolicyVersion,
+  };
+  const proof = {
+    protocol: payload.protocol,
+    challengeId: challenge.challengeId,
+    publicKeyPem,
+    deviceFingerprintSha256,
+    signatureBase64Url: cryptoSign(
+      null,
+      Buffer.from("AXYRON-COMPUTE-DEVICE-IDENTITY-V1\\n" + canonicalJson(payload), "utf8"),
+      privateKey,
+    ).toString("base64url"),
+    consentAccepted: true,
+    consentPolicyVersion,
+  };
+  const enrollmentBody = {
+    challengeId: challenge.challengeId,
+    consentAccepted: true,
+    consentPolicyVersion,
+    proof,
+  };
+  const unsignedConsent = await app.request("/api/compute/enrollment/enroll", {
+    method: "POST",
+    headers: user.h,
+    body: JSON.stringify({ ...enrollmentBody, proof: { ...proof, consentAccepted: false } }),
+  });
+  assert.equal(unsignedConsent.status, 400);
+
+  const enrolled = await app.request("/api/compute/enrollment/enroll", {
+    method: "POST",
+    headers: user.h,
+    body: JSON.stringify(enrollmentBody),
+  });
+  assert.equal(enrolled.status, 201);
+  const enrolledBody = await enrolled.json();
+  assert.equal(enrolledBody.node.status, "pending");
+
+  const replay = await app.request("/api/compute/enrollment/enroll", {
+    method: "POST",
+    headers: user.h,
+    body: JSON.stringify(enrollmentBody),
+  });
+  assert.equal(replay.status, 409);
+});
 
 test("development auth tokens require explicit opt-in and are never exposed in production", () => {
   assert.equal(shouldExposeDevAuthTokens({ APP_ENV: "test", EXPOSE_DEV_AUTH_TOKENS: "true" }), true);
