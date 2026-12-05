@@ -97,3 +97,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 
 
 - Se añadió inspección read-only para recuperación de transacciones Debian interrumpidas: estado dpkg, auditoría del sistema y simulación de dependencias; no ejecuta reparación automática. Sin pruebas ni ejecución Debian real.
+
+- El actualizador Debian ahora falla cerrado ante estado dpkg incompleto y rechaza simulaciones que incluyan acciones sobre paquetes distintos del agente. Sin pruebas ni ejecución en Debian/Ubuntu.
