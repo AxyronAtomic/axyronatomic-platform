@@ -73,7 +73,7 @@ test("BYOK requests require an opaque credential reference", () => {
   );
   assert.doesNotThrow(() => validateGenerationRequest(request({
     accessMode: "byok",
-    credential: { credentialId: "credential-1", ownerUserId: "user-1" },
+    credential: { credentialId: "credential-1" },
   })));
 });
 
