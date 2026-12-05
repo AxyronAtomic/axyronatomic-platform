@@ -73,15 +73,16 @@ int main(int argc, char **argv) {
         return 74;
     }
 
-    int command;
+    unsigned char command = 0;
+    ssize_t bytes_read;
     do {
-        command = getchar();
-    } while (command == EOF && ferror(stdin) && errno == EINTR);
+        bytes_read = read(STDIN_FILENO, &command, sizeof(command));
+    } while (bytes_read < 0 && errno == EINTR);
 
-    /* Only abort/EOF are accepted. No input can release or execute the child. */
-    if (command != 'A') {
-        clearerr(stdin);
-    }
+    /*
+     * Only the single-byte abort protocol or EOF is accepted. Any read error
+     * also takes the abort path; no input can release or execute the child.
+     */
     int result = reap_child(child);
     if (result != 0) return 75;
     puts("{\"state\":\"aborted\",\"released\":false}");
