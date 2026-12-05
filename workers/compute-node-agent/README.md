@@ -44,7 +44,7 @@ This module is not connected to Controller or a model download path. The trusted
 - GPU utilization and temperature are checked at admission when telemetry exists, but there is no live watchdog, GPU throttle or bandwidth enforcement. Missing GPU telemetry blocks admission. The diagnostic explicitly reports these gaps and never launches work.
 - Policy reads reject oversized files and, where supported by the OS, avoid following symbolic links. Temporary writes use exclusive random filenames and atomic replacement. Unknown persisted policy fields are rejected.
 - Windows ACLs are inherited from the profile directory and are not explicitly hardened by this release.
-- No production process executor, audited namespace/seccomp profile, GPU throttle, bandwidth enforcement, Windows native sandbox helper or macOS isolation backend exists. The signed artifact verifier is not wired to Controller or a remote Model Registry. Linux now has a stopped-child-to-cgroup attachment primitive, but no native child creation/start gate, signal/reap lifecycle supervisor, runtime execution path or complete sandbox. Controller enrollment, device certificates, heartbeat, scheduler polling and job protocol depend on Carrera 3 and do not exist here.
+- No production process executor, audited namespace/seccomp profile, GPU throttle, bandwidth enforcement, Windows native sandbox helper or macOS isolation backend exists. The signed artifact verifier is not wired to Controller or a remote Model Registry. Linux now has a native inert start-gate helper and a stopped-child-to-cgroup attachment primitive, but no workload release path, signal/reap lifecycle supervisor for real jobs, runtime execution path or complete sandbox. Controller enrollment, device certificates, heartbeat, scheduler polling and job protocol depend on Carrera 3 and do not exist here.
 - Windows adapter VRAM may be unavailable or capped by legacy WMI; it is informational only.
 - GPU temperature/utilization are reported only when vendor utilities expose them. Missing telemetry is null, never fabricated.
 - These scripts are unsigned and are not production installers or auto-update mechanisms.
@@ -94,6 +94,12 @@ The `runtime-check` command now aggregates five independent local evidence sourc
 
 The cgroup preflight is read-only and requires `AXYRON_COMPUTE_CGROUP_ROOT` to identify an explicitly delegated cgroup v2 directory. The diagnostic does not create cgroups, attach processes, invoke bubblewrap, start a runtime or accept remote work. The new readiness unit tests were added but not executed.
 
+
+## Native Linux inert start gate
+
+A small C helper is provided at `native/linux-start-gate.c`, with a hardened build recipe in `Makefile`. Build it on the target Linux host with `make` from this workspace. The helper forks one child, sets `PR_SET_PDEATHSIG=SIGKILL`, stops it with `SIGSTOP`, waits for and verifies the stopped state, then emits a bounded JSON line containing the child PID and helper PID. The child contains no exec path: if an unexpected `SIGCONT` occurs, it exits immediately. The helper accepts no arguments and has no release command; EOF or any input causes it to kill and reap the child. It does not require root or setuid.
+
+This creates a real kernel-stopped child that can be attached by the separate cgroup primitive using the helper PID as `expectedParentPid`. It is intentionally abort-only: it cannot start a workload, apply namespaces/seccomp, supervise a runtime, or authorize resumption. The source and build flags have not been compiled or exercised in this change. Do not treat the helper as a production sandbox or executor.
 
 ## Linux stopped-child cgroup attachment primitive
 
