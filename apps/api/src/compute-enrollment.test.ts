@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, generateKeyPairSync, createHash, sign } from "node:crypto";
+import { state } from "./lib/state.ts";
 
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-compute-enrollment-${randomUUID()}.sqlite`;
 process.env.APP_ENV = "test";
@@ -130,6 +131,37 @@ test("compute enrollment consumes a challenge once, stores a pending node, and s
   assert.equal(afterRevokeBody.nodes[0].status, "revoked");
 });
 
+test("compute node administration enforces role and valid approval, suspension and revocation transitions", async () => {
+  const owner = await authenticatedUser("admin-lifecycle-owner");
+  const adminUser = await authenticatedUser("admin-lifecycle-operator");
+  const denied = await app.request("/api/compute/enrollment/admin/nodes/00000000-0000-4000-8000-000000000001/status", {
+    method: "POST", headers: owner.headers, body: JSON.stringify({ status: "approved", reason: "reviewed hardware" }),
+  });
+  assert.equal(denied.status, 403);
+  state.sqlite.prepare("UPDATE users SET role='admin' WHERE id=?").run(adminUser.userId);
+  const challengeResponse = await app.request("/api/compute/enrollment/challenges", { method: "POST", headers: owner.headers });
+  const challengeBody = await challengeResponse.json();
+  const proof = makeProof(challengeBody.challenge);
+  const enrolled = await app.request("/api/compute/enrollment/enroll", {
+    method: "POST, headers: owner.headers, body: JSON.stringify({
+      challengeId: challengeBody.challenge.challengeId, proof, consentAccepted: true, consentPolicyVersion: CONSENT_POLICY_VERSION,
+    }),
+  });
+  assert.equal(enrolled.status, 201);
+  const nodeId = (await enrolled.json()).node.id;
+  const transition = async (status: string, reason: string) => app.request(`/api/compute/enrollment/admin/nodes/${nodeId}/status`, {
+    method: "POST", headers: adminUser.headers, body: JSON.stringify({ status, reason }),
+  });
+  assert.equal((await transition("approved", "hardware reviewed")).status, 200);
+  assert.equal((await transition("suspended", "thermal instability")).status, 200);
+  assert.equal((await transition("revoked", "security incident")).status, 200);
+  assert.equal((await transition("approved", "attempt resurrection")).status, 409);
+  const listed = await app.request("/api/compute/enrollment/nodes", { headers: owner.headers });
+  const nodes = await listed.json();
+  assert.equal(nodes.nodes[0].status, "revoked");
+  const events = state.sqlite.prepare("SELECT event_type,reason FROM compute_node_events WHERE node_id=? ORDER BY created_at_ms").all(nodeId) as Array<{event_type:string;reason:string}>;
+  assert.deepEqual(events.map((event) => event.event_type), ["enrolled", "approved", "suspended", "revoked"]);
+});
 test("compute enrollment cannot be claimed by a different account", async () => {
   const owner = await authenticatedUser("owner");
   const other = await authenticatedUser("other");
