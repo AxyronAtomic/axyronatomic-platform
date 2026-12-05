@@ -89,7 +89,7 @@ async function main() {
       trustPath: RUNTIME_TRUST_PATH,
       note: "Transitions must be signed by the currently pinned private key. Local rollback by the same user or administrator/root compromise is not prevented.",
     }, null, 2));
-    if (!result.trusted) process.exitCode = 1;
+    if (!result.trusted && result.applied !== true) process.exitCode = 1;
     return;
   }
 
