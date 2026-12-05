@@ -359,7 +359,8 @@ async function applyTrustTransition(transitionJson, { confirmationFingerprintSha
   let parsed;
   try { parsed = JSON.parse(transitionJson); }
   catch { return fail("runtime_trust_transition_json_invalid"); }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fail("runtime_trust_transition_schema_invalid");
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)
+    || canonicalJson(parsed) !== transitionJson) return fail("runtime_trust_transition_not_canonical");
   const current = await readTrustRecord();
   if (!current.trusted) return fail(current.reason || "runtime_trust_anchor_not_active");
   const checked = verifyTransition({ ...parsed, rawCanonical: canonicalJson(parsed) }, current, now);
