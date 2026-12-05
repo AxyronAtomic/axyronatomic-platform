@@ -21,7 +21,7 @@ function finiteNonNegative(value: unknown): number | null {
  * settlement remain owned by the existing chat/NanoGPT path.
  */
 export function createNanoGptCatalogAdapter(models: any[]): ModelCatalogAdapter {
-  const descriptor = {
+  const descriptor: ModelCatalogAdapter["descriptor"] = {
     id: "nanogpt",
     displayName: "NanoGPT",
     integrationState: "configured_unverified" as const,
@@ -54,7 +54,7 @@ export function createNanoGptCatalogAdapter(models: any[]): ModelCatalogAdapter 
             providerModelId: model.id,
             displayName: typeof model.name === "string" && model.name.trim() ? model.name : model.id,
             capabilities: {
-              modalities: ["text"],
+              modalities: ["text"] as ModelDescriptor["capabilities"]["modalities"],
               streaming: capabilities.streaming === true,
               toolCalling: capabilities.toolCalling === true || capabilities.tools === true,
               vision: capabilities.vision === true,
@@ -63,7 +63,7 @@ export function createNanoGptCatalogAdapter(models: any[]): ModelCatalogAdapter 
               maxOutputTokens: positiveInteger(model.maxOutputTokens),
             },
             availability: "available" as const,
-            accessModes: ["premium"],
+            accessModes: ["premium"] as ModelDescriptor["accessModes"],
             pricing,
             updatedAt: fetchedAt,
           };
