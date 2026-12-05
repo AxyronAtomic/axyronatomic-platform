@@ -384,7 +384,7 @@ async function applyTrustTransition(transitionJson, { confirmationFingerprintSha
   }
 
   try {
-    return await writeTrustRecord(makeRecord({
+    const revoked = await writeTrustRecord(makeRecord({
       publicKeyPem: current.publicKeyPem,
       fingerprintSha256: current.fingerprintSha256,
       provisionedAt: current.provisionedAt,
@@ -392,6 +392,7 @@ async function applyTrustTransition(transitionJson, { confirmationFingerprintSha
       status: "revoked",
       revokedAt: transition.issuedAt,
     }), { expectedCurrent: current });
+    return { ...revoked, applied: true };
   } catch (error) {
     return fail(error instanceof Error ? error.message : "runtime_trust_revocation_write_failed");
   }
@@ -407,6 +408,17 @@ export async function revokeRuntimeTrustAnchor(transitionJson, options = {}) {
 
 export async function loadRuntimeTrustAnchor() {
   const result = await readTrustRecord();
+  if (result.status === "revoked") {
+    return Object.freeze({
+      trusted: false,
+      status: "revoked",
+      fingerprintSha256: result.fingerprintSha256,
+      provisionedAt: result.provisionedAt,
+      generation: result.generation,
+      revokedAt: result.revokedAt,
+      reason: "runtime_trust_anchor_revoked",
+    });
+  }
   if (!result.trusted) return result;
   return Object.freeze({
     trusted: true,
