@@ -67,15 +67,13 @@ test("rejects missing or untrusted runtime policy fields", async () => {
   assert.equal(result.reason, "trusted_runtime_policy_invalid");
 });
 
-test("rejects Windows until native Authenticode and ACL verification exists", async () => {
-  // The production function uses the actual host platform; this assertion
-  // documents the required fail-closed behavior without spoofing that value.
-  if (process.platform === "win32") {
-    const result = await verifyLocalRuntimeBinary({
-      runtime: "llama.cpp",
-      executablePath: "C:\\runtime.exe",
-      sha256: "a".repeat(64),
-    });
-    assert.equal(result.reason, "windows_native_signature_verifier_required");
-  }
+test("rejects Windows until native Authenticode and ACL verification exists", {
+  skip: process.platform !== "win32",
+}, async () => {
+  const result = await verifyLocalRuntimeBinary({
+    runtime: "llama.cpp",
+    executablePath: "C:\\runtime.exe",
+    sha256: "a".repeat(64),
+  });
+  assert.equal(result.reason, "windows_native_signature_verifier_required");
 });
