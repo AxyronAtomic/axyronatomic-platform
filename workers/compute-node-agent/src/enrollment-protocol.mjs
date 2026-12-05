@@ -7,7 +7,11 @@ const DOMAIN = "AXYRON-COMPUTE-DEVICE-IDENTITY-V1\n";
 const MAX_CHALLENGE_LIFETIME_MS = 5 * 60 * 1000;
 const CLOCK_SKEW_MS = 30 * 1000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const NONCE_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+function isCanonicalNonce(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(value)) return false;
+  const decoded = Buffer.from(value, "base64url");
+  return decoded.length === 32 && decoded.toString("base64url") === value;
+}
 const FINGERPRINT_PATTERN = /^[a-f0-9]{64}$/;
 const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;
 
@@ -39,7 +43,7 @@ function validateChallenge(challenge, now) {
   const keys = ["challengeId", "nonce", "issuedAt", "expiresAt", "audience"];
   if (!exactKeys(challenge, keys)
     || typeof challenge.challengeId !== "string" || !UUID_PATTERN.test(challenge.challengeId)
-    || typeof challenge.nonce !== "string" || !NONCE_PATTERN.test(challenge.nonce)
+    || !isCanonicalNonce(challenge.nonce)
     || challenge.audience !== DOMAIN_AUDIENCE
     || !canonicalTimestamp(challenge.issuedAt) || !canonicalTimestamp(challenge.expiresAt)) {
     fail("compute_enrollment_challenge_invalid");
