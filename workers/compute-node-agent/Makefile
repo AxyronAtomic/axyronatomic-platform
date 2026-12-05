@@ -13,7 +13,8 @@ AXYRON_COMPUTE_INSTALL_DIR ?= /usr/local/lib/axyron-compute-node-agent
 OPENSSL_CFLAGS ?= $(shell pkg-config --cflags openssl)
 OPENSSL_LIBS ?= $(shell pkg-config --libs openssl)
 
-.PHONY: all clean bootstrap package-deb
+.PHONY: all clean bootstrap package-deb FORCE
+FORCE:
 all: bin/axyron-compute-start-gate
 
 bin/axyron-compute-start-gate: native/linux-start-gate.c
@@ -32,9 +33,9 @@ PACKAGE_VERSION ?= 0.1.0
 PACKAGE_ARCH ?= $(shell dpkg --print-architecture)
 DEB_ROOT := build/deb-root
 DEB_OUTPUT := build/axyron-compute-node-agent_$(PACKAGE_VERSION)_$(PACKAGE_ARCH).deb
-SYSTEM_INSTALL_DIR := /usr/lib/axyron-compute-node-agent
+override SYSTEM_INSTALL_DIR := /usr/lib/axyron-compute-node-agent
 
-bin/axyron-compute-bootstrap-deb: native/linux-trusted-bootstrap.c bin/trusted-helper-digest.h
+bin/axyron-compute-bootstrap-deb: FORCE native/linux-trusted-bootstrap.c bin/trusted-helper-digest.h
 	$(CC) $(CFLAGS) $(HARDENING_CFLAGS) $(OPENSSL_CFLAGS) -Ibin -DAXYRON_COMPUTE_INSTALL_DIR='"$(SYSTEM_INSTALL_DIR)"' $< -o $@ $(LDFLAGS) $(HARDENING_LDFLAGS) $(OPENSSL_LIBS)
 
 package-deb: bin/axyron-compute-bootstrap-deb bin/axyron-compute-start-gate
