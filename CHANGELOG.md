@@ -101,3 +101,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - El actualizador Debian ahora falla cerrado ante estado dpkg incompleto y rechaza simulaciones que incluyan acciones sobre paquetes distintos del agente. Sin pruebas ni ejecución en Debian/Ubuntu.
 
 - Se reforzó la persistencia de la política del contribuidor: validación POSIX de directorio/owner/permisos, rechazo de hardlinks y fsync del directorio después del rename atómico. La verificación de DACL nativa Windows sigue pendiente. Sin pruebas ejecutadas.
+
+- Compute Node Agent: endurecimiento del diario local de trabajos con validación de directorio canónico, rechazo de hardlinks, comprobación de identidad del journal y sincronización de entradas del directorio. La verificación ACL nativa Windows y las pruebas operativas siguen pendientes.
