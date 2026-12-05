@@ -1,3 +1,14 @@
+## AXYRON AI MODEL ENGINE — Integración inicial del catálogo NanoGPT — 2026-12-05
+
+- Se separó el contrato de lectura de catálogos (`ModelCatalogAdapter`) del contrato de ejecución (`ModelProviderAdapter`). Un proveedor configurado/no verificado puede mostrar su catálogo, pero solo uno con estado `verified` y método de generación puede obtenerse para ejecutar inferencia.
+- Se conectó el workspace `@axyron/ai-model-engine` a `apps/api` y se sincronizó `package-lock.json`.
+- Se añadió un adaptador de catálogo para el NanoGPT ya existente. Reutiliza los modelos y precios normalizados del catálogo actual; clasifica todos exclusivamente como `premium` y mantiene `configured_unverified` para no declarar verificada la ejecución en vivo.
+- `GET /api/chat/models` conserva intactos los campos anteriores y añade `engineCatalog` como metadato aditivo. La inferencia, reservas, liquidaciones y reconciliación siguen en la ruta NanoGPT actual; no se duplicó la facturación.
+- Se añadieron pruebas para la conversión de catálogo y la clasificación premium. No se ejecutaron.
+- Riesgo/pendiente: todavía no se ha ejecutado typecheck/build, por lo que la compatibilidad de compilación no está confirmada. Tampoco se han conectado proveedores gratuitos o BYOK ni se ha integrado el router de inferencia.
+- No se modificó el frontend, las migraciones, el ledger, ni la configuración de producción. No hubo CI/Actions ni despliegue.
+- **Estado:** integración de catálogo en API añadida; ejecución premium sigue en el flujo anterior y los modos Free/BYOK todavía no están operativos.
+
 ## AXYRON AI MODEL ENGINE — Endurecimiento de contratos y catálogo — 2026-12-05
 
 - Se endureció la validación de snapshots de catálogo: proveedor esperado, identificadores únicos, fechas válidas y orden temporal, modelo vinculado al proveedor correcto, límites de contexto/salida y precios USD finitos/no negativos.
