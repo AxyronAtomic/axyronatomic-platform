@@ -315,3 +315,98 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
     }),
   });
 }
+
+/**
+ * Read-only recovery inspection. Unlike open(), this function never creates
+ * the state directory, lock file, journal, or replay index.
+ */
+export async function inspectLocalJobState({ directory = DEFAULT_DIRECTORY } = {}) {
+  if (typeof directory !== "string" || !path.isAbsolute(directory)) fail("compute_state_directory_must_be_absolute");
+  const directoryPath = path.resolve(directory);
+  const logPath = path.join(directoryPath, LOG_NAME);
+  let directoryInfo;
+  try {
+    directoryInfo = await lstat(directoryPath);
+  } catch (error) {
+    if (error?.code === "ENOENT") return Object.freeze({ present: false, status: "journal_directory_missing", readOnly: true });
+    throw error;
+  }
+  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) fail("compute_state_directory_invalid");
+  if (typeof process.getuid === "function" && directoryInfo.uid !== process.getuid()) fail("compute_state_directory_wrong_owner");
+  if (process.platform !== "win32" && (directoryInfo.mode & 0o077) !== 0) fail("compute_state_directory_permissions_too_open");
+  if (await realpath(directoryPath) !== directoryPath) fail("compute_state_directory_path_not_canonical");
+
+  let before;
+  try {
+    before = await lstat(logPath);
+  } catch (error) {
+    if (error?.code === "ENOENT") return Object.freeze({ present: false, status: "journal_missing", readOnly: true });
+    throw error;
+  }
+  assertSafeRegularFile(before, "compute_state_log");
+  if (before.nlink !== 1) fail("compute_state_log_hardlink_rejected");
+  if (before.size > MAX_LOG_BYTES) fail("compute_state_log_size_limit_reached");
+
+  let handle;
+  try {
+    handle = await open(logPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    const opened = await handle.stat();
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino
+      || opened.uid !== before.uid || opened.nlink !== 1 || opened.size !== before.size) {
+      fail("compute_state_log_changed_during_open");
+    }
+    const raw = await handle.readFile({ encoding: "utf8" });
+    const after = await handle.stat();
+    if (after.dev !== opened.dev || after.ino !== opened.ino || after.size !== opened.size
+      || after.mtimeMs !== opened.mtimeMs || after.ctimeMs !== opened.ctimeMs
+      || Buffer.byteLength(raw, "utf8") !== opened.size) {
+      fail("compute_state_log_changed_during_read");
+    }
+    if (raw.length > 0 && !raw.endsWith("\\n")) fail("compute_state_log_truncated");
+    const lines = raw.length ? raw.slice(0, -1).split("\\n") : [];
+    if (lines.length > MAX_EVENTS) fail("compute_state_event_limit_reached");
+    const jobs = new Map();
+    const nonces = new Set();
+    let previousHash = ZERO_HASH;
+    let sequence = 0;
+    for (const line of lines) {
+      if (!line) fail("compute_state_empty_record");
+      let parsed;
+      try { parsed = JSON.parse(line); } catch { fail("compute_state_json_invalid"); }
+      const record = validateEventRecord(parsed, sequence + 1, previousHash);
+      if (record.type === "validated") {
+        if (jobs.has(record.jobId)) fail("compute_state_duplicate_job_id");
+        if (!validUuid(record.nonce) || nonces.has(record.nonce)) fail("compute_state_nonce_replay");
+        const data = record.data;
+        if (!data || typeof data.modelId !== "string" || typeof data.modelSha256 !== "string"
+          || typeof data.runtime !== "string" || !data.resources || data.status !== "validated_not_executable") {
+          fail("compute_state_validated_payload_invalid");
+        }
+        jobs.set(record.jobId, { state: "validated", nonce: record.nonce });
+        nonces.add(record.nonce);
+      } else if (record.type === "transition") {
+        const current = jobs.get(record.jobId);
+        const nextState = record.data?.state;
+        if (!current || record.nonce !== current.nonce) fail("compute_state_transition_job_missing_or_nonce_mismatch");
+        if (!TRANSITIONS[current.state]?.includes(nextState)) fail("compute_state_transition_invalid");
+        jobs.set(record.jobId, { ...current, state: nextState });
+      } else {
+        fail("compute_state_event_type_invalid");
+      }
+      sequence = record.sequence;
+      previousHash = record.hash;
+    }
+    return Object.freeze({
+      present: true,
+      status: "verified",
+      readOnly: true,
+      eventCount: sequence,
+      jobCount: jobs.size,
+      pendingValidatedJobs: [...jobs.values()].filter((job) => job.state === "validated").length,
+      tamperEvident: true,
+      tamperProofAgainstLocalAdministrator: false,
+    });
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
