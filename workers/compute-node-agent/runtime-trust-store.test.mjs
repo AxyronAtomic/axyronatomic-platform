@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash, generateKeyPairSync } from "node:crypto";
 
-const temporaryConfig = await mkdtemp(path.join(os.tmpdir(), "axyron-runtime-trust-test-"));
+const POSIX_ONLY = { skip: process.platform === "win32" ? "Native Windows ACL support is not implemented" : false };\nconst temporaryConfig = await mkdtemp(path.join(os.tmpdir(), "axyron-runtime-trust-test-"));
 process.env.AXYRON_COMPUTE_CONFIG_DIR = temporaryConfig;
 const {
   provisionRuntimeTrustAnchor,
@@ -21,7 +21,7 @@ function keyFixture() {
   return { publicKeyPem, fingerprintSha256 };
 }
 
-test("provisions an Ed25519 anchor only after independent fingerprint confirmation", async (t) => {
+test("provisions an Ed25519 anchor only after independent fingerprint confirmation", POSIX_ONLY, async (t) => {
   t.after(() => rm(temporaryConfig, { recursive: true, force: true }));
   const fixture = keyFixture();
   const result = await provisionRuntimeTrustAnchor({
@@ -36,7 +36,7 @@ test("provisions an Ed25519 anchor only after independent fingerprint confirmati
   assert.equal(loaded.publicKeyPem, fixture.publicKeyPem);
 });
 
-test("rejects a fingerprint that does not match the supplied public key", async () => {
+test("rejects a fingerprint that does not match the supplied public key", POSIX_ONLY, async () => {
   const fixture = keyFixture();
   const result = await provisionRuntimeTrustAnchor({
     ...fixture,
@@ -47,7 +47,7 @@ test("rejects a fingerprint that does not match the supplied public key", async 
   assert.equal(result.reason, "runtime_trust_fingerprint_does_not_match_key");
 });
 
-test("rejects provisioning without explicit matching confirmation", async () => {
+test("rejects provisioning without explicit matching confirmation", POSIX_ONLY, async () => {
   const fixture = keyFixture();
   const result = await provisionRuntimeTrustAnchor({
     ...fixture,
@@ -58,7 +58,7 @@ test("rejects provisioning without explicit matching confirmation", async () => 
   assert.equal(result.reason, "runtime_trust_fingerprint_confirmation_mismatch");
 });
 
-test("refuses to overwrite an already provisioned trust anchor", async () => {
+test("refuses to overwrite an already provisioned trust anchor", POSIX_ONLY, async () => {
   const fixture = keyFixture();
   const result = await provisionRuntimeTrustAnchor({
     ...fixture,
@@ -69,7 +69,7 @@ test("refuses to overwrite an already provisioned trust anchor", async () => {
   assert.equal(result.reason, "runtime_trust_anchor_already_provisioned");
 });
 
-test("loads fail-closed when no anchor exists", async () => {
+test("loads fail-closed when no anchor exists", POSIX_ONLY, async () => {
   await rm(RUNTIME_TRUST_PATH, { force: true });
   const result = await loadRuntimeTrustAnchor();
   assert.equal(result.trusted, false);
