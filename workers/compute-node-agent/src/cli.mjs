@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { provisionRuntimeTrustAnchor, loadRuntimeTrustAnchor, rotateRuntimeTrustAnchor, revokeRuntimeTrustAnchor, RUNTIME_TRUST_PATH } from "./runtime-trust-store.mjs";
 import { verifyConfiguredRuntimeBinary } from "./runtime-trust-verifier.mjs";
 import { getDeviceIdentityStatus } from "./device-identity.mjs";
+import { createDeviceEnrollmentProof } from "./enrollment-protocol.mjs";
 
 function usage() {
   console.log([
@@ -23,6 +24,7 @@ function usage() {
     "  job-state-inspect       Inspect journal integrity without creating locks or changing local state",
     "  device-identity          Create or show the local Ed25519 device identity (POSIX only)",
     "  device-identity-status   Inspect local device identity without provisioning it",
+    "  enrollment-proof --challenge-file <json>  Sign a valid, short-lived Controller challenge",
     "  trust-init --public-key-file <pem> --fingerprint <sha256> --confirm-fingerprint <sha256>",
     "                          Provision the local runtime registry key after out-of-band fingerprint verification",
     "  trust-status             Show whether a protected local runtime trust anchor is provisioned",
@@ -61,7 +63,7 @@ async function main() {
     return;
   }
 
-  if (command === "runtime-trust-check") {
+  if (command === "enrollment-proof") {\n    if (args.length !== 2 || args[0] !== "--challenge-file" || !args[1] || args[1].startsWith("--")) {\n      throw new Error("use_enrollment_proof_challenge_file");\n    }\n    const challengeJson = await readFile(args[1], { encoding: "utf8" });\n    if (Buffer.byteLength(challengeJson, "utf8") > 8 * 1024) throw new Error("enrollment_challenge_too_large");\n    let challenge;\n    try { challenge = JSON.parse(challengeJson); } catch { throw new Error("enrollment_challenge_json_invalid"); }\n    const proof = await createDeviceEnrollmentProof(challenge);\n    console.log(JSON.stringify(proof, null, 2));\n    return;\n  }\n\n  if (command === "runtime-trust-check") {
     const valueFor = (flag) => {
       const index = args.indexOf(flag);
       if (index === -1 || !args[index + 1] || args[index + 1].startsWith("--")) throw new Error(`missing_${flag.slice(2).replaceAll("-", "_")}`);
