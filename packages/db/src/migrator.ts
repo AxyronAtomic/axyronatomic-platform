@@ -1277,6 +1277,49 @@ CREATE TABLE IF NOT EXISTS model_engine_quota_reservation_buckets (
   PRIMARY KEY (reservation_id, bucket_id)
 );
 `) },
+  { id: "0058_compute_enrollment", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS compute_enrollment_challenges (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  nonce TEXT NOT NULL CHECK (length(nonce)=43 AND nonce NOT GLOB '*[^A-Za-z0-9_-]*'),
+  issued_at_ms INTEGER NOT NULL,
+  expires_at_ms INTEGER NOT NULL,
+  consumed_at_ms INTEGER,
+  created_at_ms INTEGER NOT NULL,
+  CHECK (expires_at_ms > issued_at_ms),
+  CHECK (expires_at_ms - issued_at_ms <= 300000)
+);
+CREATE INDEX IF NOT EXISTS compute_enrollment_challenges_owner_expiry_idx
+  ON compute_enrollment_challenges(owner_user_id,expires_at_ms);
+CREATE TABLE IF NOT EXISTS compute_nodes (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_fingerprint_sha256 TEXT NOT NULL UNIQUE CHECK (length(device_fingerprint_sha256)=64 AND device_fingerprint_sha256 NOT GLOB '*[^a-f0-9]*'),
+  public_key_pem TEXT NOT NULL CHECK (length(public_key_pem) BETWEEN 1 AND 2048),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','suspended','revoked')),
+  consent_policy_version TEXT NOT NULL CHECK (length(trim(consent_policy_version)) BETWEEN 1 AND 64),
+  consented_at_ms INTEGER NOT NULL,
+  last_heartbeat_at_ms INTEGER,
+  revoked_at_ms INTEGER,
+  revoke_reason TEXT,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  CHECK ((status <> 'revoked' AND revoked_at_ms IS NULL) OR (status = 'revoked' AND revoked_at_ms IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS compute_nodes_owner_status_idx
+  ON compute_nodes(owner_user_id,status,created_at_ms DESC);
+CREATE TABLE IF NOT EXISTS compute_node_events (
+  id TEXT PRIMARY KEY,
+  node_id TEXT NOT NULL REFERENCES compute_nodes(id) ON DELETE RESTRICT,
+  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL CHECK (event_type IN ('enrolled','approved','suspended','revoked','heartbeat')),
+  reason TEXT,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS compute_node_events_node_created_idx
+  ON compute_node_events(node_id,created_at_ms DESC);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
