@@ -1,6 +1,4 @@
 import path from "node:path";
-import { constants } from "node:fs";
-import { open, lstat, realpath } from "node:fs/promises";
 import {
   createHash,
   createPublicKey,
