@@ -10,6 +10,7 @@ import { admin } from "./routes/admin.ts";
 import { webhooks } from "./routes/webhooks.ts";
 import { gpuBridge } from "./routes/gpu-bridge.ts";
 import { gpuBridgeWorker } from "./routes/gpu-bridge-worker.ts";
+import { computeEnrollment } from "./routes/compute-enrollment.ts";
 import { openApiLite } from "./openapi.ts";
 import { system } from "./routes/system.ts";
 import { aeeContracts } from "./routes/aee-contracts.ts";
@@ -129,6 +130,7 @@ app.use("/api/auth/oauth/*", rateLimit({ bucket: "auth-oauth", limit: process.en
 app.use("/api/core/oauth/*", rateLimit({ bucket: "core-oauth", limit: process.env.APP_ENV === "test" ? 1000 : 10, windowMs: 60_000 }));
 app.use("/api/webhooks/*", rateLimit({ bucket: "webhooks", limit: process.env.APP_ENV === "test" ? 10000 : 60, windowMs: 60_000 }));
 app.use("/api/gpu-bridge/worker/*", rateLimit({ bucket: "gpu-worker", limit: 120, windowMs: 60_000 }));
+app.use("/api/compute/enrollment/*", rateLimit({ bucket: "compute-enrollment", limit: 12, windowMs: 60_000 }));
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: process.env.APP_ENV || process.env.NODE_ENV || "unknown" }));
 
 // Public landing-page catalog: expose only display-safe model metadata and customer prices.
@@ -273,5 +275,6 @@ app.route("/api/inference", inference);
 app.route("/api/admin", admin);
 app.route("/api/admin/gpu-bridge", gpuBridge);
 app.route("/api/gpu-bridge/worker", gpuBridgeWorker);
+app.route("/api/compute/enrollment", computeEnrollment);
 app.route("/api/webhooks", webhooks);
 app.notFound((c) => c.json({ ok: false, error: "not_found", ...(c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {}) }, 404));
