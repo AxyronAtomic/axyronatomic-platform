@@ -1460,3 +1460,16 @@ Estado de esta unidad: **inspección estática de los esquemas aprobada; estado 
 - **Aún no conectado a endpoints ni al chat:** estas tablas y primitivas no activan BYOK ni cuotas por sí solas. No se ha activado OpenRouter, no se ha escrito ninguna clave de proveedor y el motor sigue pendiente de integrar operaciones transaccionales de reserva/settlement, APIs de credenciales y ejecución real.
 - La migración es aditiva. No se han aplicado migraciones en producción ni se ha alterado configuración de Railway.
 - Esta unidad solo se considerará completada tras CI, pruebas PostgreSQL/SQLite e integración HTTP/ejecución real. El progreso global permanece sin cambios.
+
+
+## AXYRON AI MODEL ENGINE — Motor transaccional de cuotas — 2026-12-05
+
+- Se añadió `apps/api/src/lib/model-engine-quotas.ts` con reservas de cuota por usuario y global, liquidación con uso real, liberación y estado `outcome_unknown`.
+- PostgreSQL utiliza una transacción ACID y bloqueos de filas ordenados para serializar las reservas de los dos buckets. SQLite utiliza transacciones `IMMEDIATE`.
+- Las claves de idempotencia se vinculan al usuario y a la petición; una reutilización con parámetros distintos se rechaza. Se corrigió también la carrera de inserción concurrente en PostgreSQL.
+- Los buckets guardan una instantánea de límites por proveedor y ventana UTC; los cambios de política se aplican al siguiente bucket. Los resultados inciertos conservan la reserva para evitar liberar cuota que quizá ya se consumió.
+- Se añadió una prueba SQLite de ciclo de reserva, replay idempotente, exceso de cuota, liquidación, liberación y resultado incierto. **La prueba todavía no se ha ejecutado**.
+- Railway API deployment `44fdf138-1057-47d1-a9b5-c38108fe182d`: SUCCESS. El build ejecutó `tsc -p apps/api/tsconfig.json --noEmit` mediante el script del workspace y el healthcheck `/api/system/live` respondió 200.
+- No se ha ejecutado todavía el conjunto de tests ni una prueba de concurrencia PostgreSQL sobre este nuevo módulo. La ejecución en Railway no demuestra que el módulo esté invocado por el chat.
+- **Limitación importante:** el motor de cuotas es una capa de servicio todavía no conectada al flujo de inferencia gratuito. No se habilitó OpenRouter, no se validó una clave de proveedor y no se activó BYOK. El ledger de NanoGPT sigue sin cambios.
+- No se aumenta el progreso global de la carrera: falta integración del motor, ejecución real de tests, proveedor verificado, endpoints BYOK y conexión frontend.
