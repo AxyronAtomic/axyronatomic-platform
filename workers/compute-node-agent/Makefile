@@ -39,6 +39,7 @@ bin/axyron-compute-bootstrap-deb: native/linux-trusted-bootstrap.c bin/trusted-h
 
 package-deb: bin/axyron-compute-bootstrap-deb bin/axyron-compute-start-gate
 	command -v dpkg-deb >/dev/null 2>&1
+	mkdir -p build
 	rm -rf $(DEB_ROOT)
 	install -D -m 0755 bin/axyron-compute-bootstrap-deb $(DEB_ROOT)$(SYSTEM_INSTALL_DIR)/axyron-compute-bootstrap
 	install -D -m 0755 bin/axyron-compute-start-gate $(DEB_ROOT)$(SYSTEM_INSTALL_DIR)/axyron-compute-start-gate
