@@ -250,3 +250,16 @@ sudo bash packaging/debian/verify-installed-package.sh
 The package build now embeds a `DEBIAN/md5sums` manifest for its installed files. The verifier requires dpkg to report the package fully installed, requires that manifest, runs `dpkg -V`, checks that all package-listed paths exist, and checks root ownership plus non-group/world-writable permissions on the fixed installation tree and critical executables. It does not start services, enroll the node, execute the bootstrap, or repair files. If verification fails, preserve the output and reinstall only after reviewing the exact authenticated package version with the version-transaction helper.
 
 MD5 is used here only for local accidental/tamper-change detection against the package's installed dpkg metadata; it is not a cryptographic publisher-authentication mechanism. Publisher authenticity remains the responsibility of the independently trusted APT signing key and signed Release metadata. An attacker with root access can replace both files and local package metadata, so this check cannot prove integrity against a compromised root account.
+
+
+### Inspect and recover an interrupted Debian package transaction
+
+Before attempting repair after a power loss or interrupted package operation, run the read-only diagnostic:
+
+```sh
+sudo bash packaging/debian/inspect-package-recovery.sh
+```
+
+It reports the package's exact dpkg state, the system-wide `dpkg --audit` findings, and an APT `-s -f install` dependency-repair simulation. It never runs `dpkg --configure -a`, `apt-get --fix-broken`, reinstall, downgrade, removal, service activation or node enrollment. A non-zero exit means at least one diagnostic command failed; preserve its output rather than interpreting it as a clean state.
+
+If dpkg reports an unpacked or half-configured package, inspect the maintainer-script state and the full APT simulation before authorizing a separate repair. Do not run a broad repair command blindly: it can configure or alter packages beyond this agent. This diagnostic does not automatically restore files or roll back data, and it has not been executed or fault-injection tested on Debian/Ubuntu.
