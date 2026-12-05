@@ -166,9 +166,15 @@ export async function loadRuntimeTrustAnchor() {
   let handle;
   try {
     const directoryInfo = await lstat(TRUST_DIRECTORY);
+    const parentInfo = await lstat(path.dirname(TRUST_DIRECTORY));
+    const parentOwned = parentInfo.uid === process.getuid();
+    const parentSticky = (parentInfo.mode & 0o1000) !== 0;
     if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()
       || directoryInfo.uid !== process.getuid() || (directoryInfo.mode & 0o077) !== 0
-      || await realpath(TRUST_DIRECTORY) !== path.resolve(TRUST_DIRECTORY)) {
+      || await realpath(TRUST_DIRECTORY) !== path.resolve(TRUST_DIRECTORY)
+      || !parentInfo.isDirectory() || parentInfo.isSymbolicLink()
+      || (!parentOwned && !parentSticky)
+      || (!parentSticky && (parentInfo.mode & 0o022) !== 0)) {
       return fail("runtime_trust_directory_security_check_failed");
     }
     const info = await lstat(RUNTIME_TRUST_PATH);
