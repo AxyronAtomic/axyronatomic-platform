@@ -89,3 +89,10 @@ The Platform API now persists one record for each signed lease in `core_license_
 An installation revoked by an administrator is marked with `revocation_source='admin'`; the owner cannot silently reactivate it by repeating `POST /api/core/installations`. Legacy revoked rows created before the source column are marked `unknown` and also require administrator recovery. Owner-initiated revocations remain re-registerable by that owner.
 
 An administrator can restore a revoked installation through `POST /api/admin/core/installations/:installationId/restore` with a required reason. The API checks the owner's current eligible Core subscription and device limit inside a transaction, records the administrator and reason in audit, and returns `requiresNewLease=true`. Restoration does not resurrect old leases or capability grants: the user must reconnect to obtain a fresh signed lease, and grants must be issued again through the capability-governance flow.
+
+## Revocación de la sesión OAuth de AXYRON-CYBER-CORE
+
+- `POST /api/core/oauth/revoke` requiere un bearer de sesión `core_service` válido.
+- La API localiza la familia de refresh vinculada a la sesión autenticada y revoca, dentro de una transacción, todos los refresh tokens y las sesiones de esa familia. No revoca la instalación ni la suscripción del usuario.
+- Las sesiones web normales no pueden usar esta ruta; si no existe una familia Core vinculada a la sesión, responde `403 core_service_session_required`.
+- Tras una revocación correcta, el bearer utilizado deja de ser válido. El cliente debe borrar su credencial local y solicitar OAuth de nuevo para reconectar.
