@@ -7,8 +7,8 @@ LDFLAGS ?=
 HARDENING_CFLAGS := -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE -fno-common
 HARDENING_LDFLAGS := -Wl,-z,relro,-z,now -pie
 
-# Set this to the final, fixed per-user or system installation directory when
-# packaging. The launcher does not read an install path from argv or env.
+# Set this to the final fixed system directory. Every path component, the
+# launcher, and the helper must be root-owned and not group/world-writable.
 AXYRON_COMPUTE_INSTALL_DIR ?= /usr/local/lib/axyron-compute-node-agent
 OPENSSL_CFLAGS ?= $(shell pkg-config --cflags openssl)
 OPENSSL_LIBS ?= $(shell pkg-config --libs openssl)
