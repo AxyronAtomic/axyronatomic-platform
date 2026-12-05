@@ -65,7 +65,6 @@ function quotaExceeded() { throw new ModelEngineQuotaError("free_quota_exceeded"
  * Limits are snapshotted when a bucket is first created; changing policy applies to the next window.
  */
 export async function reserveModelEngineQuota(input: ModelEngineQuotaRequest): Promise<ModelEngineQuotaReservation> {
-  validateRequest(input);
   const { start, end, now, expiresAt } = validateRequest(input);
   const reservationId = randomUUID();
   const scopes = [
@@ -102,13 +101,22 @@ export async function reserveModelEngineQuota(input: ModelEngineQuotaRequest): P
             Number(bucket.used_input_tokens) + Number(bucket.reserved_input_tokens) + input.inputTokens > Number(bucket.max_input_tokens) ||
             Number(bucket.used_output_tokens) + Number(bucket.reserved_output_tokens) + input.outputTokens > Number(bucket.max_output_tokens)) quotaExceeded();
       }
-      await client.query(
+      const inserted = await client.query(
         `INSERT INTO model_engine_quota_reservations
          (id,user_id,provider_id,model_id,idempotency_key,status,requested_input_tokens,requested_output_tokens,expires_at,created_at,updated_at)
-         VALUES($1,$2,$3,$4,$5,'reserved',$6,$7,$8,$9,$9)`,
+         VALUES($1,$2,$3,$4,$5,'reserved',$6,$7,$8,$9,$9)
+         ON CONFLICT(user_id,idempotency_key) DO NOTHING RETURNING id`,
         [reservationId, input.userId, input.providerId, input.modelId, input.idempotencyKey,
           input.inputTokens, input.outputTokens, expiresAt, now],
       );
+      if (inserted.rowCount !== 1) {
+        const concurrent = await client.query(
+          "SELECT * FROM model_engine_quota_reservations WHERE user_id=$1 AND idempotency_key=$2",
+          [input.userId, input.idempotencyKey],
+        );
+        if (!concurrent.rows[0]) throw new ModelEngineQuotaError("quota_idempotency_conflict");
+        return ensureSameRequest(concurrent.rows[0], input);
+      }
       for (const bucket of locked.rows) {
         await client.query(
           `UPDATE model_engine_quota_buckets SET reserved_requests=reserved_requests+1,
