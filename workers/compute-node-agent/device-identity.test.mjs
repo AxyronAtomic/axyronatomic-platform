@@ -34,11 +34,7 @@ test("device payload signatures verify with the published Ed25519 key", async (t
   const payload = { challengeId: "challenge-123", nonce: "nonce-value", issuedAt: "2026-12-05T00:00:00.000Z" };
   const signed = await signDevicePayload(payload, { directory });
   const publicKey = createPublicKey(identity.publicKeyPem);
-  const bytes = Buffer.from("AXYRON-COMPUTE-DEVICE-IDENTITY-V1\\n" + JSON.stringify({
-    challengeId: payload.challengeId,
-    issuedAt: payload.issuedAt,
-    nonce: payload.nonce,
-  }), "utf8");
+  const bytes = Buffer.from("AXYRON-COMPUTE-DEVICE-IDENTITY-V1\n" + '{"challengeId":"challenge-123","issuedAt":"2026-12-05T00:00:00.000Z","nonce":"nonce-value"}', "utf8");
   assert.equal(verify(null, bytes, publicKey, Buffer.from(signed.signatureBase64Url, "base64url")), true);
   assert.equal(signed.fingerprintSha256, identity.fingerprintSha256);
 });
