@@ -11,7 +11,7 @@ if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
   echo "must_run_as_root" >&2
   exit 77
 fi
-for tool in mv stat; do
+for tool in mv stat cat; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'required_tool_missing:%s\n' "$tool" >&2; exit 69; }
 done
 
