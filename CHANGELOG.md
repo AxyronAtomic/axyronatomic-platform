@@ -107,3 +107,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - Compute Node Agent: nuevo comando `job-state-inspect` para validar el journal local en modo estrictamente read-only, sin crear locks ni modificar estado. La recuperación de trust anchor sigue excluyendo restauraciones antiguas que puedan reintroducir claves revocadas.
 
 - Compute Node Agent: el journal rechaza eventId duplicados durante reconstrucción e inspección read-only; se añadió cobertura de regresión para un journal manipulado con hash posterior recalculado. Prueba añadida, no ejecutada.
+
+- Compute Node Agent: añadidas regresiones para el inspector read-only: directorio ausente sin creación de estado y journal válido sin lock. No ejecutadas.
