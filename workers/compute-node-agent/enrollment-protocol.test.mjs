@@ -21,7 +21,7 @@ async function temporaryDirectory(t) {
 function challenge(overrides = {}) {
   return {
     challengeId: "f47ac10b-58cc-4372-a567-0e02b2c3d479",
-    nonce: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG",
+    nonce: Buffer.alloc(32, 7).toString("base64url"),
     issuedAt: new Date(NOW - 1000).toISOString(),
     expiresAt: new Date(NOW + 120000).toISOString(),
     audience: "axyron-compute-enrollment-v1",
@@ -46,7 +46,7 @@ test("enrollment proof rejects challenge substitution and signature tampering", 
   await getDeviceIdentityStatus({ directory, createIfMissing: true });
   const serverChallenge = challenge();
   const proof = await createDeviceEnrollmentProof(serverChallenge, { directory, now: NOW });
-  const substituted = challenge({ nonce: "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG" });
+  const substituted = challenge({ nonce: Buffer.alloc(32, 8).toString("base64url") });
   assert.equal(verifyDeviceEnrollmentProof({ challenge: substituted, proof, now: NOW }).verified, false);
   const tampered = { ...proof, signatureBase64Url: "A".repeat(86) };
   assert.equal(verifyDeviceEnrollmentProof({ challenge: serverChallenge, proof: tampered, now: NOW }).verified, false);
@@ -61,6 +61,18 @@ test("enrollment rejects expired, overlong, malformed and extra-field challenges
   await assert.rejects(createDeviceEnrollmentProof(overlong, { directory, now: NOW }), /expired_or_out_of_window/);
   const malformed = challenge({ unexpected: true });
   await assert.rejects(createDeviceEnrollmentProof(malformed, { directory, now: NOW }), /challenge_invalid/);
+  for (const nonce of [
+    "A".repeat(42),
+    "A".repeat(44),
+    "A".repeat(42) + "B",
+    "A".repeat(43) + "=",
+    "A".repeat(42) + "+",
+  ]) {
+    await assert.rejects(
+      createDeviceEnrollmentProof(challenge({ nonce }), { directory, now: NOW }),
+      /challenge_invalid/,
+    );
+  }
 });
 
 test("server verifier fails closed for malformed proof and challenge replay remains a server responsibility", async (t) => {
