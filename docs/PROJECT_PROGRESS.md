@@ -1,3 +1,14 @@
+## Correcciones de regresiones y validación CI — 2026-12-05
+
+- Se corrigió la propagación de respuestas del middleware de autenticación Core para que los bearer revocados devuelvan 401 en vez de provocar un 500.
+- Se corrigió el trigger SQLite del ledger para permitir débitos administrativos firmados (`adjust_admin`) sin permitir importes negativos en otros tipos de movimiento.
+- Se bloqueó la asignación manual de suscripciones anuales sin factura pagada; el endpoint devuelve 409 con `annual_subscription_requires_paid_invoice`.
+- Se actualizaron pruebas de ciclo de suscripción, liquidación anual QvaPay y aislamiento de CORS para que comprueben el comportamiento actual y no dependan del rate limiter de producción.
+- CI #5787, commit `15a70af1818536743528e477c69e0810cfc12b2a`: job completo en SUCCESS. Pasaron edge import guard, typecheck, tests, build del workspace, Cloudflare Workers bundle dry run e integración PostgreSQL real. Los logs registran 800 ejecuciones de tests sumadas entre los comandos/workspaces, con 0 fallos y 0 skips; esta cifra es el total de ejecuciones reportadas, no un recuento de casos únicos.
+- Security #4021: auditoría npm y generación/subida de SBOM CycloneDX terminaron en SUCCESS. El job de Gitleaks seguía ejecutando el escaneo del historial completo al actualizar este registro; el job general de seguridad permanece IN_PROGRESS y no se declara aprobado.
+- No se desplegaron estos cambios de regresión en Railway. La validación CI no equivale a una validación funcional de producción.
+- La carrera de corrección de regresiones queda pendiente de cerrar hasta que Gitleaks termine sin hallazgos bloqueantes. No se aumenta el porcentaje de progreso mientras el gate de seguridad siga abierto.
+
 ## Corrección del worker de créditos anuales y diagnóstico de CI — 2026-12-05
 
 - Se corrigió la consulta de candidatos PostgreSQL: `SELECT DISTINCT` ahora incluye `s.current_period_end`, que también se usa en `ORDER BY`.
