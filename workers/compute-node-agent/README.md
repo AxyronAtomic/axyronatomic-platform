@@ -142,3 +142,5 @@ The target stages the CLI, native abort-only helper, and descriptor-bound bootst
 **This output is unsigned.** Building a `.deb` is not signing it. Do not distribute or install it as a trusted release. Production distribution still requires a signed APT repository (InRelease/Release metadata and package hashes authenticated by an independently managed repository key), protected signing-key operations, release provenance, and installation only through an authenticated package-manager trust configuration. A local `dpkg -i` of an unsigned file does not establish the required trust chain.
 
 The target has not been executed or validated on Debian/Ubuntu. It is packaging scaffolding, not a production installer. The bootstrap still launches only the abort-only helper and is not connected to remote jobs.
+
+The Debian target compiles a distinct `bin/axyron-compute-bootstrap-deb` with `/usr/lib/axyron-compute-node-agent` embedded. It does not reuse the developer bootstrap binary, preventing a previously built `/usr/local/lib/...` launcher from being silently staged into the Debian package. The target creates its output directory but remains unexecuted and unsigned.
