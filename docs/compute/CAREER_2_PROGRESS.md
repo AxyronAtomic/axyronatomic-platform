@@ -109,3 +109,5 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-37 | Declarar dependencia runtime de OpenSSL para bootstrap Debian | packaging/debian/control.in, README.md | El paquete declara `libssl3 | libssl3t64` además de Node.js 20+, cubriendo los nombres habituales de OpenSSL 3 en Debian-family. Debe confirmarse contra las distribuciones objetivo al generar e instalar el paquete; no se ejecutó el empaquetado. |
 
+
+| C2-38 | Configuración cliente APT con fingerprint independiente | `packaging/debian/configure-apt-client.sh`, `README.md` | Añade bootstrap local de confianza APT: exige HTTPS, clave ASCII-armored local, fingerprint primario completo verificado independientemente, keyring dedicado y fuente `signed-by`. No descarga claves, ejecuta `apt update`, instala paquetes ni habilita servicios. Código y documentación no ejecutados; integración Debian real pendiente. |
