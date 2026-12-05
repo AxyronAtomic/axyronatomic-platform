@@ -62,3 +62,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - El puente del start gate Linux ahora verifica después del aborto que el proceso hijo original ya no existe, comparando PID y `starttime` de `/proc` para distinguir la reutilización legítima del PID. Si el proceso original sigue presente o la evidencia no puede leerse, falla cerrado. Se añadieron pruebas unitarias, no ejecutadas; no se habilitó ejecución de workloads.
 
 - Se corrigió la validación decimal del `starttime` capturado por el puente nativo y se añadió un caso de prueba para valores malformados (tests no ejecutados). El helper Linux ahora usa `read(2)` con reintento correcto ante `EINTR`; EOF, entrada o error continúan terminando en aborto. El helper no fue compilado ni ejecutado.
+
+- El `Makefile` del helper Linux separa los flags obligatorios de hardening de `CFLAGS` y `LDFLAGS` del entorno, evitando que overrides ordinarios eliminen silenciosamente stack protector, FORTIFY, PIE, no-common y RELRO/NOW. No se compiló el helper.
