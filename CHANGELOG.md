@@ -11,7 +11,7 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Se conserva la política vigente de GPU.ai y las autorizaciones independientes de entrenamiento, evaluación y publicación.
 - La documentación técnica de inferencia refleja el fencing de claim token en las transacciones de settlement/release; la matriz end-to-end sigue pendiente de ejecución.
 
-## Fuente de verdad
+## Carrera 2 — AXYRON Compute Node Agent (corte parcial, 2026-12-05)\n\n- Se añadió el workspace local de perfilado y política opt-in en `workers/compute-node-agent`.\n- El agente permanece desactivado por defecto; la activación requiere consentimiento explícito y puede deshabilitarse/revocarse localmente.\n- Se añadieron pruebas de política y perfilado, no ejecutadas. El cliente aún no se conecta al Controller ni ejecuta trabajos; ver `docs/compute/CAREER_2_PROGRESS.md`.\n- Sin cambios al worker GPU.ai, GPU Bridge, ledger comercial, backend, base de datos o frontend.\n- Sin tests/build/typecheck, CI/Actions ni despliegue.\n\n## Fuente de verdad
 
 - Código y migraciones para comportamiento implementado.
 - Tests y CI asociados al commit para resultados de validación.
