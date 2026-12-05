@@ -6,6 +6,7 @@ import { createCgroupResourceManager } from "./cgroup-resource-manager.mjs";
 import { createLocalJobStateStore } from "./job-state-store.mjs";
 import { readFile } from "node:fs/promises";
 import { provisionRuntimeTrustAnchor, loadRuntimeTrustAnchor, RUNTIME_TRUST_PATH } from "./runtime-trust-store.mjs";
+import { verifyConfiguredRuntimeBinary } from "./runtime-trust-verifier.mjs";
 
 function usage() {
   console.log([
@@ -20,6 +21,8 @@ function usage() {
     "  trust-init --public-key-file <pem> --fingerprint <sha256> --confirm-fingerprint <sha256>",
     "                          Provision the local runtime registry key after out-of-band fingerprint verification",
     "  trust-status             Show whether a protected local runtime trust anchor is provisioned",
+    "  runtime-trust-check --manifest-file <json> --runtime-path <local-path>",
+    "                          Verify signed runtime metadata and local binary bytes; never executes",
     "  consent --accept        Record explicit contributor consent",
     "  consent --revoke        Revoke consent and disable contribution locally",
     "  enable                  Enable local contribution after consent",
@@ -42,7 +45,7 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === "help" || command === "--help") return usage();
 
-  if (command === "trust-status") {
+  if (command === "runtime-trust-check") {\n    const valueFor = (flag) => {\n      const index = args.indexOf(flag);\n      if (index === -1 || !args[index + 1] || args[index + 1].startsWith("--")) throw new Error(`missing_${flag.slice(2).replaceAll("-", "_")}`);\n      return args[index + 1];\n    };\n    if (args.length !== 4 || args.filter((arg) => arg.startsWith("--")).length !== 2) throw new Error("invalid_runtime_trust_check_arguments");\n    const manifestJson = await readFile(valueFor("--manifest-file"), { encoding: "utf8" });\n    if (Buffer.byteLength(manifestJson, "utf8") > 8 * 1024) throw new Error("runtime_manifest_too_large");\n    const result = await verifyConfiguredRuntimeBinary(manifestJson, { executablePath: valueFor("--runtime-path") });\n    console.log(JSON.stringify(result, null, 2));\n    if (!result.verified) process.exitCode = 1;\n    return;\n  }\n\n  if (command === "trust-status") {
     const anchor = await loadRuntimeTrustAnchor();
     console.log(JSON.stringify({
       ...anchor,
@@ -67,7 +70,7 @@ async function main() {
     for (const arg of args) {
       if (arg.startsWith("--") && !allowed.has(arg)) throw new Error("unknown_trust_init_option");
     }
-    const keyPath = valueFor("--public-key-file");
+    if (args.length !== 6) throw new Error("invalid_trust_init_arguments");\n    const keyPath = valueFor("--public-key-file");
     const fingerprint = valueFor("--fingerprint");
     const confirmation = valueFor("--confirm-fingerprint");
     const publicKeyPem = await readFile(keyPath, { encoding: "utf8" });
