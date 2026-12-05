@@ -15,7 +15,7 @@ if [[ \${EUID:-$(id -u)} -ne 0 ]]; then
   echo "must_run_as_root" >&2
   exit 77
 fi
-for tool in dpkg dpkg-query stat readlink; do
+for tool in dpkg dpkg-query stat; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'required_tool_missing:%s\n' "$tool" >&2; exit 69; }
 done
 
@@ -29,6 +29,11 @@ architecture="$(dpkg-query -W -f='\${Architecture}' "$PACKAGE")"
 printf 'package=%s\nversion=%s\narchitecture=%s\n' "$PACKAGE" "$version" "$architecture"
 
 # dpkg -V checks the package's recorded file digests where available.
+md5_manifest="/var/lib/dpkg/info/${PACKAGE}.md5sums"
+[[ -s "$md5_manifest" && -f "$md5_manifest" && ! -L "$md5_manifest" ]] || {
+  echo "package_md5_manifest_missing_or_invalid" >&2
+  exit 71
+}
 verification="$(dpkg -V "$PACKAGE")"
 if [[ -n "$verification" ]]; then
   printf 'dpkg_verification_mismatch:\n%s\n' "$verification" >&2
@@ -45,7 +50,7 @@ while IFS= read -r file; do
 done < <(dpkg-query -L "$PACKAGE")
 
 # The fixed installation tree must not be redirected through symlinks.
-for directory in /usr /usr/lib "$ROOT" "$ROOT/src"; do
+for directory in /usr /usr/bin /usr/lib "$ROOT" "$ROOT/src"; do
   [[ -d "$directory" && ! -L "$directory" ]] || {
     printf 'unsafe_or_missing_directory:%s\n' "$directory" >&2
     exit 73
