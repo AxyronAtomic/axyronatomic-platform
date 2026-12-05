@@ -105,3 +105,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - Compute Node Agent: endurecimiento del diario local de trabajos con validación de directorio canónico, rechazo de hardlinks, comprobación de identidad del journal y sincronización de entradas del directorio. La verificación ACL nativa Windows y las pruebas operativas siguen pendientes.
 
 - Compute Node Agent: nuevo comando `job-state-inspect` para validar el journal local en modo estrictamente read-only, sin crear locks ni modificar estado. La recuperación de trust anchor sigue excluyendo restauraciones antiguas que puedan reintroducir claves revocadas.
+
+- Compute Node Agent: el journal rechaza eventId duplicados durante reconstrucción e inspección read-only; se añadió cobertura de regresión para un journal manipulado con hash posterior recalculado. Prueba añadida, no ejecutada.
