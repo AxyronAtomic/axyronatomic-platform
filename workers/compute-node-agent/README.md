@@ -263,3 +263,6 @@ sudo bash packaging/debian/inspect-package-recovery.sh
 It reports the package's exact dpkg state, the system-wide `dpkg --audit` findings, and an APT `-s -f install` dependency-repair simulation. It never runs `dpkg --configure -a`, `apt-get --fix-broken`, reinstall, downgrade, removal, service activation or node enrollment. A non-zero exit means at least one diagnostic command failed; preserve its output rather than interpreting it as a clean state.
 
 If dpkg reports an unpacked or half-configured package, inspect the maintainer-script state and the full APT simulation before authorizing a separate repair. Do not run a broad repair command blindly: it can configure or alter packages beyond this agent. This diagnostic does not automatically restore files or roll back data, and it has not been executed or fault-injection tested on Debian/Ubuntu.
+
+
+The exact-version helper also fails closed if dpkg reports an incomplete package state. Before applying an update, it inspects APT's simulated action records and refuses the transaction if any install/configure/remove/purge action targets a package other than `axyron-compute-node-agent`. This avoids using an agent update as an implicit system-wide dependency repair. This parser and the APT behavior must still be validated against supported Debian/Ubuntu releases; no shell or package tests have been run.
