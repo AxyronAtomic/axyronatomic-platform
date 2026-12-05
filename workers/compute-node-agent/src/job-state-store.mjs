@@ -362,8 +362,8 @@ export async function inspectLocalJobState({ directory = DEFAULT_DIRECTORY } = {
       || Buffer.byteLength(raw, "utf8") !== opened.size) {
       fail("compute_state_log_changed_during_read");
     }
-    if (raw.length > 0 && !raw.endsWith("\\n")) fail("compute_state_log_truncated");
-    const lines = raw.length ? raw.slice(0, -1).split("\\n") : [];
+    if (raw.length > 0 && !raw.endsWith("\n")) fail("compute_state_log_truncated");
+    const lines = raw.length ? raw.slice(0, -1).split("\n") : [];
     if (lines.length > MAX_EVENTS) fail("compute_state_event_limit_reached");
     const jobs = new Map();
     const nonces = new Set();
