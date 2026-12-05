@@ -237,3 +237,16 @@ sudo bash packaging/debian/axyron-compute-package-version.sh --version 0.1.0 --a
 For package rollback, use the exact previously installed Debian version with the same command. The helper detects a lower target version and adds APT's explicit `--allow-downgrades` flag, but only in `--apply` mode. It refreshes APT indexes, simulates the exact version change, then installs only that version with `--no-remove` and without recommended packages; it verifies the installed version afterward. APT's repository signature and Release expiry checks are not disabled. The script does not enable/start a service or enroll a node.
 
 This is a package-file rollback only. It cannot reverse future database/state migrations, remote node enrollment, jobs already running, or external side effects; those require separately versioned migration and recovery procedures. It has not been executed or fault-injection tested on Debian/Ubuntu. Do not treat a successful dpkg downgrade as proof that application data or runtime state has been rolled back.
+
+
+### Verify an installed Debian package
+
+After installing the package from the authenticated APT repository, an administrator can run a read-only integrity check:
+
+```sh
+sudo bash packaging/debian/verify-installed-package.sh
+```
+
+The package build now embeds a `DEBIAN/md5sums` manifest for its installed files. The verifier requires dpkg to report the package fully installed, requires that manifest, runs `dpkg -V`, checks that all package-listed paths exist, and checks root ownership plus non-group/world-writable permissions on the fixed installation tree and critical executables. It does not start services, enroll the node, execute the bootstrap, or repair files. If verification fails, preserve the output and reinstall only after reviewing the exact authenticated package version with the version-transaction helper.
+
+MD5 is used here only for local accidental/tamper-change detection against the package's installed dpkg metadata; it is not a cryptographic publisher-authentication mechanism. Publisher authenticity remains the responsibility of the independently trusted APT signing key and signed Release metadata. An attacker with root access can replace both files and local package metadata, so this check cannot prove integrity against a compromised root account.
