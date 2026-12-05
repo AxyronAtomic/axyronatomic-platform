@@ -59,6 +59,7 @@ test("enrollment proof rejects challenge substitution and signature tampering", 
 test("enrollment rejects expired, overlong, malformed and extra-field challenges", async (t) => {
   const directory = await temporaryDirectory(t);
   await getDeviceIdentityStatus({ directory, createIfMissing: true });
+  await acceptConsent();
   const expired = challenge({ expiresAt: new Date(NOW - 1).toISOString() });
   await assert.rejects(createDeviceEnrollmentProof(expired, { directory, now: NOW }), /expired_or_out_of_window/);
   const overlong = challenge({ expiresAt: new Date(NOW + 6 * 60 * 1000).toISOString() });
