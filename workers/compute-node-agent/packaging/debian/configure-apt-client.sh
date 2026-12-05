@@ -52,18 +52,67 @@ done
 
 tmp_key="$(mktemp "$keyring_dir/.axyron-keyring.XXXXXX")"
 tmp_source="$(mktemp "$source_dir/.axyron-source.XXXXXX")"
-cleanup() { rm -f -- "$tmp_key" "$tmp_source"; }
+backup_key=""
+backup_source=""
+had_keyring=0
+had_source=0
+committed=0
+
+rollback() {
+  local failed=0
+  if (( committed == 0 )); then
+    if (( had_keyring == 1 )); then
+      mv -f -- "$backup_key" "$keyring" || failed=1
+      backup_key=""
+    else
+      rm -f -- "$keyring" || failed=1
+    fi
+    if (( had_source == 1 )); then
+      mv -f -- "$backup_source" "$source_file" || failed=1
+      backup_source=""
+    else
+      rm -f -- "$source_file" || failed=1
+    fi
+  fi
+  if (( failed != 0 )); then
+    echo "apt_configuration_rollback_failed_manual_recovery_required" >&2
+    return 1
+  fi
+}
+
+cleanup() {
+  local status=$?
+  if (( committed == 0 )); then
+    rollback || status=1
+  fi
+  rm -f -- "${tmp_key:-}" "${tmp_source:-}" "${backup_key:-}" "${backup_source:-}"
+  exit "$status"
+}
 trap cleanup EXIT
+
 gpg --batch --yes --dearmor --output "$tmp_key" "$AXYRON_APT_KEY_FILE"
 chmod 0644 "$tmp_key"
-printf 'deb [arch=%s signed-by=%s] %s %s %s\n' \
-  "$AXYRON_APT_ARCHITECTURE" "$keyring" "$AXYRON_APT_REPOSITORY_URL" \
+printf 'deb [arch=%s signed-by=%s] %s %s %s\\n' \\
+  "$AXYRON_APT_ARCHITECTURE" "$keyring" "$AXYRON_APT_REPOSITORY_URL" \\
   "$AXYRON_APT_DISTRIBUTION" "$AXYRON_APT_COMPONENT" > "$tmp_source"
 chmod 0644 "$tmp_source"
+
+if [[ -e "$keyring" ]]; then
+  had_keyring=1
+  backup_key="$(mktemp "$keyring_dir/.axyron-keyring-backup.XXXXXX")"
+  cp -p -- "$keyring" "$backup_key"
+fi
+if [[ -e "$source_file" ]]; then
+  had_source=1
+  backup_source="$(mktemp "$source_dir/.axyron-source-backup.XXXXXX")"
+  cp -p -- "$source_file" "$backup_source"
+fi
+
+# Both staged files are on the same filesystems as their destinations.
+# If the second replacement fails, EXIT cleanup restores the original pair.
 install -o root -g root -m 0644 "$tmp_key" "$keyring"
 install -o root -g root -m 0644 "$tmp_source" "$source_file"
-trap - EXIT
-rm -f -- "$tmp_key" "$tmp_source"
+committed=1
 
 printf 'apt_repository_trust_configured\n'
 printf 'key_fingerprint=%s\n' "$fingerprint"
