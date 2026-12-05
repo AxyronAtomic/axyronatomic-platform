@@ -16,8 +16,8 @@
 
 - No hay enrolamiento con Controller, certificados de dispositivo ni revocación remota: requiere endpoints y registro de Carrera 3.
 - No hay heartbeat, polling, recepción de trabajos ni transporte de resultados.
-- No hay runtime sandboxed ni aislamiento de procesos.
-- Los límites GPU/temperatura/ancho de banda se guardan como preferencias, pero todavía no se aplican a un runtime.
+- No hay runtime sandboxed ni aislamiento de procesos. Se añadió diagnóstico de capacidades de aislamiento por plataforma, pero no declara ninguna plataforma aislada ni permite lanzar procesos.
+- La agenda y telemetría GPU se evalúan en una compuerta local de admisión. No hay throttling GPU, watchdog térmico continuo ni control de ancho de banda; la compuerta mantiene todo lanzamiento bloqueado.
 - En Windows, el archivo hereda las ACL del directorio de perfil; esta entrega no establece ACL explícitas ni debe interpretarse como endurecimiento de permisos de Windows.
 - No se implementan servicios Windows, daemon Linux/macOS, auto-update ni instalador firmado.
 - No se afirma soporte GPU universal; la detección depende de utilidades y controladores locales.
@@ -33,6 +33,7 @@
 | C2-04 | Preferencias locales validadas | src/local-policy.mjs | Parcial; enforcement pendiente |
 | C2-05 | Instalación per-user Windows/Linux | install.ps1, install.sh | Añadidos; no ejecutados en SO destino |
 | C2-06 | Cliente conectado al Controller | Sin endpoints Controller | Bloqueado por Carrera 3 |
-| C2-07 | Ejecución aislada y control de recursos | No implementado | Pendiente |
+| C2-07 | Diagnóstico de aislamiento y compuerta fail-closed | src/runtime-readiness.mjs, runtime-check | Parcial; no ejecuta ni aísla procesos |
+| C2-08 | Enforcement real de GPU/temperatura/ancho de banda | Sin runtime supervisor | Pendiente |
 
 No se aumenta el progreso global ni se marca Carrera 2 como terminada con este corte.

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { collectHardwareProfile } from "./hardware-profile.mjs";
+import { detectIsolationCapabilities, evaluateRuntimeAdmission } from "./runtime-readiness.mjs";
 import { CONFIG_PATH, loadPolicy, acceptConsent, revokeConsent, updateLocalPolicy } from "./local-policy.mjs";
 
 function usage() {
@@ -9,6 +10,7 @@ function usage() {
     "Commands:",
     "  profile                 Detect local CPU, memory, OS and supported GPU metadata",
     "  status                  Show local consent and policy state",
+    "  runtime-check           Check local policy and sandbox readiness (never launches jobs)",
     "  consent --accept        Record explicit contributor consent",
     "  consent --revoke        Revoke consent and disable contribution locally",
     "  enable                  Enable local contribution after consent",
@@ -33,6 +35,22 @@ async function main() {
 
   if (command === "profile") {
     console.log(JSON.stringify(await collectHardwareProfile(), null, 2));
+    return;
+  }
+
+  if (command === "runtime-check") {
+    const [policy, hardwareProfile, isolation] = await Promise.all([
+      loadPolicy(),
+      collectHardwareProfile(),
+      detectIsolationCapabilities(),
+    ]);
+    const admission = evaluateRuntimeAdmission({ policy, hardwareProfile });
+    console.log(JSON.stringify({
+      launchAllowed: false,
+      admission,
+      isolation,
+      note: "This command is diagnostic only. No process, model or remote job is launched.",
+    }, null, 2));
     return;
   }
 

@@ -22,15 +22,21 @@ From the monorepo root: npm run profile --workspace=@axyron/compute-node-agent; 
 
 The default policy is disabled. Explicit consent is required before local contribution can be enabled. Revoking consent disables the local opt-in. Configuration is stored under the user's config directory; set AXYRON_COMPUTE_CONFIG_DIR to override it.
 
+## Runtime readiness and security boundary
+
+Run `node src/cli.mjs runtime-check` to inspect local opt-in, schedule, GPU telemetry and isolation prerequisites. This is a diagnostic gate only: it never launches a process, model or job. The result always reports `launchAllowed: false` until an audited executor and enforceable resource controls exist.
+
+Linux readiness reports whether bubblewrap and cgroup v2 are visible; filesystem writability is only a coarse signal and does not prove delegated controller ownership. Windows requires a native Job Object/AppContainer helper that is not bundled. macOS is deliberately unsupported because `sandbox-exec` is deprecated. No platform is currently declared isolated.
+
 ## Security boundary and limitations
 
 - Hardware profiling uses fixed argument lists, timeouts and bounded output; it does not invoke a shell.
 - Hostnames, serial numbers, MAC addresses and device identifiers are omitted from the profile.
 - The agent does not accept remote commands, download code, install drivers, load models or execute inference jobs.
-- Resource limits are stored as preferences only; they are not enforced against a runtime yet.
+- GPU utilization and temperature are checked at admission when telemetry exists, but there is no live watchdog, GPU throttle or bandwidth enforcement. Missing GPU telemetry blocks admission. The diagnostic explicitly reports these gaps and never launches work.
 - Policy reads reject oversized files and, where supported by the OS, avoid following symbolic links. Temporary writes use exclusive random filenames and atomic replacement.
 - Windows ACLs are inherited from the profile directory and are not explicitly hardened by this release.
-- Controller enrollment, device certificates, heartbeat, scheduler polling and job protocol depend on Carrera 3 and do not exist here.
+- No process executor, namespace/seccomp profile, cgroup manager, Windows native sandbox helper or macOS isolation backend exists. Controller enrollment, device certificates, heartbeat, scheduler polling and job protocol depend on Carrera 3 and do not exist here.
 - Windows adapter VRAM may be unavailable or capped by legacy WMI; it is informational only.
 - GPU temperature/utilization are reported only when vendor utilities expose them. Missing telemetry is null, never fabricated.
 - These scripts are unsigned and are not production installers or auto-update mechanisms.

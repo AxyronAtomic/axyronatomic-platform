@@ -18,6 +18,7 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Se añadieron pruebas de política y perfilado, no ejecutadas, e instaladores per-user iniciales para Windows y Linux. El cliente aún no se conecta al Controller ni ejecuta trabajos; ver `docs/compute/CAREER_2_PROGRESS.md`.
 - Sin cambios al worker GPU.ai, GPU Bridge, ledger comercial, backend, base de datos o frontend.
 - Se endureció la persistencia local: validación estructural, tamaño máximo, protección contra symlink cuando está soportada, escritura temporal exclusiva/aleatoria y permisos POSIX.
+- Se añadió `runtime-check` como diagnóstico fail-closed de agenda, telemetría y prerrequisitos de aislamiento. No ejecuta trabajos y mantiene los lanzamientos bloqueados; el throttling GPU, watchdog térmico, bandwidth enforcement y sandbox executor siguen pendientes.
 
 ## Fuente de verdad
 
