@@ -1,7 +1,7 @@
 import { createHash, createPublicKey, randomBytes, randomUUID, timingSafeEqual, verify } from "node:crypto";
 import { Hono } from "hono";
 import type { Authed } from "../middleware/auth.ts";
-import { requireAuth } from "../middleware/auth.ts";
+import { requireAuth, requirePermission } from "../middleware/auth.ts";
 import { getPg, isPostgresRuntime, state } from "../lib/state.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
 
@@ -280,5 +280,67 @@ computeEnrollment.post("/nodes/:id/revoke", async (c) => {
   } catch (error: any) {
     if (error?.message === "compute_node_not_found_or_revoked") return c.json({ ok: false, error: error.message }, 404);
     return c.json({ ok: false, error: "compute_node_revoke_unavailable" }, 503);
+  }
+});
+
+computeEnrollment.post("/admin/nodes/:id/status", requirePermission("admin:write"), async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ ok: false, error: "invalid_node_id" }, 400);
+  const bodyResult = await readJsonBodySafe(c);
+  if (!bodyResult.ok) return c.json({ ok: false, error: bodyResult.error }, 400);
+  const body = bodyResult.data as { status?: unknown; reason?: unknown } | null;
+  const target = body?.status;
+  if (target !== "approved" && target !== "suspended" && target !== "revoked") {
+    return c.json({ ok: false, error: "invalid_compute_node_status" }, 400);
+  }
+  const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+  if (reason.length < 3 || reason.length > 500) return c.json({ ok: false, error: "compute_node_reason_required" }, 400);
+  const actor = c.get("user");
+  const now = Date.now();
+  const eventType = target;
+  const allowedFrom = target === "approved" ? ["pending", "suspended"] : target === "suspended" ? ["approved"] : ["pending", "approved", "suspended"];
+  if (isPostgresRuntime()) {
+    const client = await getPg().connect();
+    try {
+      await client.query("BEGIN");
+      const selected = await client.query("SELECT id,status FROM compute_nodes WHERE id=$1 FOR UPDATE", [id]);
+      const existing = selected.rows[0];
+      if (!existing) { await client.query("ROLLBACK"); return c.json({ ok: false, error: "compute_node_not_found" }, 404); }
+      if (!allowedFrom.includes(existing.status)) { await client.query("ROLLBACK"); return c.json({ ok: false, error: "compute_node_transition_denied", currentStatus: existing.status }, 409); }
+      const updated = await client.query(
+        "UPDATE compute_nodes SET status=$1,revoked_at_ms=$2,revoke_reason=$3,updated_at_ms=$4 WHERE id=$5 RETURNING id,status",
+        [target,target === "revoked" ? now : null,target === "revoked" ? reason : null,now,id],
+      );
+      await client.query(
+        "INSERT INTO compute_node_events(id,node_id,actor_user_id,event_type,reason,metadata_json,created_at_ms) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)",
+        [randomUUID(),id,actor.id,eventType,reason,JSON.stringify({ previousStatus: existing.status, source: "admin" }),now],
+      );
+      await client.query("COMMIT");
+      return c.json({ ok: true, nodeId: id, status: updated.rows[0].status });
+    } catch {
+      await client.query("ROLLBACK").catch(() => {});
+      return c.json({ ok: false, error: "compute_node_admin_transition_unavailable" }, 503);
+    } finally { client.release(); }
+  }
+  try {
+    const result = state.sqlite.transaction(() => {
+      const existing = state.sqlite.prepare("SELECT id,status FROM compute_nodes WHERE id=?").get(id) as { id: string; status: string } | undefined;
+      if (!existing) throw Object.assign(new Error("compute_node_not_found"), { code: "not_found" });
+      if (!allowedFrom.includes(existing.status)) throw Object.assign(new Error("compute_node_transition_denied"), { code: "transition_denied", currentStatus: existing.status });
+      const updated = state.sqlite.prepare(
+        "UPDATE compute_nodes SET status=?,revoked_at_ms=?,revoke_reason=?,updated_at_ms=? WHERE id=? AND status=?",
+      ).run(target,target === "revoked" ? now : null,target === "revoked" ? reason : null,now,id,existing.status);
+      if (updated.changes !== 1) throw Object.assign(new Error("compute_node_transition_conflict"), { code: "transition_conflict" });
+      state.sqlite.prepare(
+        "INSERT INTO compute_node_events(id,node_id,actor_user_id,event_type,reason,metadata_json,created_at_ms) VALUES(?,?,?,?,?,?,?)",
+      ).run(randomUUID(),id,actor.id,eventType,reason,JSON.stringify({ previousStatus: existing.status, source: "admin" }),now);
+      return { id, status: target };
+    }).immediate();
+    return c.json({ ok: true, nodeId: result.id, status: result.status });
+  } catch (error: any) {
+    if (error?.code === "not_found") return c.json({ ok: false, error: "compute_node_not_found" }, 404);
+    if (error?.code === "transition_denied") return c.json({ ok: false, error: "compute_node_transition_denied", currentStatus: error.currentStatus }, 409);
+    if (error?.code === "transition_conflict") return c.json({ ok: false, error: "compute_node_transition_conflict" }, 409);
+    return c.json({ ok: false, error: "compute_node_admin_transition_unavailable" }, 503);
   }
 });
