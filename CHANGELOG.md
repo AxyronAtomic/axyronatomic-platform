@@ -123,3 +123,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - Added a short-lived, audience-bound Ed25519 device enrollment challenge/proof primitive and CLI command.
 - Added server-side cryptographic verification helper and regression tests for challenge substitution, tampering, expiry and strict schemas.
 - No Controller endpoint, persistent single-use nonce consumption, account binding, consent enforcement, remote heartbeat or job transport is included yet.
+
+- AXYRON Compute: añadidas migraciones PostgreSQL/SQLite y API autenticada para emitir challenges Ed25519 de cinco minutos, consumirlos atómicamente, registrar nodos pendientes, exigir aceptación de consentimiento de cuenta, listar nodos propios y revocarlos. Se añadieron pruebas de API. No se emiten credenciales de worker ni se habilita ejecución; consentimiento local firmado, aprobación administrativa, heartbeat, rotación y transporte siguen pendientes.
