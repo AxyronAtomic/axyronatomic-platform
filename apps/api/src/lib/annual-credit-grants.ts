@@ -30,8 +30,8 @@ export async function grantDueAnnualCredits(
   limit = 100,
 ): Promise<{ scanned: number; granted: number; deduped: number; skipped: number }> {
   const now = new Date(nowMs);
-  const candidates = await pool.query<{ id: string; user_id: string }>(
-    `SELECT DISTINCT s.id,s.user_id
+  const candidates = await pool.query<{ id: string; user_id: string; current_period_end: Date | string }>(
+    `SELECT DISTINCT s.id,s.user_id,s.current_period_end
      FROM subscriptions s
      JOIN plans p ON p.id=s.plan_id
      CROSS JOIN LATERAL generate_series(
