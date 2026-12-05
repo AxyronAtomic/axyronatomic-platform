@@ -58,9 +58,19 @@ function makeProof(challenge: any) {
     expiresAt: challenge.expiresAt,
     audience: challenge.audience,
     deviceFingerprintSha256: fingerprint,
+    consentAccepted: true,
+    consentPolicyVersion: CONSENT_POLICY_VERSION,
   };
   const signatureBase64Url = sign(null, Buffer.from(DOMAIN + canonicalJson(payload)), pair.privateKey).toString("base64url");
-  return { protocol: PROTOCOL, challengeId: challenge.challengeId, publicKeyPem, deviceFingerprintSha256: fingerprint, signatureBase64Url };
+  return {
+    protocol: PROTOCOL,
+    challengeId: challenge.challengeId,
+    publicKeyPem,
+    deviceFingerprintSha256: fingerprint,
+    signatureBase64Url,
+    consentAccepted: true,
+    consentPolicyVersion: CONSENT_POLICY_VERSION,
+  };
 }
 
 test("compute enrollment requires authentication and explicit account-owner consent", async () => {
