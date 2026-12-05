@@ -164,7 +164,7 @@ test("admin cannot bypass annual subscription credit allocation guard", async ()
   const planId = randomUUID();
   state.db.insert(plans).values({
     id: planId, name: "Annual guarded plan", priceCents: 19000, currency: "USD",
-    interval: "year", includedCredits: 1000, active: false, createdAt: new Date(),
+    interval: "year", includedCredits: 1000, active: true, contractable: true, createdAt: new Date(),
   }).run();
 
   const before = state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).all().length;
@@ -172,10 +172,11 @@ test("admin cannot bypass annual subscription credit allocation guard", async ()
     method: "POST", headers: u.h,
     body: JSON.stringify({ userId: u.userId, planId, status: "active", periodDays: 365 }),
   });
-  assert.equal(response.status, 201);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "annual_subscription_requires_paid_invoice");
   const after = state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).all().length;
-  assert.equal(after, before + 1, "annual assignment must create the subscription");
-  assert.equal(getBalance(state.db, u.userId), 1000, "annual assignment must allocate the plan's initial credit allowance");
+  assert.equal(after, before, "manual annual assignment must not create an unfunded subscription");
+  assert.equal(getBalance(state.db, u.userId), 0, "manual annual assignment must not mint upfront credits");
 });
 
 test("CORE license entitlement gates device registration and enforces device limits", async () => {
@@ -630,7 +631,7 @@ test("verified subscription invoice activates once and renewal advances one peri
   const headers = { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) };
   const paid = await app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw });
   assert.equal(paid.status, 200);
-  const created = state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).get();
+  const created = state.db.select().from(subscriptions).where(eq(subscriptions.planId, planId)).get();
   assert.ok(created);
   assert.equal(created?.status, "active");
   assert.equal(getBalance(state.db, u.userId), 40);
@@ -661,7 +662,7 @@ test("verified subscription invoice activates once and renewal advances one peri
 });
 
 
-test("QvaPay settlement rejects pending annual subscription invoices with upfront credits", async () => {
+test("QvaPay annual subscription settlement grants the first monthly allowance only", async () => {
   const u = await regLogin("annual-webhook-guard");
   const planId = randomUUID();
   state.db.insert(plans).values({
@@ -684,7 +685,7 @@ test("QvaPay settlement rejects pending annual subscription invoices with upfron
   });
   assert.equal(response.status, 200);
   assert.equal(state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get()?.status, "paid");
-  assert.equal(state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).all().length, 1);
+  assert.equal(state.db.select().from(subscriptions).where(eq(subscriptions.planId, planId)).all().length, 1);
   assert.equal(getBalance(state.db, u.userId), 500);
 });
 
