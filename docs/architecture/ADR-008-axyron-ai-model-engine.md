@@ -1,6 +1,6 @@
 # ADR-008 — AXYRON AI MODEL ENGINE: Free, BYOK and Premium Routing
 
-- **Status:** Accepted for implementation design; not yet implemented
+- **Status:** Accepted; Phase 1 contract package scaffold committed, provider/API integration still pending
 - **Date:** 2026-12-05
 - **Scope:** AXYRON ATOMIC Platform only
 - **Branch:** `main`
@@ -169,4 +169,4 @@ Credential material and provider authorization headers must never enter audit me
 
 ## Verification status
 
-This ADR is a design decision, not an implementation claim. At creation time, no source-code implementation, migration, provider credential validation, live model inference, test execution, CI run, or production deployment has been performed for the AI Model Engine.
+This ADR remains the design authority. Phase 1 has added `packages/ai-model-engine` with provider-neutral access-mode, model/catalog, capability, credential-reference, usage/receipt, error, adapter, registry, eligibility, and request-validation contracts. Contract-level test cases were added but have not been executed. No concrete provider adapter, API route integration, persistence/migration, credential encryption, shared quota accounting, live provider validation, live model inference, CI run, or production deployment has been performed. The existing NanoGPT path remains unchanged.
