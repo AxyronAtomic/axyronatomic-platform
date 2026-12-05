@@ -75,3 +75,7 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 | C2-25 | Hacer resistente a EINTR la lectura del canal de aborto nativo | `native/linux-start-gate.c` | Sustituye `getchar()` por `read(2)` con reintento EINTR; EOF, byte o error abortan. No compilado ni ejecutado |
 
 | C2-26 | Preservar hardening obligatorio del helper ante overrides de entorno | `Makefile` | Se separan flags obligatorios de `CFLAGS`/`LDFLAGS` configurables; no se compiló el helper |
+
+
+| C2-27 | Definir raíz de confianza y handoff nativo sin TOCTOU | docs/compute/SECURE_NATIVE_BOOTSTRAP.md | Contrato de diseño añadido: canal de bootstrap independiente, ejecución descriptor-bound, controles por SO, pruebas negativas y gates de producción. No hay launcher implementado ni ejecución autorizada; no satisface todavía el criterio funcional. |
+
