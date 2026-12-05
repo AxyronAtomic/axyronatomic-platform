@@ -68,3 +68,5 @@
 | C2-22 | Coordinar start gate, cgroup y aborto seguro desde Node.js | src/native-start-gate-bridge.mjs | Valida PID/PPID, adjunta hijo detenido, aborta/recolecta y verifica cgroup vacío; no lanza ni reanuda workload. No ejecutado en host Linux delegado |
 
 No se aumenta el progreso global ni se marca Carrera 2 como terminada con este corte.
+
+| C2-23 | Verificar que el hijo nativo exacto fue recolectado tras abortar | `src/native-start-gate-bridge.mjs`, `native-start-gate-bridge.test.mjs` | Comparación PID/starttime en `/proc`; rechaza proceso original aún presente y estados no verificables. Tests añadidos, no ejecutados |
