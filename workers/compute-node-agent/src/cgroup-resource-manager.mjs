@@ -49,6 +49,11 @@ async function writeControlFile(filePath, value) {
   } finally {
     await handle?.close();
   }
+  // A successful write call is not treated as proof that the kernel applied
+  // the requested ceiling. Read back each cgroup control before reporting it.
+  const applied = await readControlFile(filePath);
+  if (applied !== value) fail("compute_cgroup_limit_readback_mismatch:" + path.basename(filePath));
+  return applied;
 }
 
 async function readControlFile(filePath) {
@@ -128,8 +133,9 @@ export function createCgroupResourceManager({
       const childInfo = await lstat(childPath);
       if (!childInfo.isDirectory() || childInfo.isSymbolicLink()) fail("compute_cgroup_child_not_directory");
       if (childInfo.uid !== rootInfo.ownerUid) fail("compute_cgroup_child_wrong_owner");
+      const appliedLimits = {};
       for (const [file, value] of Object.entries(limits)) {
-        await writeControlFile(path.join(childPath, file), value);
+        appliedLimits[file] = await writeControlFile(path.join(childPath, file), value);
       }
       const populated = await readControlFile(path.join(childPath, "cgroup.events"));
       if (!/^populated\s+0(?:\s|$)/m.test(populated)) fail("compute_cgroup_child_not_empty_after_setup");
@@ -137,8 +143,9 @@ export function createCgroupResourceManager({
       return Object.freeze({
         jobId,
         cgroupName: directoryName,
-        limits,
+        limits: Object.freeze(appliedLimits),
         configured: true,
+        readbackVerified: true,
         processAttached: false,
         launchAllowed: false,
         path: childPath,
@@ -204,6 +211,7 @@ export function createCgroupResourceManager({
       terminatesProcesses: false,
       modifiesParentSubtreeControl: false,
       requiresExplicitDelegatedRoot: true,
+      verifiesLimitReadback: true,
       launchAllowed: false,
       note: "Creates resource-limited empty cgroups only. It does not attach or execute processes, provide GPU throttling, or establish a complete sandbox.",
     }),
