@@ -141,3 +141,13 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 | C2-50 | Rechazar replay de identificadores de evento del journal | `src/job-state-store.mjs`, `job-state-store.test.mjs` | La reconstrucción del estado y el inspector read-only mantienen un conjunto de eventId y rechazan duplicados aunque el registro posterior tenga una cadena hash recalculada. Se añadió prueba de regresión para apertura e inspección; no ejecutada por restricción vigente. |
 
 | C2-51 | Ampliar regresiones del inspector read-only | `job-state-store.test.mjs` | Añadidos casos para distinguir directorio ausente sin crearlo y verificar un journal válido sin adquirir lock. Pruebas añadidas, no ejecutadas. |
+
+
+## C2-52 — Identidad criptográfica local del dispositivo
+
+- Añadido almacén local Ed25519 para POSIX: creación exclusiva, clave privada PKCS#8, permisos de propietario, comprobación de propietario/enlaces/inodo, apertura sin seguir symlinks y registro JSON canónico acotado.
+- Añadida firma de payloads JSON canónicos con separación de dominio y límite de tamaño/profundidad; la CLI expone creación/consulta sin imprimir material privado.
+- Añadidos tests de persistencia, permisos, consistencia de clave y verificación de firma. **No ejecutados en este commit**.
+- Windows permanece bloqueado hasta implementar protección nativa DPAPI/CNG y ACL. La clave no está cifrada en reposo y no resiste compromiso del mismo usuario/root.
+- No hay todavía enrolamiento remoto, challenge de un solo uso del Controller, vinculación de propietario, autenticación mutua, certificados, rotación ni revocación del servidor. No se habilitan jobs remotos.
+- Estado: **parcial; no apto para producción**. La implementación local no acredita hardware ni la confiabilidad del nodo.
