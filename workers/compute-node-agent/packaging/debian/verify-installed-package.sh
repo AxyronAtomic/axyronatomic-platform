@@ -11,7 +11,7 @@ EXPECTED=(
   "$ROOT/src/cli.mjs"
 )
 
-if [[ \${EUID:-$(id -u)} -ne 0 ]]; then
+if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
   echo "must_run_as_root" >&2
   exit 77
 fi
@@ -19,13 +19,13 @@ for tool in dpkg dpkg-query stat; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'required_tool_missing:%s\n' "$tool" >&2; exit 69; }
 done
 
-status="$(dpkg-query -W -f='\${Status}' "$PACKAGE" 2>/dev/null || true)"
+status="$(dpkg-query -W -f='${Status}' "$PACKAGE" 2>/dev/null || true)"
 [[ "$status" == "install ok installed" ]] || {
   printf 'package_not_fully_installed:%s\n' "$status" >&2
   exit 70
 }
-version="$(dpkg-query -W -f='\${Version}' "$PACKAGE")"
-architecture="$(dpkg-query -W -f='\${Architecture}' "$PACKAGE")"
+version="$(dpkg-query -W -f='${Version}' "$PACKAGE")"
+architecture="$(dpkg-query -W -f='${Architecture}' "$PACKAGE")"
 printf 'package=%s\nversion=%s\narchitecture=%s\n' "$PACKAGE" "$version" "$architecture"
 
 # dpkg -V checks the package's recorded file digests where available.
@@ -61,7 +61,7 @@ for directory in /usr /usr/bin /usr/lib "$ROOT" "$ROOT/src"; do
   (( (8#$mode & 0022) == 0 )) || { printf 'directory_group_or_world_writable:%s\n' "$directory" >&2; exit 73; }
 done
 
-for file in "\${EXPECTED[@]}"; do
+for file in "${EXPECTED[@]}"; do
   [[ -f "$file" && ! -L "$file" ]] || {
     printf 'expected_file_missing_or_not_regular:%s\n' "$file" >&2
     exit 74
