@@ -28,11 +28,11 @@ done
 [[ -n "$TARGET_VERSION" ]] || { usage >&2; exit 64; }
 [[ "$TARGET_VERSION" =~ ^[0-9][A-Za-z0-9.+:~.-]*$ ]] || { echo "invalid_debian_package_version" >&2; exit 65; }
 [[ "$TARGET_VERSION" != *..* && "$TARGET_VERSION" != *//* ]] || { echo "invalid_debian_package_version" >&2; exit 65; }
-if [[ \${EUID:-$(id -u)} -ne 0 ]]; then echo "must_run_as_root" >&2; exit 77; fi
+if [[ ${EUID:-$(id -u)} -ne 0 ]]; then echo "must_run_as_root" >&2; exit 77; fi
 for tool in apt-get dpkg-query dpkg awk; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'required_tool_missing:%s\n' "$tool" >&2; exit 69; }
 done
-installed_record="$(dpkg-query -W -f='\${Status}\t\${Version}\n' "$PACKAGE" 2>/dev/null || true)"
+installed_record="$(dpkg-query -W -f='${Status}\t${Version}\n' "$PACKAGE" 2>/dev/null || true)"
 current_status="$(printf '%s\n' "$installed_record" | awk -F '\t' 'NF >= 2 { print $1; exit }')"
 current_version="$(printf '%s\n' "$installed_record" | awk -F '\t' 'NF >= 2 { print $2; exit }')"
 if [[ -n "$installed_record" && "$current_status" != "install ok installed" ]]; then
@@ -52,7 +52,7 @@ simulation_args=(-s --no-install-recommends --no-remove)
 if (( downgrade == 1 )); then simulation_args+=(--allow-downgrades); fi
 simulation_args+=(install "$PACKAGE=$TARGET_VERSION")
 echo "Simulating exact package version transaction..."
-if ! simulation_output="$(apt-get "\${simulation_args[@]}")"; then
+if ! simulation_output="$(apt-get "${simulation_args[@]}")"; then
   printf '%s\n' "$simulation_output" >&2
   echo "apt_simulation_failed_no_changes_made" >&2
   exit 70
@@ -81,8 +81,8 @@ install_args=(--yes --no-install-recommends --no-remove)
 if (( downgrade == 1 )); then install_args+=(--allow-downgrades); fi
 install_args+=(install "$PACKAGE=$TARGET_VERSION")
 echo "Applying the exact version transaction..."
-apt-get "\${install_args[@]}"
-installed="$(dpkg-query -W -f='\${Version}' "$PACKAGE")"
+apt-get "${install_args[@]}"
+installed="$(dpkg-query -W -f='${Version}' "$PACKAGE")"
 [[ "$installed" == "$TARGET_VERSION" ]] || { echo "post_install_version_mismatch:expected=$TARGET_VERSION:actual=$installed" >&2; exit 70; }
 printf 'installed_version_verified=%s\n' "$installed"
 printf '%s\n' "No service was enabled or started and no node was enrolled."
