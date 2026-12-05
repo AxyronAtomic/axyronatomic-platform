@@ -142,8 +142,11 @@ export async function loadPolicy() {
     if (!info.isFile()) throw new Error("compute_policy_not_regular_file");
     if (info.size > MAX_POLICY_BYTES) throw new Error("compute_policy_too_large");
     if (info.nlink !== 1) throw new Error("compute_policy_hardlink_rejected");
-    if (process.platform !== "win32" && (info.uid !== process.getuid() || (info.mode & 0o077) !== 0)) {
-      throw new Error("compute_policy_owner_or_permissions_invalid");
+    if (process.platform !== "win32" && info.uid !== process.getuid()) {
+      throw new Error("compute_policy_wrong_owner");
+    }
+    if (process.platform !== "win32" && (info.mode & 0o077) !== 0) {
+      throw new Error("compute_policy_permissions_too_open");
     }
     const raw = await handle.readFile({ encoding: "utf8" });
     return validatePolicy(JSON.parse(raw));
