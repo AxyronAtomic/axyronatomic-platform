@@ -85,3 +85,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-29 | Endurecer la raíz de confianza del bootstrap Linux | native/linux-trusted-bootstrap.c, Makefile, README.md, SECURE_NATIVE_BOOTSTRAP.md | El launcher exige su propio binario, todos los componentes del path de instalación y el helper root-owned/no escribibles por grupo u otros; recorre componentes sin symlinks, solicita MFD_EXEC y F_SEAL_EXEC, usa memfd ejecutable sellado y fija cwd. Requiere instalación de sistema por administrador/paquete confiable. Sin compilación ni pruebas; no autentica por sí mismo una firma de paquete ni habilita workloads. |
 
+
+| C2-30 | Validar la cadena de directorios del propio launcher | native/linux-trusted-bootstrap.c, README.md, SECURE_NATIVE_BOOTSTRAP.md | Se resuelve `/proc/self/exe`, valida el archivo ejecutable y recorre cada componente de su directorio padre con openat2, exigiendo root ownership y ausencia de escritura por grupo/otros. Es defensa en profundidad; la autenticidad inicial sigue dependiendo de instalación/paquete del sistema confiable. No compilado ni probado. |
+
