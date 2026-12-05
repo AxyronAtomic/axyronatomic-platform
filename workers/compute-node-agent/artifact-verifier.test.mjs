@@ -12,6 +12,10 @@ function canonicalJson(value) {
   return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
 }
 
+function fingerprint(publicKey) {
+  return createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest("hex");
+}
+
 function makeManifest(privateKey, bytes, overrides = {}) {
   const now = new Date("2026-12-05T12:00:00.000Z");
   const fields = {
@@ -42,6 +46,7 @@ test("verifies a signed manifest and exact artifact bytes", async () => {
     const result = await verifyModelArtifact(json, {
       modelRoot: root,
       trustedRegistryPublicKey: publicKey.export({ type: "spki", format: "pem" }),
+      trustedRegistryKeyFingerprintSha256: fingerprint(publicKey),
       now,
     });
     assert.equal(result.verified, true);
@@ -61,6 +66,7 @@ test("rejects an artifact whose bytes differ from the signed digest", async () =
     const result = await verifyModelArtifact(json, {
       modelRoot: root,
       trustedRegistryPublicKey: publicKey.export({ type: "spki", format: "pem" }),
+      trustedRegistryKeyFingerprintSha256: fingerprint(publicKey),
       now,
     });
     assert.equal(result.verified, false);
@@ -75,6 +81,7 @@ test("rejects path traversal even when the manifest is correctly signed", () => 
   const { now, json } = makeManifest(privateKey, Buffer.from("x"), { fileName: "../outside.gguf" });
   const result = verifySignedModelManifest(json, {
     trustedRegistryPublicKey: publicKey.export({ type: "spki", format: "pem" }),
+    trustedRegistryKeyFingerprintSha256: fingerprint(publicKey),
     now,
   });
   assert.equal(result.verified, false);
@@ -88,8 +95,34 @@ test("rejects expired signed manifests", () => {
   });
   const result = verifySignedModelManifest(json, {
     trustedRegistryPublicKey: publicKey.export({ type: "spki", format: "pem" }),
+    trustedRegistryKeyFingerprintSha256: fingerprint(publicKey),
     now: new Date("2026-12-05T12:00:00.000Z"),
   });
   assert.equal(result.verified, false);
   assert.equal(result.reason, "manifest_expired");
+});
+
+
+test("requires an independently pinned registry key fingerprint", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const { now, json } = makeManifest(privateKey, Buffer.from("x"));
+  const result = verifySignedModelManifest(json, {
+    trustedRegistryPublicKey: publicKey.export({ type: "spki", format: "pem" }),
+    now,
+  });
+  assert.equal(result.verified, false);
+  assert.equal(result.reason, "trusted_registry_key_fingerprint_missing_or_invalid");
+});
+
+test("rejects a registry key whose fingerprint differs from the independent pin", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const { publicKey: otherKey } = generateKeyPairSync("ed25519");
+  const { now, json } = makeManifest(privateKey, Buffer.from("x"));
+  const result = verifySignedModelManifest(json, {
+    trustedRegistryPublicKey: publicKey.export({ type: "spki", format: "pem" }),
+    trustedRegistryKeyFingerprintSha256: fingerprint(otherKey),
+    now,
+  });
+  assert.equal(result.verified, false);
+  assert.equal(result.reason, "registry_key_fingerprint_mismatch");
 });

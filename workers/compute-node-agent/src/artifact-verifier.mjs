@@ -1,7 +1,7 @@
 import path from "node:path";
 import { constants } from "node:fs";
 import { open, lstat, realpath } from "node:fs/promises";
-import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
+import { createHash, createPublicKey, timingSafeEqual, verify as verifySignature } from "node:crypto";
 
 const MAX_MANIFEST_BYTES = 16 * 1024;
 const DEFAULT_MAX_MODEL_BYTES = 100 * 1024 * 1024 * 1024;
@@ -55,6 +55,7 @@ function validFileName(value) {
 
 export function verifySignedModelManifest(manifestJson, {
   trustedRegistryPublicKey,
+  trustedRegistryKeyFingerprintSha256,
   now = new Date(),
   maxModelBytes = DEFAULT_MAX_MODEL_BYTES,
 } = {}) {
@@ -63,6 +64,9 @@ export function verifySignedModelManifest(manifestJson, {
   }
   if (typeof trustedRegistryPublicKey !== "string" || !trustedRegistryPublicKey.trim()) {
     return reject("trusted_registry_public_key_missing");
+  }
+  if (typeof trustedRegistryKeyFingerprintSha256 !== "string" || !SHA256_PATTERN.test(trustedRegistryKeyFingerprintSha256)) {
+    return reject("trusted_registry_key_fingerprint_missing_or_invalid");
   }
   if (!Number.isSafeInteger(maxModelBytes) || maxModelBytes < 1) return reject("max_model_size_invalid");
 
@@ -113,6 +117,10 @@ export function verifySignedModelManifest(manifestJson, {
   try {
     const publicKey = createPublicKey(trustedRegistryPublicKey);
     if (publicKey.asymmetricKeyType !== "ed25519") return reject("registry_key_must_be_ed25519");
+    const actualFingerprint = createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest();
+    const expectedFingerprint = Buffer.from(trustedRegistryKeyFingerprintSha256, "hex");
+    if (expectedFingerprint.length !== actualFingerprint.length
+      || !timingSafeEqual(actualFingerprint, expectedFingerprint)) return reject("registry_key_fingerprint_mismatch");
     valid = verifySignature(null, Buffer.from(canonicalJson(signedFields), "utf8"), publicKey, signature);
   } catch {
     return reject("registry_public_key_invalid");
@@ -169,11 +177,13 @@ async function hashOpenedFile(handle, expectedSize) {
 export async function verifyModelArtifact(manifestJson, {
   modelRoot,
   trustedRegistryPublicKey,
+  trustedRegistryKeyFingerprintSha256,
   now = new Date(),
   maxModelBytes = DEFAULT_MAX_MODEL_BYTES,
 } = {}) {
   const signed = verifySignedModelManifest(manifestJson, {
     trustedRegistryPublicKey,
+    trustedRegistryKeyFingerprintSha256,
     now,
     maxModelBytes,
   });
