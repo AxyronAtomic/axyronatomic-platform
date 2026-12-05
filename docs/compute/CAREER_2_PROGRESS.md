@@ -156,3 +156,14 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 - Protocolo inicial de prueba de enrolamiento firmada: challenge estricto con UUID, nonce aleatorio base64url, audiencia fija y vigencia máxima de cinco minutos; prueba Ed25519 ligada al fingerprint del dispositivo; verificador criptográfico que comprueba esquema exacto, vigencia, clave, fingerprint y firma. CLI `enrollment-proof` acepta un challenge guardado localmente y emite la prueba. Tests de aceptación, sustitución de nonce, alteración de firma, expiración, vigencia excesiva y campos inesperados añadidos; **no ejecutar/validar aquí significa que su resultado sigue pendiente**.
 
 | C2-53 | Exigir nonce de enrolamiento canónico de 32 bytes | `src/enrollment-protocol.mjs`, `enrollment-protocol.test.mjs` | El verificador rechaza longitudes distintas de 43 caracteres base64url, codificaciones no canónicas y valores que no representen exactamente 32 bytes; se actualizan fixtures y regresiones negativas. Cambio publicado en main; ejecución de pruebas y CI pendiente de evidencia. No habilita enrolamiento remoto ni jobs. |
+
+## C2-54 — Controller de enrolamiento persistente (2026-12-05)
+
+- Añadido esquema PostgreSQL `0058_compute_enrollment.sql` y migración SQLite `0058_compute_enrollment` para challenges de un solo uso, nodos y eventos de auditoría.
+- Añadidos endpoints autenticados: `POST /api/compute/enrollment/challenges`, `POST /enroll`, `GET /nodes` y `POST /nodes/:id/revoke`.
+- El challenge está vinculado a la cuenta, usa nonce aleatorio canónico de 32 bytes y expira en cinco minutos. El servidor verifica Ed25519, fingerprint SHA-256 y esquema exacto; consume el challenge dentro de la misma transacción que registra el nodo y el evento.
+- El fingerprint es único globalmente. El propietario puede consultar y revocar sus propios nodos. El material de clave pública no se expone en el listado.
+- El enrolamiento exige aceptación autenticada de la versión de consentimiento `axyron-compute-contributor-v1`; el nodo se crea en estado `pending`. No se emiten credenciales de worker ni se autoriza ejecución.
+- **Límites explícitos:** esta aceptación queda registrada en la cuenta/API; todavía no es una prueba de consentimiento local firmada por el agente. No hay aprobación administrativa, certificados/credenciales de dispositivo, heartbeat firmado, rotación de claves, revocación distribuida ni job transport. El agente aún no llama a estos endpoints automáticamente.
+- Añadidas pruebas API para autenticación, consentimiento requerido, enrolamiento, replay, aislamiento entre cuentas, listado y revocación. Resultado de CI pendiente.
+- La red de Compute continúa fail-closed: los nodos pendientes no pueden recibir trabajos.
