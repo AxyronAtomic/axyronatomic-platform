@@ -40,6 +40,10 @@ bin/axyron-compute-bootstrap-deb: native/linux-trusted-bootstrap.c bin/trusted-h
 
 package-deb: bin/axyron-compute-bootstrap-deb bin/axyron-compute-start-gate
 	command -v dpkg-deb >/dev/null 2>&1
+	command -v md5sum >/dev/null 2>&1
+	command -v find >/dev/null 2>&1
+	command -v sort >/dev/null 2>&1
+	command -v xargs >/dev/null 2>&1
 	mkdir -p build
 	rm -rf $(DEB_ROOT)
 	install -D -m 0755 bin/axyron-compute-bootstrap-deb $(DEB_ROOT)$(SYSTEM_INSTALL_DIR)/axyron-compute-bootstrap
@@ -50,6 +54,7 @@ package-deb: bin/axyron-compute-bootstrap-deb bin/axyron-compute-start-gate
 	install -D -m 0755 packaging/debian/axyron-compute-node-agent $(DEB_ROOT)/usr/bin/axyron-compute-node-agent
 	install -d -m 0755 $(DEB_ROOT)/DEBIAN
 	sed -e 's/@VERSION@/$(PACKAGE_VERSION)/g' -e 's/@ARCH@/$(PACKAGE_ARCH)/g' packaging/debian/control.in > $(DEB_ROOT)/DEBIAN/control
+	cd $(DEB_ROOT) && find usr -type f -print0 | sort -z | xargs -0 -r md5sum > DEBIAN/md5sums
 	dpkg-deb --build --root-owner-group $(DEB_ROOT) $(DEB_OUTPUT)
 	@echo "Built unsigned Debian package: $(DEB_OUTPUT)"
 	@echo "Install only from an authenticated AXYRON apt repository after package signing and release verification."
