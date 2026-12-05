@@ -128,3 +128,25 @@ test("rejects duplicate event identifiers during open and read-only inspection",
   await assert.rejects(() => reopened.open(), /event_id_replay/);
   await assert.rejects(() => inspectLocalJobState({ directory }), /event_id_replay/);
 }));
+
+test("read-only inspection distinguishes a missing directory without creating it", async () => withStore(async (directory) => {
+  const missing = path.join(directory, "not-created");
+  const result = await inspectLocalJobState({ directory: missing });
+  assert.deepEqual(result, { present: false, status: "journal_directory_missing", readOnly: true });
+  await assert.rejects(() => readFile(missing), /ENOENT/);
+}));
+
+test("read-only inspection verifies a valid journal without acquiring a lock", async () => withStore(async (directory) => {
+  const input = envelope();
+  const store = createLocalJobStateStore({ directory });
+  await store.open();
+  await store.recordValidated(input);
+  await store.close();
+
+  const result = await inspectLocalJobState({ directory });
+  assert.equal(result.status, "verified");
+  assert.equal(result.readOnly, true);
+  assert.equal(result.eventCount, 1);
+  assert.equal(result.jobCount, 1);
+  await assert.rejects(() => readFile(path.join(directory, "job-events.lock")), /ENOENT/);
+}));
