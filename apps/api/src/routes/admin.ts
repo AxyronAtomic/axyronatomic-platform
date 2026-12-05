@@ -955,6 +955,7 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
         if (plan.active !== true || plan.contractable !== true || Number(plan.included_credits) <= 0) {
           throw new Error("plan_not_assignable");
         }
+        if (String(plan.interval).toLowerCase() === "year") throw new Error("annual_subscription_requires_paid_invoice");
         if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
           throw new Error("annual_subscription_requires_365_days");
         }
@@ -987,6 +988,7 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
         if (!(plan.active === true || plan.active === 1) || !(plan.contractable === true || plan.contractable === 1) || Number(plan.includedCredits) <= 0) {
           throw new Error("plan_not_assignable");
         }
+        if (String(plan.interval).toLowerCase() === "year") throw new Error("annual_subscription_requires_paid_invoice");
         if (String(plan.interval).toLowerCase() === "year" && parsed.data.periodDays !== 365) {
           throw new Error("annual_subscription_requires_365_days");
         }
@@ -1018,7 +1020,7 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
     if (code === "plan_not_found" || code === "subscription_user_not_found") {
       return c.json({ ok: false, error: code, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     }
-    if (code === "plan_not_assignable" || code === "annual_subscription_requires_365_days") {
+    if (code === "plan_not_assignable" || code === "annual_subscription_requires_365_days" || code === "annual_subscription_requires_paid_invoice") {
       return c.json({ ok: false, error: code, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     throw error;
