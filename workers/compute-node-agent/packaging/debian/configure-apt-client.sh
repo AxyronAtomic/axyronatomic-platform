@@ -107,8 +107,8 @@ trap cleanup EXIT
 
 gpg --batch --yes --dearmor --output "$tmp_key" "$AXYRON_APT_KEY_FILE"
 chmod 0644 "$tmp_key"
-printf 'deb [arch=%s signed-by=%s] %s %s %s\\n' \\
-  "$AXYRON_APT_ARCHITECTURE" "$keyring" "$AXYRON_APT_REPOSITORY_URL" \\
+printf 'deb [arch=%s signed-by=%s] %s %s %s\n' \
+  "$AXYRON_APT_ARCHITECTURE" "$keyring" "$AXYRON_APT_REPOSITORY_URL" \
   "$AXYRON_APT_DISTRIBUTION" "$AXYRON_APT_COMPONENT" > "$tmp_source"
 chmod 0644 "$tmp_source"
 
