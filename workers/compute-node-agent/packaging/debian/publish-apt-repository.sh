@@ -101,7 +101,7 @@ install -m 0644 "$APT_DEB_FILE" "$stage/$pool_path/$package_filename"
     -o "APT::FTPArchive::Release::Architectures=$APT_ARCHITECTURE" \
     release "dists/$APT_DISTRIBUTION" > "dists/$APT_DISTRIBUTION/Release"
   valid_until="$(date -Ru -d '+7 days')"
-  printf 'Valid-Until: %s\\nAcquire-By-Hash: yes\\n' "$valid_until" >> "dists/$APT_DISTRIBUTION/Release"
+  printf 'Valid-Until: %s\nAcquire-By-Hash: yes\n' "$valid_until" >> "dists/$APT_DISTRIBUTION/Release"
 )
 
 gpg --batch --yes --homedir "$GNUPGHOME" --local-user "$fingerprint" \
