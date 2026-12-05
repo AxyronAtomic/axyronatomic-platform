@@ -109,3 +109,10 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - Compute Node Agent: el journal rechaza eventId duplicados durante reconstrucción e inspección read-only; se añadió cobertura de regresión para un journal manipulado con hash posterior recalculado. Prueba añadida, no ejecutada.
 
 - Compute Node Agent: añadidas regresiones para el inspector read-only: directorio ausente sin creación de estado y journal válido sin lock. No ejecutadas.
+
+
+## Carrera 2 — Identidad local del dispositivo
+
+- Se incorpora identidad Ed25519 local POSIX y firma de payloads canónicos con separación de dominio.
+- La clave privada permanece en el host y no se expone por CLI; Windows y el enrolamiento remoto siguen bloqueados.
+- Se añaden pruebas de regresión para persistencia, permisos y verificación de firma; pendientes de ejecución.
