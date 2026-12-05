@@ -284,3 +284,16 @@ The read-only inspection reports a missing journal separately from a verified jo
 On Linux/POSIX, `node src/cli.mjs device-identity` creates an Ed25519 device key once, or displays the existing public identity. `node src/cli.mjs device-identity-status` inspects without provisioning. The private PKCS#8 key is stored in `device-identity.json` under the configured agent directory with owner-only directory/file permissions, exclusive creation, no-follow file opening, inode checks, bounded canonical JSON and public/private key consistency verification. The CLI never prints the private key. The module also exposes `signDevicePayload()`, which signs bounded canonical JSON with a domain-separated Ed25519 signature for a future enrollment challenge.
 
 This is a local identity primitive, **not remote enrollment or hardware attestation**. The private key is not encrypted at rest; the protection boundary is the current OS account's filesystem permissions. The same account, administrator/root, malware running as that account, or a compromised host can access or replace it. Windows deliberately fails closed until native DPAPI/CNG and ACL handling exists. No Controller endpoint, one-time server challenge, device ownership binding, certificate issuance, heartbeat signature verification, rotation, or server-side revocation is connected yet. Do not send private key material to the Controller or treat the fingerprint as proof of trustworthy hardware.
+
+
+## Signed device enrollment proof (protocol primitive)
+
+The agent can now create a proof for a short-lived Controller challenge:
+
+```sh
+axyron-compute-node-agent enrollment-proof --challenge-file ./controller-challenge.json
+```
+
+The challenge schema is exact: `challengeId` (UUID), `nonce` (43–128 base64url characters), canonical ISO-8601 `issuedAt` and `expiresAt`, and audience `axyron-compute-enrollment-v1`. Its lifetime cannot exceed five minutes. The proof binds the challenge ID, nonce, timestamps, audience and device-key fingerprint to an Ed25519 signature. The public key and fingerprint are returned; private key material is never included.
+
+The exported `verifyDeviceEnrollmentProof` helper performs cryptographic verification and fails closed on malformed challenges, expired challenges, key-type mismatch, fingerprint mismatch, signature mismatch and unexpected fields. It is a protocol primitive, not a Controller endpoint. **The server must atomically consume the challenge ID and nonce in persistent storage before accepting enrollment**; signature verification alone does not prevent replay. The Controller must also authenticate the account, verify explicit contributor consent, apply rate limits, bind the key to the owner/node record, and enforce revocation. No enrollment HTTP request, heartbeat or remote job transport is enabled by this change.
