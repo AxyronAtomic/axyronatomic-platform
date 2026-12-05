@@ -127,3 +127,18 @@ make bootstrap AXYRON_COMPUTE_INSTALL_DIR="/usr/local/lib/axyron-compute-node-ag
 ```
 
 The compiled helper must be installed at the exact fixed directory compiled into the launcher, using a trusted root-owned installation/package process. The launcher rejects rootless user namespaces unless UID/GID zero map to host ID zero, checks its own executable identity and walks the launcher parent path and helper install path component-by-component, requiring root ownership and no group/world write permission; the helper must also be root-owned and non-writable by group/others. It requests executable memfd creation plus `F_SEAL_EXEC` in addition to write/grow/shrink seals. Kernels that do not support these operations fail closed. This target does not install either binary, verify a package signature, or establish an independently trusted signing identity. The embedded helper digest protects the helper image only if the launcher was obtained through an authenticated package/release channel. Until that channel, native build evidence, replacement-race tests, and the sandbox are complete, this is a security prototype and MUST NOT be treated as a production trust root or enabled for remote jobs. The existing Node installer scripts do not build or install this native launcher. Windows and macOS remain unsupported by this bootstrap.
+
+
+## Debian package staging (Linux prototype)
+
+The Makefile provides an explicit `package-deb` target for Debian-family x86-64/AArch64 build hosts with a C toolchain, OpenSSL development files, Node.js 20+, `pkg-config`, and `dpkg-deb`:
+
+```sh
+make package-deb
+```
+
+The target stages the CLI, native abort-only helper, and descriptor-bound bootstrap under `/usr/lib/axyron-compute-node-agent`, plus the CLI entrypoint at `/usr/bin/axyron-compute-node-agent`. `dpkg-deb --root-owner-group` records root ownership in the package archive. The package contains no service unit, does not enroll a node, does not enable consent, and does not connect to the Controller.
+
+**This output is unsigned.** Building a `.deb` is not signing it. Do not distribute or install it as a trusted release. Production distribution still requires a signed APT repository (InRelease/Release metadata and package hashes authenticated by an independently managed repository key), protected signing-key operations, release provenance, and installation only through an authenticated package-manager trust configuration. A local `dpkg -i` of an unsigned file does not establish the required trust chain.
+
+The target has not been executed or validated on Debian/Ubuntu. It is packaging scaffolding, not a production installer. The bootstrap still launches only the abort-only helper and is not connected to remote jobs.
