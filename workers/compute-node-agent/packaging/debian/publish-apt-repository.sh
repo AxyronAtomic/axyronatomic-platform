@@ -100,9 +100,17 @@ install -m 0644 "$APT_DEB_FILE" "$stage/$pool_path/$package_filename"
     -o "APT::FTPArchive::Release::Codename=$APT_DISTRIBUTION" \
     -o "APT::FTPArchive::Release::Components=$APT_COMPONENT" \
     -o "APT::FTPArchive::Release::Architectures=$APT_ARCHITECTURE" \
-    -o "APT::FTPArchive::Release::Valid-Until=$valid_until" \
-    -o "APT::FTPArchive::Release::Acquire-By-Hash=yes" \
     release "dists/$APT_DISTRIBUTION" > "dists/$APT_DISTRIBUTION/Release"
+  awk -v valid_until="$valid_until" '
+    /^(MD5Sum|SHA1|SHA256|SHA512):$/ && !inserted {
+      print "Valid-Until: " valid_until
+      print "Acquire-By-Hash: yes"
+      inserted = 1
+    }
+    { print }
+    END { if (!inserted) exit 1 }
+  ' "dists/$APT_DISTRIBUTION/Release" > "dists/$APT_DISTRIBUTION/Release.tmp"
+  mv -- "dists/$APT_DISTRIBUTION/Release.tmp" "dists/$APT_DISTRIBUTION/Release"
 )
 
 gpg --batch --yes --homedir "$GNUPGHOME" --local-user "$fingerprint" \
