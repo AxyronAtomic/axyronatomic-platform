@@ -21,7 +21,8 @@ test("device identity is generated once and private material is never returned b
   assert.equal(first.algorithm, "Ed25519");
   assert.equal(first.fingerprintSha256, second.fingerprintSha256);
   assert.equal(first.privateKeyExported, false);
-  assert.equal(Object.hasOwn(first, "privateKeyDerBase64"), false);\n  assert.equal(Object.hasOwn(first, "privateKey"), false);
+  assert.equal(Object.hasOwn(first, "privateKeyDerBase64"), false);
+  assert.equal(Object.hasOwn(first, "privateKey"), false);
   const info = await lstat(path.join(directory, "device-identity.json"));
   assert.equal(info.isFile(), true);
   assert.equal(info.nlink, 1);
