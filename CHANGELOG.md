@@ -72,3 +72,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - AXYRON Compute Node Agent: el bootstrap Linux ahora valida también el directorio padre del propio launcher a partir de `/proc/self/exe`, recorriendo cada componente con `openat2` y exigiendo propiedad root y ausencia de escritura por grupo/otros. Esto es defensa en profundidad; la autenticidad inicial sigue dependiendo de un paquete o proceso de instalación del sistema confiable. No compilado ni probado.
 
 - AXYRON Compute Node Agent: el launcher Linux comprueba `uid_map` y `gid_map` y rechaza user namespaces rootless donde UID/GID 0 no se mapea a ID host 0, evitando confiar únicamente en propietarios `root` virtuales de un namespace sin privilegios host. No compilado ni probado.
+
+- AXYRON Compute Node Agent: el bootstrap Linux valida ELF64 little-endian, OSABI Linux/none, ABI version, arquitectura objetivo, tipo ELF, tamaño de cabecera y límites de la tabla de program headers antes de ejecutar el memfd verificado. No compilado ni probado.
