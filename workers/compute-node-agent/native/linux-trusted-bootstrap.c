@@ -274,7 +274,12 @@ int main(int argc, char **argv) {
         return 64;
     }
 
-    if (validate_host_user_namespace() != 0) {\n        fail("unmapped_or_rootless_user_namespace_not_supported");\n        return 68;\n    }\n\n    if (validate_launcher_identity() != 0) {
+    if (validate_host_user_namespace() != 0) {
+        fail("unmapped_or_rootless_user_namespace_not_supported");
+        return 68;
+    }
+
+    if (validate_launcher_identity() != 0) {
         fail("launcher_must_be_root_owned_and_not_group_or_world_writable");
         return 69;
     }
