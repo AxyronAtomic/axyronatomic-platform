@@ -266,3 +266,8 @@ If dpkg reports an unpacked or half-configured package, inspect the maintainer-s
 
 
 The exact-version helper also fails closed if dpkg reports an incomplete package state. Before applying an update, it inspects APT's simulated action records and refuses the transaction if any install/configure/remove/purge action targets a package other than `axyron-compute-node-agent`. This avoids using an agent update as an implicit system-wide dependency repair. This parser and the APT behavior must still be validated against supported Debian/Ubuntu releases; no shell or package tests have been run.
+
+
+### Contributor policy durability and filesystem checks
+
+On POSIX systems, policy reads now reject files with multiple hard links and require the current user to own the file with restrictive permissions. Writes validate the configuration directory and any existing destination before replacement, keep the temporary file exclusive, fsync the file, atomically rename it, then fsync the containing directory so the rename is durably recorded across a crash where the filesystem supports it. A failure after rename but before directory fsync is reported as uncertain; reopen and inspect the policy rather than assuming the previous or new version is durable. Windows currently receives only basic directory/type checks: Node.js does not verify the effective DACL, so Windows policy ACL assurance remains a production blocker until a native verifier is added.
