@@ -168,9 +168,12 @@ export class ModelEngineError extends Error {
   }
 }
 
-export interface ModelProviderAdapter {
+export interface ModelCatalogAdapter {
   readonly descriptor: ProviderDescriptor;
   listModels(): Promise<ModelCatalogSnapshot>;
+}
+
+export interface ModelProviderAdapter extends ModelCatalogAdapter {
   validateCredential?(credential: ProviderCredentialReference): Promise<{
     valid: boolean;
     accountLabel?: string;
@@ -184,9 +187,9 @@ export interface ModelProviderAdapter {
  * not a discovery mechanism: unregistered or unverified providers stay absent.
  */
 export class ModelProviderRegistry {
-  private readonly adapters = new Map<string, ModelProviderAdapter>();
+  private readonly adapters = new Map<string, ModelCatalogAdapter>();
 
-  register(adapter: ModelProviderAdapter): void {
+  register(adapter: ModelCatalogAdapter): void {
     const id = adapter.descriptor.id.trim();
     if (!id) throw new ModelEngineError("provider_response_invalid", { message: "provider_id_required" });
     if (this.adapters.has(id)) {
@@ -195,8 +198,16 @@ export class ModelProviderRegistry {
     this.adapters.set(id, adapter);
   }
 
-  get(providerId: string): ModelProviderAdapter | undefined {
+  get(providerId: string): ModelCatalogAdapter | undefined {
     return this.adapters.get(providerId);
+  }
+
+  getVerifiedProvider(providerId: string): ModelProviderAdapter | undefined {
+    const adapter = this.adapters.get(providerId);
+    if (!adapter || adapter.descriptor.integrationState !== "verified" || typeof (adapter as Partial<ModelProviderAdapter>).generate !== "function") {
+      return undefined;
+    }
+    return adapter as ModelProviderAdapter;
   }
 
   list(): ProviderDescriptor[] {
@@ -208,7 +219,7 @@ export class ModelProviderRegistry {
     if (!adapter) {
       throw new ModelEngineError("provider_not_configured", { providerId });
     }
-    if (adapter.descriptor.integrationState !== "verified") {
+    if (adapter.descriptor.integrationState === "not_configured" || adapter.descriptor.integrationState === "disabled") {
       throw new ModelEngineError("provider_not_configured", { providerId });
     }
     const snapshot = await adapter.listModels();
