@@ -39,3 +39,5 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - \`docs/PRODUCTION_GATES.md\` para aceptación y producción.
 
 No interpretar esta nota como prueba de tests ejecutados ni de despliegue productivo.
+
+- Se añadió verificación local fail-closed de binarios runtime `llama.cpp`/`vllm` mediante política local y SHA-256 fijado fuera de los envelopes. Comprueba ruta canónica, archivo ejecutable, permisos POSIX, propietario opcional, tamaño y estabilidad durante el hash. No ejecuta binarios; Windows queda bloqueado hasta un verificador nativo Authenticode/ACL. Política/bootstrap, protección TOCTOU del executor e integración con Controller siguen pendientes; pruebas añadidas pero no ejecutadas.
