@@ -43,7 +43,7 @@ test("enrollment proof rejects challenge substitution and signature tampering", 
   const directory = await temporaryDirectory(t);
   const serverChallenge = challenge();
   const proof = await createDeviceEnrollmentProof(serverChallenge, { directory, now: NOW });
-  const substituted = challenge({ nonce: "ZYXWVUTSRQPONMLKJIHGFEDCBA9876543210zyxwvutsrq" });
+  const substituted = challenge({ nonce: "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG" });
   assert.equal(verifyDeviceEnrollmentProof({ challenge: substituted, proof, now: NOW }).verified, false);
   const tampered = { ...proof, signatureBase64Url: "A".repeat(86) };
   assert.equal(verifyDeviceEnrollmentProof({ challenge: serverChallenge, proof: tampered, now: NOW }).verified, false);
