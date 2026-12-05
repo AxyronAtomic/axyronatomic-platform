@@ -16,7 +16,6 @@
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <libgen.h>
 
 #ifndef MFD_EXEC
 #define MFD_EXEC 0x0010U
@@ -66,10 +65,12 @@ static int open_install_dir(void) {
             .resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS
         };
         int next = (int)syscall(SYS_openat2, current, part, &how, sizeof(how));
-        if (next < 0 || !root_owned_directory(next)) {
-            int saved = errno ? errno : EPERM;
-            if (next >= 0) close(next);
+        if (next < 0) {
+            int saved = errno;
             close(current); free(path); errno = saved; return -1;
+        }
+        if (!root_owned_directory(next)) {
+            close(next); close(current); free(path); errno = EPERM; return -1;
         }
         close(current);
         current = next;
@@ -99,7 +100,7 @@ static int open_helper(int dirfd) {
     return (int)syscall(SYS_openat2, dirfd, HELPER_NAME, &how, sizeof(how));
 }
 
-static int valid_owner_mode(const struct stat *st, uid_t uid, int directory) {
+static int valid_owner_mode(const struct stat *st, int directory) {
     if (directory ? !S_ISDIR(st->st_mode) : !S_ISREG(st->st_mode)) return 0;
     if (st->st_uid != 0) return 0;
     if ((st->st_mode & (S_IWGRP | S_IWOTH)) != 0) return 0;
@@ -234,7 +235,7 @@ int main(int argc, char **argv) {
     }
 
     struct stat directory_info;
-    if (fstat(dirfd, &directory_info) != 0 || !valid_owner_mode(&directory_info, 0, 1)) {
+    if (fstat(dirfd, &directory_info) != 0 || !valid_owner_mode(&directory_info, 1)) {
         close(dirfd);
         fail("install_directory_owner_or_mode_invalid");
         return 72;
@@ -248,7 +249,7 @@ int main(int argc, char **argv) {
     }
 
     struct stat source_info;
-    if (fstat(source, &source_info) != 0 || !valid_owner_mode(&source_info, 0, 0)
+    if (fstat(source, &source_info) != 0 || !valid_owner_mode(&source_info, 0)
         || source_info.st_size < 1 || source_info.st_size > MAX_HELPER_BYTES) {
         close(source);
         fail("helper_metadata_invalid");
