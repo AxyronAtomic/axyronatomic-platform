@@ -151,3 +151,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 - Windows permanece bloqueado hasta implementar protección nativa DPAPI/CNG y ACL. La clave no está cifrada en reposo y no resiste compromiso del mismo usuario/root.
 - No hay todavía enrolamiento remoto, challenge de un solo uso del Controller, vinculación de propietario, autenticación mutua, certificados, rotación ni revocación del servidor. No se habilitan jobs remotos.
 - Estado: **parcial; no apto para producción**. La implementación local no acredita hardware ni la confiabilidad del nodo.
+
+
+- Protocolo inicial de prueba de enrolamiento firmada: challenge estricto con UUID, nonce aleatorio base64url, audiencia fija y vigencia máxima de cinco minutos; prueba Ed25519 ligada al fingerprint del dispositivo; verificador criptográfico que comprueba esquema exacto, vigencia, clave, fingerprint y firma. CLI `enrollment-proof` acepta un challenge guardado localmente y emite la prueba. Tests de aceptación, sustitución de nonce, alteración de firma, expiración, vigencia excesiva y campos inesperados añadidos; **no ejecutar/validar aquí significa que su resultado sigue pendiente**.
