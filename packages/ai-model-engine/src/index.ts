@@ -212,11 +212,42 @@ export class ModelProviderRegistry {
       throw new ModelEngineError("provider_not_configured", { providerId });
     }
     const snapshot = await adapter.listModels();
-    if (snapshot.provider.id !== providerId || !Array.isArray(snapshot.models)) {
+    if (!isValidCatalogSnapshot(snapshot, providerId)) {
       throw new ModelEngineError("provider_response_invalid", { providerId });
     }
     return snapshot;
   }
+}
+
+function isValidTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+export function isValidCatalogSnapshot(
+  snapshot: ModelCatalogSnapshot,
+  expectedProviderId: string,
+): boolean {
+  if (!snapshot || !snapshot.provider || snapshot.provider.id !== expectedProviderId) return false;
+  if (!Array.isArray(snapshot.models) || !isValidTimestamp(snapshot.fetchedAt) || !isValidTimestamp(snapshot.expiresAt)) return false;
+  if (Date.parse(snapshot.expiresAt) <= Date.parse(snapshot.fetchedAt)) return false;
+  const ids = new Set<string>();
+  for (const model of snapshot.models) {
+    if (!model || typeof model.id !== "string" || !model.id.trim() || ids.has(model.id)) return false;
+    ids.add(model.id);
+    if (model.providerId !== expectedProviderId || typeof model.providerModelId !== "string" || !model.providerModelId.trim()) return false;
+    if (typeof model.displayName !== "string" || !model.displayName.trim()) return false;
+    if (!Array.isArray(model.accessModes) || !Array.isArray(model.capabilities?.modalities)) return false;
+    if (!["available", "unavailable", "deprecated"].includes(model.availability)) return false;
+    const limits = [model.capabilities.contextWindowTokens, model.capabilities.maxOutputTokens];
+    if (limits.some(value => value !== null && (!Number.isSafeInteger(value) || value < 1))) return false;
+    if (model.pricing) {
+      if (model.pricing.currency !== "USD" || !isValidTimestamp(model.pricing.verifiedAt)) return false;
+      const prices = [model.pricing.inputPerMillionTokens, model.pricing.outputPerMillionTokens,
+        model.pricing.cacheReadPerMillionTokens, model.pricing.cacheWritePerMillionTokens];
+      if (prices.some(value => value !== undefined && value !== null && (!Number.isFinite(value) || value < 0))) return false;
+    }
+  }
+  return true;
 }
 
 export function isModelEligibleForAccessMode(
