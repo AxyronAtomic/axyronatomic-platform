@@ -94,3 +94,6 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - Se añadió `packaging/debian/axyron-compute-package-version.sh`: simula por defecto una transacción APT de versión exacta y solo instala/actualiza/degrada con `--apply` explícito, `--no-remove` y verificación posterior de versión. El rollback cubre únicamente archivos del paquete, no migraciones ni efectos externos. No ejecutado en Debian/Ubuntu.
 - El paquete Debian ahora genera `DEBIAN/md5sums`; se añadió `verify-installed-package.sh` para comprobar estado dpkg, digests locales, rutas, ownership y permisos críticos sin reparar ni ejecutar servicios. MD5 solo detecta cambios frente al metadata local; no autentica al publicador ni resiste root comprometido. No ejecutado en Debian/Ubuntu.
 - Se corrigió el parser de versión instalada en `axyron-compute-package-version.sh` para usar separadores tab/newline reales de `dpkg-query`.
+
+
+- Se añadió inspección read-only para recuperación de transacciones Debian interrumpidas: estado dpkg, auditoría del sistema y simulación de dependencias; no ejecuta reparación automática. Sin pruebas ni ejecución Debian real.
