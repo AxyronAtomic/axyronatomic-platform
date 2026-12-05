@@ -45,6 +45,12 @@ keyring="$keyring_dir/axyron-atomic-archive-keyring.gpg"
 source_file="$source_dir/axyron-atomic-compute.list"
 for path in "$keyring" "$source_file"; do
   [[ ! -L "$path" ]] || { echo "refusing_symlink_target:$path" >&2; exit 65; }
+  if [[ -e "$path" ]]; then
+    [[ -f "$path" ]] || { echo "existing_target_must_be_regular_file:$path" >&2; exit 65; }
+    [[ "$(stat -c '%u' "$path")" == "0" ]] || {
+      echo "existing_target_must_be_root_owned:$path" >&2; exit 65;
+    }
+  fi
 done
 for dir in "$keyring_dir" "$source_dir"; do
   [[ -d "$dir" ]] || { echo "required_apt_directory_missing:$dir" >&2; exit 72; }
