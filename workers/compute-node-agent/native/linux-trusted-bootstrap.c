@@ -271,7 +271,11 @@ int main(int argc, char **argv) {
     }
 
     umask(077);
-    if (chdir("/") != 0) {\n        close(executable);\n        fail("controlled_working_directory_unavailable");\n        return 77;\n    }\n    if (executable != 3) {
+    if (chdir("/") != 0) {
+        close(executable);
+        fail("controlled_working_directory_unavailable");
+        return 77;
+    }\n    if (executable != 3) {
         if (dup3(executable, 3, O_CLOEXEC) < 0) {
             close(executable);
             fail("verified_descriptor_duplication_failed");
