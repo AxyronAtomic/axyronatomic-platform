@@ -38,15 +38,54 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          set -o pipefail
+          npm ci 2>&1 | tee npm-ci.log
       - name: Edge import graph guard
-        run: node scripts/check-edge-imports.mjs apps/api/src/worker.ts
-      - run: npm run typecheck
-      - run: npm run test
-      - run: npm run build --workspaces --if-present
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/check-edge-imports.mjs apps/api/src/worker.ts 2>&1 | tee edge-import-guard.log
+      - name: Typecheck
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run typecheck 2>&1 | tee typecheck.log
+      - name: Tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run test 2>&1 | tee tests.log
+      - name: Workspace build
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run build --workspaces --if-present 2>&1 | tee build.log
       - name: Cloudflare Workers bundle dry run
-        run: npx --yes wrangler@4.166.0 deploy --dry-run --config apps/api/wrangler.toml
-      - name: postgres integration (real isolated DB required)
+        shell: bash
+        run: |
+          set -o pipefail
+          npx --yes wrangler@4.166.0 deploy --dry-run --config apps/api/wrangler.toml 2>&1 | tee wrangler-dry-run.log
+      - name: PostgreSQL integration (real isolated DB required)
+        shell: bash
         run: |
           if [ -z "${TEST_DATABASE_URL:-}" ]; then echo "TEST_DATABASE_URL missing"; exit 1; fi
-          node --test --import tsx tests/integration/*.integration.test.ts
+          set -o pipefail
+          node --test --import tsx tests/integration/*.integration.test.ts 2>&1 | tee postgres-integration.log
+      - name: Upload CI diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: platform-ci-diagnostics
+          path: |
+            npm-ci.log
+            edge-import-guard.log
+            typecheck.log
+            tests.log
+            build.log
+            wrangler-dry-run.log
+            postgres-integration.log
+          if-no-files-found: warn
+          retention-days: 7
