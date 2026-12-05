@@ -177,3 +177,23 @@ The signing key must remain outside the repository and should be held offline or
 The local repository snapshot now adds a seven-day `Valid-Until` field and `Acquire-By-Hash: yes` to its signed Release metadata. This bounds acceptance of stale snapshots when clients enforce APT's validity checks and supports hash-addressed index retrieval. The publisher uses separate EXIT cleanup and signal traps so INT/TERM terminate the process and then remove the temporary staging directory. This does not itself enforce client-side freshness policy; APT clients must keep `Check-Valid-Until` enabled and use the authenticated archive key through `signed-by`.
 
 The Debian package declares the OpenSSL 3 runtime library alternative (`libssl3 | libssl3t64`) required by the native bootstrap linked against libcrypto. The exact alternative available is resolved by APT for the target distribution.
+
+
+## Authenticated APT client configuration (Debian-family, not executed)
+
+After the repository operator has published a signed snapshot, configure a client only after obtaining the ASCII-armored archive public key through a channel independent of the repository URL and independently verifying its full primary-key fingerprint. The helper below checks that the supplied key's primary fingerprint matches the separately supplied value, converts it to a dedicated keyring, and writes a source entry using APT's per-repository `signed-by=` restriction:
+
+```sh
+sudo env \\
+  AXYRON_APT_KEY_FILE=/secure/path/axyron-archive-keyring.asc \\
+  AXYRON_APT_KEY_FINGERPRINT=FULL_INDEPENDENTLY_VERIFIED_FINGERPRINT \\
+  AXYRON_APT_REPOSITORY_URL=https://packages.example.invalid/axyron \\
+  AXYRON_APT_DISTRIBUTION=stable \\
+  AXYRON_APT_COMPONENT=main \\
+  AXYRON_APT_ARCHITECTURE=amd64 \\
+  bash packaging/debian/configure-apt-client.sh
+```
+
+The example hostname is intentionally non-routable and must be replaced with the actual HTTPS repository URL. The script requires root, rejects a non-HTTPS URL, whitespace/query strings, symlink targets and malformed identifiers, verifies the primary fingerprint before writing, and does not fetch the key, run `apt update`, install/upgrade packages, enable a service or enroll a node. Review `/etc/apt/sources.list.d/axyron-atomic-compute.list` before manually running `apt-get update`. Keep APT's `Acquire::Check-Valid-Until` enabled so the signed seven-day Release expiry is enforced. No global APT trust, `apt-key`, wildcard package pin, or unattended upgrade policy is installed.
+
+This is configuration code only: it has not been run on Debian/Ubuntu, tested against a real signed repository, or validated for package installation/upgrade/rollback. The repository signing key must remain separately protected; a fingerprint copied from the same untrusted download as the key is not independent verification. Windows/macOS installation is not addressed by this APT path.
