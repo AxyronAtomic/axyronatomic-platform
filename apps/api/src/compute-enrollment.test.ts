@@ -143,7 +143,7 @@ test("compute node administration enforces role and valid approval, suspension a
   const challengeBody = await challengeResponse.json();
   const proof = makeProof(challengeBody.challenge);
   const enrolled = await app.request("/api/compute/enrollment/enroll", {
-    method: "POST, headers: owner.headers, body: JSON.stringify({
+    method: "POST", headers: owner.headers, body: JSON.stringify({
       challengeId: challengeBody.challenge.challengeId, proof, consentAccepted: true, consentPolicyVersion: CONSENT_POLICY_VERSION,
     }),
   });
