@@ -73,3 +73,5 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-24 | Validar formato decimal del starttime en la verificación de recolección | `src/native-start-gate-bridge.mjs`, `native-start-gate-bridge.test.mjs` | Se corrige la expresión de validación y se añade prueba de rechazo de valor malformado; tests no ejecutados |
 | C2-25 | Hacer resistente a EINTR la lectura del canal de aborto nativo | `native/linux-start-gate.c` | Sustituye `getchar()` por `read(2)` con reintento EINTR; EOF, byte o error abortan. No compilado ni ejecutado |
+
+| C2-26 | Preservar hardening obligatorio del helper ante overrides de entorno | `Makefile` | Se separan flags obligatorios de `CFLAGS`/`LDFLAGS` configurables; no se compiló el helper |
