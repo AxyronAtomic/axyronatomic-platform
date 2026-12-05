@@ -54,7 +54,14 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === "help" || command === "--help") return usage();
 
-  if (command === "device-identity" || command === "device-identity-status") {\n    const identity = await getDeviceIdentityStatus({ createIfMissing: command === "device-identity" });\n    console.log(JSON.stringify(identity, null, 2));\n    if (!identity.provisioned) process.exitCode = 1;\n    return;\n  }\n\n  if (command === "runtime-trust-check") {
+  if (command === "device-identity" || command === "device-identity-status") {
+    const identity = await getDeviceIdentityStatus({ createIfMissing: command === "device-identity" });
+    console.log(JSON.stringify(identity, null, 2));
+    if (!identity.provisioned) process.exitCode = 1;
+    return;
+  }
+
+  if (command === "runtime-trust-check") {
     const valueFor = (flag) => {
       const index = args.indexOf(flag);
       if (index === -1 || !args[index + 1] || args[index + 1].startsWith("--")) throw new Error(`missing_${flag.slice(2).replaceAll("-", "_")}`);
