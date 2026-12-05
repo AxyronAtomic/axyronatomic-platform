@@ -70,6 +70,7 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
   let previousHash = ZERO_HASH;
   let sequence = 0;
   let closed = false;
+  let appendTail = Promise.resolve();
 
   function assertOpen() {
     if (closed || !lockHandle || !logHandle) fail("compute_state_store_not_open");
@@ -101,7 +102,7 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
     jobs.set(record.jobId, { ...current, state: nextState });
   }
 
-  async function append(type, jobId, nonce, data, at) {
+  async function appendSerialized(type, jobId, nonce, data, at) {
     assertOpen();
     if (sequence >= maxEvents) fail("compute_state_event_limit_reached");
     if (!(at instanceof Date) || !Number.isFinite(at.getTime())) fail("compute_state_timestamp_invalid");
@@ -116,6 +117,22 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
       data,
     };
     const record = { ...unsigned, hash: hashEvent(unsigned) };
+    // Validate the state transition before writing bytes. The serialized queue
+    // makes duplicate/replay checks atomic within this process.
+    if (type === "validated") {
+      if (jobs.has(jobId)) fail("compute_state_duplicate_job_id");
+      if (!validUuid(nonce) || nonces.has(nonce)) fail("compute_state_nonce_replay");
+      if (!data || typeof data.modelId !== "string" || typeof data.modelSha256 !== "string"
+        || typeof data.runtime !== "string" || !data.resources || data.status !== "validated_not_executable") {
+        fail("compute_state_validated_payload_invalid");
+      }
+    } else if (type === "transition") {
+      const current = jobs.get(jobId);
+      if (!current || current.nonce !== nonce) fail("compute_state_transition_job_missing_or_nonce_mismatch");
+      if (!TRANSITIONS[current.state]?.includes(data?.state)) fail("compute_state_transition_invalid");
+    } else {
+      fail("compute_state_event_type_invalid");
+    }
     const line = Buffer.from(JSON.stringify(record) + "\n", "utf8");
     const info = await logHandle.stat();
     if (info.size + line.length > MAX_LOG_BYTES) fail("compute_state_log_size_limit_reached");
@@ -130,6 +147,12 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
     sequence = record.sequence;
     previousHash = record.hash;
     return Object.freeze(record);
+  }
+
+  async function append(type, jobId, nonce, data, at) {
+    const operation = appendTail.then(() => appendSerialized(type, jobId, nonce, data, at));
+    appendTail = operation.catch(() => {});
+    return operation;
   }
 
   async function openStore() {
@@ -213,6 +236,7 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
 
   async function close() {
     if (closed) return;
+    await appendTail;
     closed = true;
     await logHandle?.sync().catch(() => {});
     await logHandle?.close().catch(() => {});

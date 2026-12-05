@@ -26,7 +26,7 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - La comprobación de bubblewrap ahora trata timeout, error y salida no cero como no disponible, en vez de inferir disponibilidad a partir de cualquier error.
 - Se añadió un gestor cgroup v2 Linux que exige una raíz delegada explícita y propiedad del usuario, valida controladores cpu/memory/pids, aplica límites a cgroups hijos vacíos y solo elimina grupos no poblados. No adjunta procesos ni ejecuta inferencia; pruebas añadidas pero no ejecutadas.
 - Se añadió `cgroup-check` de solo lectura para inspeccionar la raíz delegada configurada. No se modificó la jerarquía cgroup del host ni se ejecutó provisión real.
-- Se añadió un diario local de trabajos validados con lock exclusivo, persistencia fsync, cadena SHA-256 y protección de replay por nonce/job ID. La API no puede marcar trabajos como running ni ejecutarlos; la cadena detecta alteraciones, pero no resiste a un administrador local que reescriba todo el archivo. `job-state-check` verifica el journal.
+- Se añadió un diario local de trabajos validados con lock exclusivo, persistencia fsync, cadena SHA-256 y protección de replay por nonce/job ID. Se serializan escrituras concurrentes dentro del proceso y se validan duplicados/transiciones antes de persistir. La API no puede marcar trabajos como running ni ejecutarlos; la cadena detecta alteraciones, pero no resiste a un administrador local que reescriba todo el archivo. `job-state-check` verifica el journal. Se añadió prueba de concurrencia, no ejecutada.
 
 ## Fuente de verdad
 

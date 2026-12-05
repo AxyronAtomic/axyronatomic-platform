@@ -89,3 +89,23 @@ test("cancellation is persisted and execution remains disabled", async () => wit
   assert.equal(store.capabilities.marksRunning, false);
   await store.close();
 }));
+
+test("serializes concurrent submissions and accepts a nonce only once", async () => withStore(async (directory) => {
+  const first = envelope();
+  const second = envelope({ nonce: first.nonce });
+  const store = createLocalJobStateStore({ directory });
+  await store.open();
+  const outcomes = await Promise.allSettled([
+    store.recordValidated(first),
+    store.recordValidated(second),
+  ]);
+  assert.equal(outcomes.filter((item) => item.status === "fulfilled").length, 1);
+  assert.equal(outcomes.filter((item) => item.status === "rejected").length, 1);
+  await store.close();
+
+  const reopened = createLocalJobStateStore({ directory });
+  const result = await reopened.open();
+  assert.equal(result.eventCount, 1);
+  assert.equal(result.jobCount, 1);
+  await reopened.close();
+}));
