@@ -35,7 +35,7 @@ DEB_ROOT := build/deb-root
 DEB_OUTPUT := build/axyron-compute-node-agent_$(PACKAGE_VERSION)_$(PACKAGE_ARCH).deb
 override SYSTEM_INSTALL_DIR := /usr/lib/axyron-compute-node-agent
 
-bin/axyron-compute-bootstrap-deb: FORCE native/linux-trusted-bootstrap.c bin/trusted-helper-digest.h
+bin/axyron-compute-bootstrap-deb: native/linux-trusted-bootstrap.c bin/trusted-helper-digest.h FORCE
 	$(CC) $(CFLAGS) $(HARDENING_CFLAGS) $(OPENSSL_CFLAGS) -Ibin -DAXYRON_COMPUTE_INSTALL_DIR='"$(SYSTEM_INSTALL_DIR)"' $< -o $@ $(LDFLAGS) $(HARDENING_LDFLAGS) $(OPENSSL_LIBS)
 
 package-deb: bin/axyron-compute-bootstrap-deb bin/axyron-compute-start-gate
