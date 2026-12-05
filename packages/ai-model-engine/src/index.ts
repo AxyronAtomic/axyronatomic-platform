@@ -1,0 +1,266 @@
+/**
+ * Provider-neutral contracts for AXYRON AI Model Engine.
+ *
+ * This package deliberately contains no provider credentials, network calls,
+ * pricing assumptions, or mock adapters. Concrete adapters are registered by
+ * the API only after their integration is implemented and verified.
+ */
+
+export const ACCESS_MODES = ["free_shared", "byok", "premium"] as const;
+export type AccessMode = (typeof ACCESS_MODES)[number];
+
+export const MODEL_MODALITIES = ["text", "image", "audio", "embedding"] as const;
+export type ModelModality = (typeof MODEL_MODALITIES)[number];
+
+export type ProviderIntegrationState =
+  | "not_configured"
+  | "configured_unverified"
+  | "verified"
+  | "disabled";
+
+export type ModelAvailability = "available" | "unavailable" | "deprecated";
+
+export interface ModelCapabilities {
+  modalities: ModelModality[];
+  streaming: boolean;
+  toolCalling: boolean;
+  vision: boolean;
+  jsonMode: boolean;
+  contextWindowTokens: number | null;
+  maxOutputTokens: number | null;
+}
+
+export interface ModelPrice {
+  currency: "USD";
+  inputPerMillionTokens: number | null;
+  outputPerMillionTokens: number | null;
+  cacheReadPerMillionTokens?: number | null;
+  cacheWritePerMillionTokens?: number | null;
+  /** Source/provider price, never the AXYRON customer price. */
+  source: "provider_catalog" | "provider_receipt" | "operator_config";
+  verifiedAt: string;
+}
+
+export interface ModelDescriptor {
+  /** Stable AXYRON identifier; do not expose provider secrets or raw account IDs. */
+  id: string;
+  providerId: string;
+  providerModelId: string;
+  displayName: string;
+  description?: string;
+  capabilities: ModelCapabilities;
+  availability: ModelAvailability;
+  /** Access modes explicitly approved for this model. */
+  accessModes: AccessMode[];
+  pricing: ModelPrice | null;
+  /** Must be evidence-backed before a model is labelled free. */
+  freeEvidence?: {
+    sourceUrl: string;
+    checkedAt: string;
+    termsReviewed: boolean;
+    limitsReviewed: boolean;
+  };
+  updatedAt: string;
+}
+
+export interface ProviderDescriptor {
+  id: string;
+  displayName: string;
+  integrationState: ProviderIntegrationState;
+  supportedAccessModes: AccessMode[];
+  /** Provider IDs are identifiers, not arbitrary URLs. */
+  documentationUrl?: string;
+}
+
+export interface ModelCatalogSnapshot {
+  provider: ProviderDescriptor;
+  models: ModelDescriptor[];
+  fetchedAt: string;
+  expiresAt: string;
+}
+
+export interface ProviderCredentialReference {
+  /** Opaque server-side identifier. Never contains plaintext credentials. */
+  credentialId: string;
+  ownerUserId: string;
+}
+
+export interface ModelGenerationRequest {
+  requestId: string;
+  userId: string;
+  model: ModelDescriptor;
+  accessMode: AccessMode;
+  messages: Array<{
+    role: "system" | "user" | "assistant" | "tool";
+    content: string;
+  }>;
+  maxOutputTokens: number;
+  temperature?: number;
+  stream?: boolean;
+  credential?: ProviderCredentialReference;
+  /** Used for safe deduplication/reconciliation; never a provider API key. */
+  idempotencyKey: string;
+  timeoutMs: number;
+}
+
+export interface ModelUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  cachedInputTokens?: number;
+}
+
+export interface ProviderCostReceipt {
+  amount: number;
+  currency: "USD";
+  source: "provider_receipt";
+  receiptId?: string;
+}
+
+export interface ModelGenerationResult {
+  providerId: string;
+  providerRequestId?: string;
+  modelId: string;
+  outputText: string;
+  finishReason: "stop" | "length" | "tool_call" | "unknown";
+  usage: ModelUsage | null;
+  providerCost: ProviderCostReceipt | null;
+  completedAt: string;
+}
+
+export type ProviderErrorCode =
+  | "provider_not_configured"
+  | "provider_authentication_failed"
+  | "provider_rate_limited"
+  | "provider_model_unavailable"
+  | "provider_invalid_request"
+  | "provider_timeout"
+  | "provider_transport_error"
+  | "provider_response_invalid"
+  | "provider_outcome_unknown"
+  | "provider_budget_exceeded"
+  | "provider_unsupported_capability";
+
+export class ModelEngineError extends Error {
+  readonly code: ProviderErrorCode;
+  readonly retryable: boolean;
+  readonly outcomeUnknown: boolean;
+  readonly providerId?: string;
+  readonly providerRequestId?: string;
+
+  constructor(
+    code: ProviderErrorCode,
+    options: {
+      message?: string;
+      retryable?: boolean;
+      outcomeUnknown?: boolean;
+      providerId?: string;
+      providerRequestId?: string;
+    } = {},
+  ) {
+    super(options.message ?? code);
+    this.name = "ModelEngineError";
+    this.code = code;
+    this.retryable = options.retryable ?? false;
+    this.outcomeUnknown = options.outcomeUnknown ?? code === "provider_outcome_unknown";
+    this.providerId = options.providerId;
+    this.providerRequestId = options.providerRequestId;
+  }
+}
+
+export interface ModelProviderAdapter {
+  readonly descriptor: ProviderDescriptor;
+  listModels(): Promise<ModelCatalogSnapshot>;
+  validateCredential?(credential: ProviderCredentialReference): Promise<{
+    valid: boolean;
+    accountLabel?: string;
+    checkedAt: string;
+  }>;
+  generate(request: ModelGenerationRequest): Promise<ModelGenerationResult>;
+}
+
+/**
+ * In-memory registry for already-constructed adapters. It is intentionally
+ * not a discovery mechanism: unregistered or unverified providers stay absent.
+ */
+export class ModelProviderRegistry {
+  private readonly adapters = new Map<string, ModelProviderAdapter>();
+
+  register(adapter: ModelProviderAdapter): void {
+    const id = adapter.descriptor.id.trim();
+    if (!id) throw new ModelEngineError("provider_response_invalid", { message: "provider_id_required" });
+    if (this.adapters.has(id)) {
+      throw new ModelEngineError("provider_response_invalid", { message: "provider_already_registered" });
+    }
+    this.adapters.set(id, adapter);
+  }
+
+  get(providerId: string): ModelProviderAdapter | undefined {
+    return this.adapters.get(providerId);
+  }
+
+  list(): ProviderDescriptor[] {
+    return [...this.adapters.values()].map(adapter => ({ ...adapter.descriptor }));
+  }
+
+  async getCatalog(providerId: string): Promise<ModelCatalogSnapshot> {
+    const adapter = this.get(providerId);
+    if (!adapter) {
+      throw new ModelEngineError("provider_not_configured", { providerId });
+    }
+    if (adapter.descriptor.integrationState !== "verified") {
+      throw new ModelEngineError("provider_not_configured", { providerId });
+    }
+    const snapshot = await adapter.listModels();
+    if (snapshot.provider.id !== providerId || !Array.isArray(snapshot.models)) {
+      throw new ModelEngineError("provider_response_invalid", { providerId });
+    }
+    return snapshot;
+  }
+}
+
+export function isModelEligibleForAccessMode(
+  model: ModelDescriptor,
+  accessMode: AccessMode,
+): boolean {
+  if (model.availability !== "available" || !model.accessModes.includes(accessMode)) return false;
+  if (accessMode === "free_shared") {
+    const evidence = model.freeEvidence;
+    return Boolean(
+      evidence?.sourceUrl &&
+      evidence.checkedAt &&
+      evidence.termsReviewed &&
+      evidence.limitsReviewed &&
+      model.pricing &&
+      model.pricing.currency === "USD" &&
+      model.pricing.inputPerMillionTokens === 0 &&
+      model.pricing.outputPerMillionTokens === 0
+    );
+  }
+  if (accessMode === "byok") return true;
+  return model.pricing !== null;
+}
+
+export function validateGenerationRequest(request: ModelGenerationRequest): void {
+  if (!request.requestId.trim() || !request.userId.trim() || !request.idempotencyKey.trim()) {
+    throw new ModelEngineError("provider_invalid_request", { message: "request_identity_required" });
+  }
+  if (!Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1) {
+    throw new ModelEngineError("provider_invalid_request", { message: "max_output_tokens_invalid" });
+  }
+  if (!Number.isSafeInteger(request.timeoutMs) || request.timeoutMs < 1 || request.timeoutMs > 120_000) {
+    throw new ModelEngineError("provider_invalid_request", { message: "timeout_invalid" });
+  }
+  if (!request.messages.length || request.messages.some(message => typeof message.content !== "string")) {
+    throw new ModelEngineError("provider_invalid_request", { message: "messages_invalid" });
+  }
+  if (request.accessMode === "byok" && !request.credential) {
+    throw new ModelEngineError("provider_authentication_failed", { message: "byok_credential_required" });
+  }
+  if (request.accessMode !== "byok" && request.credential) {
+    throw new ModelEngineError("provider_invalid_request", { message: "credential_not_allowed_for_access_mode" });
+  }
+  if (!isModelEligibleForAccessMode(request.model, request.accessMode)) {
+    throw new ModelEngineError("provider_model_unavailable", { providerId: request.model.providerId });
+  }
+}
