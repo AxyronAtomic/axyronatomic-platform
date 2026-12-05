@@ -100,7 +100,17 @@ export async function attachAndAbortNativeStartGate({
   }
   if (!Number.isInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 30_000) fail("compute_start_gate_timeout_invalid");
 
-  const record = await readGateRecord(gateProcess, timeoutMs);
+  let record;
+  try {
+    record = await readGateRecord(gateProcess, timeoutMs);
+  } catch (error) {
+    try {
+      await abortGate(gateProcess, timeoutMs);
+    } catch {
+      // If the helper cannot be reached, its PDEATHSIG remains the child cleanup boundary.
+    }
+    throw error;
+  }
   const jobId = randomUUID();
   let provisioned;
   let attached = false;
