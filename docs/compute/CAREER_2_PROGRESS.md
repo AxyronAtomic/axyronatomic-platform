@@ -15,6 +15,7 @@
 - Contrato local declarativo de trabajo: IDs, nonce, expiración, runtime allowlist y presupuestos acotados; rechaza comandos, rutas, variables de entorno y campos arbitrarios.
 - Pruebas automatizadas añadidas para el contrato de supervisor, validación de políticas y cálculo de límites cgroup; no ejecutadas.
 - Gestor Linux cgroup v2: preflight de directorio delegado explícito, propiedad del usuario, rechazo de symlinks/raíz global/permisos inseguros, comprobación de controladores cpu/memory/pids disponibles y habilitados, provisión de cgroups hijos vacíos con `cpu.max`, `memory.max` y `pids.max`, inspección y eliminación solo si están vacíos. No adjunta procesos ni modifica `cgroup.subtree_control` del padre.
+- Diario local append-only para envelopes validados: persistencia fsync, cadena SHA-256, lock exclusivo entre procesos, detección de job IDs/nonces repetidos y rechazo de journal truncado/modificado. No permite transiciones a `running`, no ejecuta trabajos y no sustituye una cola remota ni un ancla criptográfica externa. Se añadió `job-state-check` para verificar el journal y reconstruir el índice de replay.
 
 ## No entregado / bloqueos deliberados
 

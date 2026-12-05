@@ -3,6 +3,7 @@ import { collectHardwareProfile } from "./hardware-profile.mjs";
 import { detectIsolationCapabilities, evaluateRuntimeAdmission } from "./runtime-readiness.mjs";
 import { CONFIG_PATH, loadPolicy, acceptConsent, revokeConsent, updateLocalPolicy } from "./local-policy.mjs";
 import { createCgroupResourceManager } from "./cgroup-resource-manager.mjs";
+import { createLocalJobStateStore } from "./job-state-store.mjs";
 
 function usage() {
   console.log([
@@ -13,6 +14,7 @@ function usage() {
     "  status                  Show local consent and policy state",
     "  runtime-check           Check local policy and sandbox readiness (never launches jobs)",
     "  cgroup-check            Inspect an explicitly delegated Linux cgroup v2 root (read-only)",
+    "  job-state-check         Verify the local append-only job journal and replay index",
     "  consent --accept        Record explicit contributor consent",
     "  consent --revoke        Revoke consent and disable contribution locally",
     "  enable                  Enable local contribution after consent",
@@ -37,6 +39,17 @@ async function main() {
 
   if (command === "profile") {
     console.log(JSON.stringify(await collectHardwareProfile(), null, 2));
+    return;
+  }
+
+  if (command === "job-state-check") {
+    const store = createLocalJobStateStore();
+    try {
+      const result = await store.open();
+      console.log(JSON.stringify({ ...result, capabilities: store.capabilities }, null, 2));
+    } finally {
+      await store.close();
+    }
     return;
   }
 
