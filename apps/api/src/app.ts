@@ -130,7 +130,7 @@ app.use("/api/auth/oauth/*", rateLimit({ bucket: "auth-oauth", limit: process.en
 app.use("/api/core/oauth/*", rateLimit({ bucket: "core-oauth", limit: process.env.APP_ENV === "test" ? 1000 : 10, windowMs: 60_000 }));
 app.use("/api/webhooks/*", rateLimit({ bucket: "webhooks", limit: process.env.APP_ENV === "test" ? 10000 : 60, windowMs: 60_000 }));
 app.use("/api/gpu-bridge/worker/*", rateLimit({ bucket: "gpu-worker", limit: 120, windowMs: 60_000 }));
-app.use("/api/compute/enrollment/*", rateLimit({ bucket: "compute-enrollment", limit: 12, windowMs: 60_000 }));
+app.use("/api/compute/enrollment/*", rateLimit({ bucket: "compute-enrollment", limit: process.env.APP_ENV === "test" ? 1000 : 12, windowMs: 60_000 }));
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: process.env.APP_ENV || process.env.NODE_ENV || "unknown" }));
 
 // Public landing-page catalog: expose only display-safe model metadata and customer prices.
