@@ -1,3 +1,13 @@
+## Corrección del worker de créditos anuales y diagnóstico de CI — 2026-12-05
+
+- Se corrigió la consulta de candidatos PostgreSQL: `SELECT DISTINCT` ahora incluye `s.current_period_end`, que también se usa en `ORDER BY`.
+- Se corrigió el overflow de aritmética PostgreSQL en milisegundos: el término anual ahora resta `31536000000::bigint` en vez de multiplicar dos enteros de 32 bits. El límite de `generate_series` también se convierte a `int` después de acotarlo entre 0 y 11.
+- Se añadió una prueba de regresión para las columnas de ordenación y las expresiones de límite/aritmética bigint.
+- Railway producción desplegó el código del worker en commit `36107b62e4e7eca95d4148175ec5000e8cf0ea5d`, deployment `cf7e0748-53c0-47b8-9382-99b251dfb083`: SUCCESS. El build ejecutó `tsc -p tsconfig.json --noEmit`; el healthcheck `/api/system/live` pasó y los cinco servicios del entorno quedaron Online con 1/1 réplica.
+- Los logs agregados anteriores contienen los errores históricos `integer out of range`; desde el arranque del deployment corregido no aparece `annual_credit_grant_failed` en la consulta posterior a `2026-12-05T02:45:30Z`. Esto verifica que el error dejó de repetirse en ese intervalo, pero no demuestra que se haya concedido un crédito a una suscripción concreta.
+- Los workflows `ci` y `security` siguen terminando en FAILURE. Se añadieron artefactos de diagnóstico para preservar logs de typecheck/tests/build, Gitleaks y npm audit, pero GitHub no expuso artefactos en las ejecuciones consultadas y la descarga de logs devuelve `BlobNotFound`. No se ha atribuido la causa a una vulnerabilidad, un secreto o un fallo de test sin evidencia.
+- La carrera de CI/seguridad queda ABIERTA hasta recuperar diagnósticos y corregir la causa real. No se marca como aprobada ni se aumenta progreso por los cambios de observabilidad.
+
 ### Revocación explícita de sesiones OAuth de AXYRON-CYBER-CORE — 2026-12-05
 
 - Se añadió `POST /api/core/oauth/revoke`, limitado a sesiones con una familia de refresh Core vinculada. Revoca la familia completa y sus sesiones dentro de una transacción, tanto en PostgreSQL como en SQLite; no revoca la instalación ni la suscripción.
