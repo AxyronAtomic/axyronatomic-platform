@@ -75,7 +75,7 @@ async function abortGate(gateProcess, timeoutMs) {
   let writeError;
   try {
     await new Promise((resolve, reject) => {
-      gateProcess.stdin.write("A\\n", "utf8", (error) => error ? reject(error) : resolve());
+      gateProcess.stdin.write("A", "utf8", (error) => error ? reject(error) : resolve());
     });
     gateProcess.stdin.end();
   } catch (error) {
