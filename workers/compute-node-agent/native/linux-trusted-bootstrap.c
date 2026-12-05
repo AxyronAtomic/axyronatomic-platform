@@ -243,7 +243,7 @@ static int validate_native_elf(int fd) {
     unsigned char header[EI_NIDENT];
     if (pread(fd, header, sizeof(header), 0) != (ssize_t)sizeof(header)) return -1;
     if (memcmp(header, ELFMAG, SELFMAG) != 0 || header[EI_CLASS] != ELFCLASS64
-        || header[EI_DATA] != ELFDATA2LSB || header[EI_VERSION] != EV_CURRENT) {
+        || header[EI_DATA] != ELFDATA2LSB || header[EI_VERSION] != EV_CURRENT\n        || (header[EI_OSABI] != ELFOSABI_NONE && header[EI_OSABI] != ELFOSABI_LINUX)\n        || header[EI_ABIVERSION] != 0) {
         errno = ENOEXEC;
         return -1;
     }
@@ -257,10 +257,15 @@ static int validate_native_elf(int fd) {
 #endif
 
     Elf64_Ehdr elf;
-    if (pread(fd, &elf, sizeof(elf), 0) != (ssize_t)sizeof(elf)
+    struct stat binary_info;
+    if (fstat(fd, &binary_info) != 0
+        || pread(fd, &elf, sizeof(elf), 0) != (ssize_t)sizeof(elf)
+        || elf.e_ehsize != sizeof(Elf64_Ehdr)
         || elf.e_machine != expected_machine || elf.e_version != EV_CURRENT
         || (elf.e_type != ET_EXEC && elf.e_type != ET_DYN)
-        || elf.e_phentsize != sizeof(Elf64_Phdr)) {
+        || elf.e_phentsize != sizeof(Elf64_Phdr) || elf.e_phnum == 0
+        || elf.e_phnum > 1024 || elf.e_phoff > (uint64_t)binary_info.st_size
+        || elf.e_phnum > ((uint64_t)binary_info.st_size - elf.e_phoff) / sizeof(Elf64_Phdr)) {
         errno = ENOEXEC;
         return -1;
     }
