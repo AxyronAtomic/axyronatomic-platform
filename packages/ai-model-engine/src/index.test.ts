@@ -127,7 +127,7 @@ test("registry can display an unverified catalog but cannot execute inference", 
       id: "provider",
       displayName: "Provider",
       integrationState: "configured_unverified",
-      supportedAccessModes: ["premium"],
+      supportedAccessModes: ["free_shared", "byok", "premium"],
     },
     async listModels() { return catalog(); },
     async generate() {
