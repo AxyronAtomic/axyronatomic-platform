@@ -74,3 +74,16 @@ The agent now has an explicit first-use trust-anchor store in `src/runtime-trust
 The runtime diagnostic reads the locally stored anchor; it does not accept a key from a job or manifest. It checks signed metadata and the local executable bytes but always returns `launchAllowed: false`.
 
 **Critical bootstrap condition:** the fingerprint must be obtained through an independent authenticated channel (for example, a release publication signed through a separately trusted channel) and compared by the operator before provisioning. Typing a fingerprint copied from the same untrusted PEM/download location does not establish trust. The local store protects against other unprivileged POSIX users when the OS ownership/permission checks hold; it does not protect against compromise of the same user account, root/administrator, or a compromised installer. Windows fails closed until native ACL verification is implemented. Automated key rotation/revocation and a signed remote bootstrap protocol are not implemented. Tests were added but not executed.
+
+## Signed runtime trust-key rotation and revocation
+
+The local trust store now supports two explicit state transitions, both authorized by an Ed25519 signature from the *currently pinned* registry key:
+
+- `trust-rotate --transition-file <canonical-json> --confirm-fingerprint <new-key-sha256>` replaces the active registry key.
+- `trust-revoke --transition-file <canonical-json>` permanently marks the local trust anchor revoked. Runtime verification then fails closed.
+
+A transition document has exactly these fields: `schemaVersion` (1), `action` (`rotate` or `revoke`), `fromFingerprintSha256`, `toPublicKeyPem`, `toFingerprintSha256`, `generation`, `issuedAt`, `expiresAt`, and `signature`. Rotation supplies the new Ed25519 public key and its DER/SPKI SHA-256 fingerprint. Revocation sets both target fields to JSON `null`. The Ed25519 signature covers the canonical JSON of every field except `signature`, prefixed by `AXYRON-COMPUTE-TRUST-TRANSITION-V1\n`. The transition must be canonical JSON, match the current fingerprint, advance generation by exactly one, and be valid for no more than seven days. Rotation additionally requires the operator to confirm the new fingerprint.
+
+Writes use an exclusive local lock, a unique temporary file, fsync, atomic rename and directory fsync. The active generation and fingerprint are re-read while holding the lock so a stale concurrent transition cannot overwrite a newer state. A crashed process may leave the lock file behind; do not delete it blindly while another agent process may still be active. Inspect the process and lock ownership before manual recovery.
+
+**Security boundary:** signatures prevent an unauthenticated remote party from rotating/revoking the pin, but they do not protect against compromise of the currently trusted private key. The generation is checked against the current file and stale transition replay is rejected; it is not backed by TPM/secure hardware and cannot prevent a same-user/root attacker from restoring an older copy of the file. Revocation is local to this installation, not a global registry revocation broadcast. Windows continues to fail closed pending native ACL support. Tests were added but not executed.
