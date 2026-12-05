@@ -16,6 +16,14 @@
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <libgen.h>
+
+#ifndef MFD_EXEC
+#define MFD_EXEC 0x0010U
+#endif
+#ifndef F_SEAL_EXEC
+#define F_SEAL_EXEC 0x0020
+#endif
 
 #include "trusted-helper-digest.h"
 
@@ -30,13 +38,57 @@ static void fail(const char *reason) {
     dprintf(STDERR_FILENO, "axyron_compute_bootstrap: %s\n", reason);
 }
 
+static int root_owned_directory(int fd) {
+    struct stat st;
+    return fstat(fd, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == 0
+        && (st.st_mode & (S_IWGRP | S_IWOTH)) == 0;
+}
+
+/* Walk every absolute path component; no writable ancestor may replace it. */
 static int open_install_dir(void) {
-    struct open_how how = {
-        .flags = O_PATH | O_DIRECTORY | O_CLOEXEC,
-        .resolve = RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS
-    };
-    return (int)syscall(SYS_openat2, AT_FDCWD, AXYRON_COMPUTE_INSTALL_DIR,
-                        &how, sizeof(how));
+    if (AXYRON_COMPUTE_INSTALL_DIR[0] != '/') { errno = EINVAL; return -1; }
+    char *path = strdup(AXYRON_COMPUTE_INSTALL_DIR);
+    if (!path) return -1;
+    int current = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (current < 0) { free(path); return -1; }
+    if (!root_owned_directory(current)) {
+        close(current); free(path); errno = EPERM; return -1;
+    }
+
+    char *save = NULL;
+    for (char *part = strtok_r(path, "/", &save); part;
+         part = strtok_r(NULL, "/", &save)) {
+        if (strcmp(part, ".") == 0 || strcmp(part, "..") == 0) {
+            close(current); free(path); errno = EINVAL; return -1;
+        }
+        struct open_how how = {
+            .flags = O_PATH | O_DIRECTORY | O_CLOEXEC,
+            .resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS
+        };
+        int next = (int)syscall(SYS_openat2, current, part, &how, sizeof(how));
+        if (next < 0 || !root_owned_directory(next)) {
+            int saved = errno ? errno : EPERM;
+            if (next >= 0) close(next);
+            close(current); free(path); errno = saved; return -1;
+        }
+        close(current);
+        current = next;
+    }
+    free(path);
+    return current;
+}
+
+static int validate_launcher_identity(void) {
+    int self = open("/proc/self/exe", O_PATH | O_CLOEXEC);
+    if (self < 0) return -1;
+    struct stat st;
+    int valid = fstat(self, &st) == 0 && S_ISREG(st.st_mode)
+        && st.st_uid == 0 && st.st_nlink > 0
+        && (st.st_mode & (S_IWGRP | S_IWOTH)) == 0
+        && (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) != 0;
+    close(self);
+    if (!valid) { errno = EPERM; return -1; }
+    return 0;
 }
 
 static int open_helper(int dirfd) {
@@ -49,7 +101,7 @@ static int open_helper(int dirfd) {
 
 static int valid_owner_mode(const struct stat *st, uid_t uid, int directory) {
     if (directory ? !S_ISDIR(st->st_mode) : !S_ISREG(st->st_mode)) return 0;
-    if (st->st_uid != uid) return 0;
+    if (st->st_uid != 0) return 0;
     if ((st->st_mode & (S_IWGRP | S_IWOTH)) != 0) return 0;
     if (!directory && (st->st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) return 0;
     return 1;
@@ -57,7 +109,7 @@ static int valid_owner_mode(const struct stat *st, uid_t uid, int directory) {
 
 static int copy_hash_to_sealed_memfd(int source, const struct stat *initial, int *output) {
     int target = (int)syscall(SYS_memfd_create, "axyron-compute-helper",
-                              MFD_CLOEXEC | MFD_ALLOW_SEALING);
+                              MFD_CLOEXEC | MFD_ALLOW_SEALING | MFD_EXEC);
     if (target < 0) return -1;
 
     EVP_MD_CTX *ctx = EVP_MD_CTX_new();
@@ -120,7 +172,7 @@ static int copy_hash_to_sealed_memfd(int source, const struct stat *initial, int
 
     if (ok && fchmod(target, 0500) != 0) ok = 0;
     if (ok) {
-        int seals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
+        int seals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL | F_SEAL_EXEC;
         if (fcntl(target, F_ADD_SEALS, seals) != 0) ok = 0;
     }
     if (!ok) {
@@ -169,7 +221,7 @@ int main(int argc, char **argv) {
         return 64;
     }
 
-    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
+    if (validate_launcher_identity() != 0) {\n        fail("launcher_must_be_root_owned_and_not_group_or_world_writable");\n        return 69;\n    }\n\n    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
         fail("no_new_privs_unavailable");
         return 70;
     }
@@ -182,7 +234,7 @@ int main(int argc, char **argv) {
     }
 
     struct stat directory_info;
-    if (fstat(dirfd, &directory_info) != 0 || !valid_owner_mode(&directory_info, uid, 1)) {
+    if (fstat(dirfd, &directory_info) != 0 || !valid_owner_mode(&directory_info, 0, 1)) {
         close(dirfd);
         fail("install_directory_owner_or_mode_invalid");
         return 72;
@@ -196,7 +248,7 @@ int main(int argc, char **argv) {
     }
 
     struct stat source_info;
-    if (fstat(source, &source_info) != 0 || !valid_owner_mode(&source_info, uid, 0)
+    if (fstat(source, &source_info) != 0 || !valid_owner_mode(&source_info, 0, 0)
         || source_info.st_size < 1 || source_info.st_size > MAX_HELPER_BYTES) {
         close(source);
         fail("helper_metadata_invalid");
