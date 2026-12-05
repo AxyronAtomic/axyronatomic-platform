@@ -22,7 +22,8 @@
     "uuid": "^14.0.0",
     "zod": "^4.6.7",
     "@axyron/gpu-bridge": "0.1.0",
-    "@axyron/aee": "0.1.0"
+    "@axyron/aee": "0.1.0",
+    "@axyron/ai-model-engine": "0.1.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
