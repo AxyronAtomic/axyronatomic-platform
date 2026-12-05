@@ -1,6 +1,6 @@
 # ADR-008 — AXYRON AI MODEL ENGINE: Free, BYOK and Premium Routing
 
-- **Status:** Accepted; Phase 1 contract package scaffold committed, provider/API integration still pending
+- **Status:** Accepted; provider-neutral contracts and an initial NanoGPT catalog bridge are committed; free/BYOK execution and full routing remain pending
 - **Date:** 2026-12-05
 - **Scope:** AXYRON ATOMIC Platform only
 - **Branch:** `main`
@@ -169,4 +169,4 @@ Credential material and provider authorization headers must never enter audit me
 
 ## Verification status
 
-This ADR remains the design authority. Phase 1 has added `packages/ai-model-engine` with provider-neutral access-mode, model/catalog, capability, credential-reference, usage/receipt, error, adapter, registry, eligibility, and request-validation contracts. Contract-level test cases were added but have not been executed. No concrete provider adapter, API route integration, persistence/migration, credential encryption, shared quota accounting, live provider validation, live model inference, CI run, or production deployment has been performed. The existing NanoGPT path remains unchanged.
+This ADR remains the design authority. The provider-neutral contracts, catalog integrity checks, catalog-only adapter boundary, and an API bridge for the existing NanoGPT catalog are committed. `GET /api/chat/models` adds an `engineCatalog` field while preserving its previous response fields. NanoGPT is explicitly `configured_unverified` in this new metadata layer: this bridge proves catalog normalization only, not a new live inference integration. The existing NanoGPT inference and credit-ledger path remains unchanged. Test cases were added but not executed. No free/BYOK provider execution, persistence/migration, credential encryption, shared quota accounting, frontend selector, live provider validation, CI run, or production deployment has been performed.
