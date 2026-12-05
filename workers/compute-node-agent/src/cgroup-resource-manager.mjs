@@ -66,6 +66,7 @@ async function assertDelegatedRoot(rootPath) {
   if (typeof process.getuid !== "function" || info.uid !== process.getuid()) {
     fail("compute_cgroup_root_not_owned_by_agent_user");
   }
+  if ((info.mode & 0o200) === 0) fail("compute_cgroup_root_not_owner_writable");
   if ((info.mode & 0o022) !== 0) fail("compute_cgroup_root_group_or_world_writable");
   const [availableText, enabledText] = await Promise.all([
     readControlFile(path.join(canonical, "cgroup.controllers")),
@@ -107,7 +108,7 @@ export function createCgroupResourceManager({
   }
 
   async function provision(jobId, budget) {
-    if (typeof jobId !== "string" || !/^[a-f0-9-]{36}$/i.test(jobId)) fail("compute_cgroup_job_id_invalid");
+    if (typeof jobId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) fail("compute_cgroup_job_id_invalid");
     const limits = calculateCgroupLimits(budget);
     const rootInfo = await resolveRoot();
     const root = rootInfo.canonical;
