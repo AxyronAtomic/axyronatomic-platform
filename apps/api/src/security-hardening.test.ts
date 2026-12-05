@@ -48,13 +48,15 @@ test("production CORS rejects untrusted browser origins", async () => {
   process.env.CORS_ORIGIN = "https://axyronatomic.com";
   process.env.TRUST_PROXY_HEADERS = "true";
   try {
-    const allowed = await app.request("/api/health", {
+    // /system/live intentionally bypasses the production client-IP rate limiter;
+    // this test isolates the CORS policy from the PostgreSQL-only rate-limit store.
+    const allowed = await app.request("/api/system/live", {
       headers: { origin: "https://axyronatomic.com", "x-forwarded-for": "203.0.113.11" },
     });
     assert.equal(allowed.status, 200);
     assert.equal(allowed.headers.get("access-control-allow-origin"), "https://axyronatomic.com");
 
-    const hostile = await app.request("/api/health", {
+    const hostile = await app.request("/api/system/live", {
       headers: { origin: "https://evil.example", "x-forwarded-for": "203.0.113.12" },
     });
     assert.equal(hostile.status, 200);
