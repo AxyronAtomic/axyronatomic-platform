@@ -177,3 +177,14 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 - Esto acredita que el agente local cuyo secreto de identidad firma la prueba declaró su consentimiento. **No demuestra presencia física, identidad civil, hardware genuino ni que el titular del equipo sea quien controla la cuenta**; el riesgo de compromiso del usuario local/root permanece.
 - El nodo continúa en estado `pending`; no se emiten credenciales, heartbeat ni trabajos. La ejecución remota sigue deshabilitada.
 - CI y seguridad se lanzaron para el commit de este bloque; el resultado se registra cuando GitHub termine. No se declara validación funcional antes de esa evidencia.
+
+## C2-56 — Aprobación administrativa y ciclo de suspensión/revocación (2026-12-05)
+
+- Se incorporó `POST /api/compute/enrollment/admin/nodes/:id/status`, protegido por `admin:write`.
+- Transiciones permitidas: `pending -> approved`, `approved -> suspended`, `suspended -> approved`, y revocación terminal desde `pending`, `approved` o `suspended`.
+- Las transiciones se realizan con bloqueo transaccional en PostgreSQL y transacción inmediata en SQLite; se registra actor, estado anterior, motivo y timestamp en `compute_node_events`.
+- Una identidad revocada no puede aprobarse ni reactivarse. Los motivos administrativos son obligatorios y acotados.
+- Se corrigió la fixture de pruebas de enrolamiento para firmar también `consentAccepted` y `consentPolicyVersion`, tal como exige el protocolo actual.
+- Se añadieron pruebas de autorización de rol y secuencia de aprobación, suspensión, revocación y rechazo de resurrección.
+- No se emiten credenciales ni se aceptan heartbeats todavía. Los nodos aprobados siguen sin capacidad de ejecutar trabajos; el Controller no despacha jobs.
+- CI, auditoría de seguridad y respaldo se dispararon para el commit final de este bloque; resultados pendientes de GitHub.
