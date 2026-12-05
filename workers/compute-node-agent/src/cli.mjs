@@ -4,6 +4,8 @@ import { detectIsolationCapabilities, evaluateRuntimeAdmission } from "./runtime
 import { CONFIG_PATH, loadPolicy, acceptConsent, revokeConsent, updateLocalPolicy } from "./local-policy.mjs";
 import { createCgroupResourceManager } from "./cgroup-resource-manager.mjs";
 import { createLocalJobStateStore } from "./job-state-store.mjs";
+import { readFile } from "node:fs/promises";
+import { provisionRuntimeTrustAnchor, loadRuntimeTrustAnchor, RUNTIME_TRUST_PATH } from "./runtime-trust-store.mjs";
 
 function usage() {
   console.log([
@@ -15,6 +17,9 @@ function usage() {
     "  runtime-check           Check local policy and sandbox readiness (never launches jobs)",
     "  cgroup-check            Inspect an explicitly delegated Linux cgroup v2 root (read-only)",
     "  job-state-check         Verify the local append-only job journal and replay index",
+    "  trust-init --public-key-file <pem> --fingerprint <sha256> --confirm-fingerprint <sha256>",
+    "                          Provision the local runtime registry key after out-of-band fingerprint verification",
+    "  trust-status             Show whether a protected local runtime trust anchor is provisioned",
     "  consent --accept        Record explicit contributor consent",
     "  consent --revoke        Revoke consent and disable contribution locally",
     "  enable                  Enable local contribution after consent",
@@ -36,6 +41,51 @@ function parseIntegerFlag(args, flag, current, min, max) {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === "help" || command === "--help") return usage();
+
+  if (command === "trust-status") {
+    const anchor = await loadRuntimeTrustAnchor();
+    console.log(JSON.stringify({
+      ...anchor,
+      publicKeyPem: undefined,
+      trustPath: RUNTIME_TRUST_PATH,
+      note: "The fingerprint must have been verified through an independent trusted channel. This local file is not protected against an attacker with the same account or administrator/root access.",
+    }, null, 2));
+    if (!anchor.trusted) process.exitCode = 1;
+    return;
+  }
+
+  if (command === "trust-init") {
+    const valueFor = (flag) => {
+      const index = args.indexOf(flag);
+      if (index === -1 || !args[index + 1] || args[index + 1].startsWith("--")) {
+        throw new Error(`missing_${flag.replace(/^--/, "").replaceAll("-", "_")}`);
+      }
+      if (args.indexOf(flag, index + 1) !== -1) throw new Error(`duplicate_${flag}`);
+      return args[index + 1];
+    };
+    const allowed = new Set(["--public-key-file", "--fingerprint", "--confirm-fingerprint"]);
+    for (const arg of args) {
+      if (arg.startsWith("--") && !allowed.has(arg)) throw new Error("unknown_trust_init_option");
+    }
+    const keyPath = valueFor("--public-key-file");
+    const fingerprint = valueFor("--fingerprint");
+    const confirmation = valueFor("--confirm-fingerprint");
+    const publicKeyPem = await readFile(keyPath, { encoding: "utf8" });
+    if (publicKeyPem.length > 4096) throw new Error("runtime_registry_public_key_too_large");
+    const result = await provisionRuntimeTrustAnchor({
+      publicKeyPem,
+      expectedFingerprintSha256: fingerprint,
+      confirmationFingerprintSha256: confirmation,
+    });
+    console.log(JSON.stringify({
+      ...result,
+      publicKeyPem: undefined,
+      trustPath: RUNTIME_TRUST_PATH,
+      note: "Only provision a fingerprint obtained and checked independently of the supplied PEM. Same-account or administrator/root compromise remains out of scope.",
+    }, null, 2));
+    if (!result.trusted) process.exitCode = 1;
+    return;
+  }
 
   if (command === "profile") {
     console.log(JSON.stringify(await collectHardwareProfile(), null, 2));
