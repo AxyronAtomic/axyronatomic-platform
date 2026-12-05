@@ -106,3 +106,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-36 | Limitar replay de metadatos APT y limpiar staging ante señales | publish-apt-repository.sh, README.md | El Release firmado incluye Valid-Until a siete días y Acquire-By-Hash. El publicador separa cleanup EXIT de traps INT/TERM para terminar antes de limpiar. El cliente debe mantener Check-Valid-Until habilitado y confiar en la clave mediante signed-by. Script no ejecutado ni validado con APT real. |
 
+
+| C2-37 | Declarar dependencia runtime de OpenSSL para bootstrap Debian | packaging/debian/control.in, README.md | El paquete declara `libssl3 | libssl3t64` además de Node.js 20+, cubriendo los nombres habituales de OpenSSL 3 en Debian-family. Debe confirmarse contra las distribuciones objetivo al generar e instalar el paquete; no se ejecutó el empaquetado. |
+
