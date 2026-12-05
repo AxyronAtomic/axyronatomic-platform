@@ -34,11 +34,13 @@ DEB_ROOT := build/deb-root
 DEB_OUTPUT := build/axyron-compute-node-agent_$(PACKAGE_VERSION)_$(PACKAGE_ARCH).deb
 SYSTEM_INSTALL_DIR := /usr/lib/axyron-compute-node-agent
 
-package-deb: AXYRON_COMPUTE_INSTALL_DIR=$(SYSTEM_INSTALL_DIR)
-package-deb: bootstrap bin/axyron-compute-start-gate
+bin/axyron-compute-bootstrap-deb: native/linux-trusted-bootstrap.c bin/trusted-helper-digest.h
+	$(CC) $(CFLAGS) $(HARDENING_CFLAGS) $(OPENSSL_CFLAGS) -Ibin -DAXYRON_COMPUTE_INSTALL_DIR='"$(SYSTEM_INSTALL_DIR)"' $< -o $@ $(LDFLAGS) $(HARDENING_LDFLAGS) $(OPENSSL_LIBS)
+
+package-deb: bin/axyron-compute-bootstrap-deb bin/axyron-compute-start-gate
 	command -v dpkg-deb >/dev/null 2>&1
 	rm -rf $(DEB_ROOT)
-	install -D -m 0755 bin/axyron-compute-bootstrap $(DEB_ROOT)$(SYSTEM_INSTALL_DIR)/axyron-compute-bootstrap
+	install -D -m 0755 bin/axyron-compute-bootstrap-deb $(DEB_ROOT)$(SYSTEM_INSTALL_DIR)/axyron-compute-bootstrap
 	install -D -m 0755 bin/axyron-compute-start-gate $(DEB_ROOT)$(SYSTEM_INSTALL_DIR)/axyron-compute-start-gate
 	install -D -m 0644 package.json $(DEB_ROOT)$(SYSTEM_INSTALL_DIR)/package.json
 	install -d -m 0755 $(DEB_ROOT)$(SYSTEM_INSTALL_DIR)/src
@@ -51,5 +53,5 @@ package-deb: bootstrap bin/axyron-compute-start-gate
 	@echo "Install only from an authenticated AXYRON apt repository after package signing and release verification."
 
 clean:
-	rm -f bin/axyron-compute-start-gate bin/axyron-compute-bootstrap bin/trusted-helper-digest.h
+	rm -f bin/axyron-compute-start-gate bin/axyron-compute-bootstrap bin/axyron-compute-bootstrap-deb bin/trusted-helper-digest.h
 	rm -rf build/deb-root
