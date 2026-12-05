@@ -66,6 +66,7 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
   if (sessionType === "core_service") {
     const path = c.req.path;
     const isSession = c.req.method === "GET" && path === "/api/core/session";
+    const isCoreRevoke = c.req.method === "POST" && path === "/api/core/oauth/revoke";
     const isModelCatalog = c.req.method === "GET" && path === "/api/chat/models";
     const coreLicense = c.req.method === "GET" && path === "/api/core/license";
     const leaseStatus = c.req.method === "GET" && /^\/api\/core\/installations\/[0-9a-f-]{36}\/lease\/status$/i.test(path);
@@ -95,11 +96,11 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
       || path.match(/^\/api\/core\/capabilities\/installations\/([0-9a-f-]{36})$/i)?.[1]
       || (path === "/api/core/policy" ? c.req.query("installationId") : null);
     const allowedUnbound = !installationId && (
-      isSession || isModelCatalog || registration ||
+      isSession || isCoreRevoke || isModelCatalog || registration ||
       ((leaseStatus || leaseIssue || capabilities || policy) && Boolean(resourceId))
     );
     const allowedBound = Boolean(installationId) && (
-      isSession || isModelCatalog || coreLicense ||
+      isSession || isCoreRevoke || isModelCatalog || coreLicense ||
       (leaseStatus && resourceId === installationId) ||
       (leaseIssue && resourceId === installationId) ||
       (capabilities && resourceId === installationId) ||
