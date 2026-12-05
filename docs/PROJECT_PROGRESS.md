@@ -1,3 +1,12 @@
+## AXYRON AI MODEL ENGINE — Endurecimiento de contratos y catálogo — 2026-12-05
+
+- Se endureció la validación de snapshots de catálogo: proveedor esperado, identificadores únicos, fechas válidas y orden temporal, modelo vinculado al proveedor correcto, límites de contexto/salida y precios USD finitos/no negativos.
+- El registro rechaza el acceso a catálogos cuando el adaptador no está marcado como verificado. Un proveedor configurado pero no validado no se presenta como operativo.
+- Se corrigió un caso de prueba para que las referencias BYOK no incluyan identidad de propietario aportada por el cliente; la propiedad se debe resolver en servidor desde la sesión autenticada.
+- Se añadieron casos de prueba para integridad de catálogos y bloqueo de proveedores no verificados. No se ejecutaron tests ni typecheck.
+- Estos cambios siguen dentro de los contratos del motor. No se conectó todavía la API, no se añadieron proveedores reales ni se alteró el flujo de chat/premium.
+- **Estado:** endurecimiento de contratos añadido; verificación de compilación y ejecución pendiente.
+
 ## AXYRON AI MODEL ENGINE — Fase 1: contratos neutrales — 2026-12-05
 
 - Se creó el workspace `packages/ai-model-engine` con configuración TypeScript alineada al monorepo.
