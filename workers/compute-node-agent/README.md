@@ -202,3 +202,19 @@ This is configuration code only: it has not been run on Debian/Ubuntu, tested ag
 ### APT client update recovery boundary
 
 The APT client configuration helper stages the keyring and source file on their destination filesystems, refuses symlink/non-regular targets and pre-existing targets not owned by root, and keeps copies of the previous regular files while replacing the pair. If either replacement fails, its EXIT handler attempts to restore both previous files (or remove newly created files). If restoration itself fails, it reports the backup paths and deliberately preserves those backups for manual recovery. This is a best-effort two-file rollback, not a filesystem-wide atomic transaction: a power loss between the two replacements can leave a mixed state, so inspect both files and the preserved backups before retrying. No package installation, APT index refresh, service activation or node enrollment is performed. The helper has not been executed or fault-injection tested on Debian/Ubuntu.
+
+
+### Disable an APT source without uninstalling the agent
+
+If the configured repository must be taken out of service, `packaging/debian/disable-apt-client.sh` provides a reversible source-only operation. Supply the exact repository URL, distribution, component and architecture used during configuration:
+
+```sh
+sudo env \\
+  AXYRON_APT_REPOSITORY_URL=https://packages.example.invalid/axyron \\
+  AXYRON_APT_DISTRIBUTION=stable \\
+  AXYRON_APT_COMPONENT=main \\
+  AXYRON_APT_ARCHITECTURE=amd64 \\
+  bash packaging/debian/disable-apt-client.sh
+```
+
+It verifies that the managed source and dedicated keyring are regular root-owned files, checks that the source contents exactly match the supplied configuration, then renames only the source to `axyron-atomic-compute.list.disabled`. It deliberately preserves the keyring and installed package so a reviewed source can be restored by renaming it back. It does not run `apt update`, remove packages, stop services or unenroll a node. This is a reversible repository-disable action, not a package rollback or full host recovery procedure. It has not been run on Debian/Ubuntu.
