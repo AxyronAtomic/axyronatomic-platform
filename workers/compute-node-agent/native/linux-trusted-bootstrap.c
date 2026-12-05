@@ -243,7 +243,9 @@ static int validate_native_elf(int fd) {
     unsigned char header[EI_NIDENT];
     if (pread(fd, header, sizeof(header), 0) != (ssize_t)sizeof(header)) return -1;
     if (memcmp(header, ELFMAG, SELFMAG) != 0 || header[EI_CLASS] != ELFCLASS64
-        || header[EI_DATA] != ELFDATA2LSB || header[EI_VERSION] != EV_CURRENT\n        || (header[EI_OSABI] != ELFOSABI_NONE && header[EI_OSABI] != ELFOSABI_LINUX)\n        || header[EI_ABIVERSION] != 0) {
+        || header[EI_DATA] != ELFDATA2LSB || header[EI_VERSION] != EV_CURRENT
+        || (header[EI_OSABI] != ELFOSABI_NONE && header[EI_OSABI] != ELFOSABI_LINUX)
+        || header[EI_ABIVERSION] != 0) {
         errno = ENOEXEC;
         return -1;
     }
