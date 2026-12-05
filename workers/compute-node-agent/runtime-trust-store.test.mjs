@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { createHash, generateKeyPairSync } from "node:crypto";
 
-const POSIX_ONLY = { skip: process.platform === "win32" ? "Native Windows ACL support is not implemented" : false };\nconst temporaryConfig = await mkdtemp(path.join(os.tmpdir(), "axyron-runtime-trust-test-"));
+const POSIX_ONLY = { skip: process.platform === "win32" ? "Native Windows ACL support is not implemented" : false };
+const temporaryConfig = await mkdtemp(path.join(os.tmpdir(), "axyron-runtime-trust-test-"));
 process.env.AXYRON_COMPUTE_CONFIG_DIR = temporaryConfig;
 const {
   provisionRuntimeTrustAnchor,
