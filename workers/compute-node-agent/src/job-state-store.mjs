@@ -70,10 +70,12 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
   let previousHash = ZERO_HASH;
   let sequence = 0;
   let closed = false;
+  let poisoned = false;
   let appendTail = Promise.resolve();
 
   function assertOpen() {
     if (closed || !lockHandle || !logHandle) fail("compute_state_store_not_open");
+    if (poisoned) fail("compute_state_store_poisoned_after_append_error");
   }
 
   function applyRecord(record) {
@@ -137,16 +139,26 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
     const info = await logHandle.stat();
     if (info.size + line.length > MAX_LOG_BYTES) fail("compute_state_log_size_limit_reached");
     let offset = 0;
-    while (offset < line.length) {
-      const result = await logHandle.write(line, offset, line.length - offset, null);
-      if (result.bytesWritten <= 0) fail("compute_state_append_failed");
-      offset += result.bytesWritten;
+    let appendStarted = false;
+    try {
+      while (offset < line.length) {
+        appendStarted = true;
+        const result = await logHandle.write(line, offset, line.length - offset, null);
+        if (result.bytesWritten <= 0) fail("compute_state_append_failed");
+        offset += result.bytesWritten;
+      }
+      await logHandle.sync();
+      // The record is durable before memory state advances. If state application
+      // unexpectedly fails, poison this instance rather than appending behind a
+      // durable event that this process cannot safely account for.
+      applyRecord(record);
+      sequence = record.sequence;
+      previousHash = record.hash;
+      return Object.freeze(record);
+    } catch (error) {
+      if (appendStarted) poisoned = true;
+      throw error;
     }
-    await logHandle.sync();
-    applyRecord(record);
-    sequence = record.sequence;
-    previousHash = record.hash;
-    return Object.freeze(record);
   }
 
   async function append(type, jobId, nonce, data, at) {
@@ -263,6 +275,7 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
       marksRunning: false,
       tamperProofAgainstLocalAdministrator: false,
       staleLockRecovery: "manual_operator_action_only",
+      refusesFurtherWritesAfterAppendFailure: true,
     }),
   });
 }
