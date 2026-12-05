@@ -78,7 +78,9 @@ secret_fingerprint="$(gpg --batch --homedir "$GNUPGHOME" --with-colons --list-se
 parent="$(dirname "$APT_REPO_OUTPUT")"
 stage="$(mktemp -d "$parent/.axyron-apt-repository.XXXXXX")"
 cleanup() { rm -rf -- "$stage"; }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 pool_path="pool/$APT_COMPONENT/a/axyron-compute-node-agent"
 binary_path="dists/$APT_DISTRIBUTION/$APT_COMPONENT/binary-$APT_ARCHITECTURE"
@@ -98,6 +100,8 @@ install -m 0644 "$APT_DEB_FILE" "$stage/$pool_path/$package_filename"
     -o "APT::FTPArchive::Release::Components=$APT_COMPONENT" \
     -o "APT::FTPArchive::Release::Architectures=$APT_ARCHITECTURE" \
     release "dists/$APT_DISTRIBUTION" > "dists/$APT_DISTRIBUTION/Release"
+  valid_until="$(date -Ru -d '+7 days')"
+  printf 'Valid-Until: %s\\nAcquire-By-Hash: yes\\n' "$valid_until" >> "dists/$APT_DISTRIBUTION/Release"
 )
 
 gpg --batch --yes --homedir "$GNUPGHOME" --local-user "$fingerprint" \
