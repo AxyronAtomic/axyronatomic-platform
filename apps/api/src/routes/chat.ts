@@ -6,6 +6,7 @@ import { conversations, createReservedInferenceJob, gpuJobs, messages, workerSes
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { getNanoGptModelCatalog, isNanoGptDefinitiveRejection, makeOrchestrator } from "../lib/gpu.ts";
+import { getNanoGptEngineCatalog } from "../lib/model-engine-catalog.ts";
 import { getAuthorizedModelConfig } from "../lib/model.ts";
 import { filterEnabledModels, getDisabledModelIds, isModelEnabled } from "../lib/model-overrides.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
@@ -19,10 +20,11 @@ chat.use("*", requireAuth);
 chat.get("/models", async (c) => {
   try {
     const models = filterEnabledModels(await getNanoGptModelCatalog(), await getDisabledModelIds());
+    const engineCatalog = await getNanoGptEngineCatalog(models);
     return c.json({ ok: true, provider: "nanogpt", models: [
       { id: "auto-model", name: "Selección automática", provider: null, pricing: null, capabilities: {}, automatic: true },
       ...models,
-    ] });
+    ], engineCatalog });
   } catch {
     return c.json({ ok: false, error: "model_catalog_unavailable" }, 503);
   }
