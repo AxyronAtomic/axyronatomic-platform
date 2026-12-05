@@ -76,7 +76,7 @@ async function assertDelegatedRoot(rootPath) {
   const enabled = new Set(parseTokens(enabledText));
   const missing = REQUIRED_CONTROLLERS.filter((name) => !available.has(name) || !enabled.has(name));
   if (missing.length) fail("compute_cgroup_controllers_not_delegated:" + missing.join(","));
-  return { canonical, available: [...available], enabled: [...enabled] };
+  return { canonical, ownerUid: info.uid, available: [...available], enabled: [...enabled] };
 }
 
 export function createCgroupResourceManager({
@@ -86,6 +86,9 @@ export function createCgroupResourceManager({
   if (!Number.isInteger(maxChildren) || maxChildren < 1 || maxChildren > MAX_CHILDREN) {
     fail("compute_cgroup_max_children_invalid");
   }
+  // Only this manager instance may inspect/remove groups it created. A name
+  // matching our prefix is not proof of ownership after restart or collision.
+  const ownedGroups = new Set();
 
   async function resolveRoot() {
     if (process.platform !== "linux") fail("compute_cgroup_v2_linux_only");
@@ -124,11 +127,13 @@ export function createCgroupResourceManager({
       if (childRealPath !== childPath) fail("compute_cgroup_child_path_changed");
       const childInfo = await lstat(childPath);
       if (!childInfo.isDirectory() || childInfo.isSymbolicLink()) fail("compute_cgroup_child_not_directory");
+      if (childInfo.uid !== rootInfo.ownerUid) fail("compute_cgroup_child_wrong_owner");
       for (const [file, value] of Object.entries(limits)) {
         await writeControlFile(path.join(childPath, file), value);
       }
       const populated = await readControlFile(path.join(childPath, "cgroup.events"));
       if (!/^populated\s+0(?:\s|$)/m.test(populated)) fail("compute_cgroup_child_not_empty_after_setup");
+      ownedGroups.add(directoryName);
       return Object.freeze({
         jobId,
         cgroupName: directoryName,
@@ -153,12 +158,14 @@ export function createCgroupResourceManager({
     if (typeof cgroupName !== "string" || !/^axyron-job-[a-f0-9-]{36}$/i.test(cgroupName)) {
       fail("compute_cgroup_name_invalid");
     }
+    if (!ownedGroups.has(cgroupName)) fail("compute_cgroup_group_not_owned_by_manager_instance");
     const rootInfo = await resolveRoot();
     const childPath = path.join(rootInfo.canonical, cgroupName);
     const childRealPath = await realpath(childPath);
     if (childRealPath !== childPath) fail("compute_cgroup_child_path_changed");
     const info = await lstat(childPath);
     if (!info.isDirectory() || info.isSymbolicLink()) fail("compute_cgroup_child_not_directory");
+    if (info.uid !== rootInfo.ownerUid) fail("compute_cgroup_child_wrong_owner");
     const [cpu, memory, pids, events] = await Promise.all([
       readControlFile(path.join(childPath, "cpu.max")),
       readControlFile(path.join(childPath, "memory.max")),
@@ -180,6 +187,7 @@ export function createCgroupResourceManager({
     if (state.processAttached) fail("compute_cgroup_refuses_to_remove_populated_group");
     const rootInfo = await resolveRoot();
     await rmdir(path.join(rootInfo.canonical, cgroupName));
+    ownedGroups.delete(cgroupName);
     return { cgroupName, removed: true };
   }
 
