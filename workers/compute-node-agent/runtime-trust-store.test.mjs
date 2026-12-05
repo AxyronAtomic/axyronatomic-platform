@@ -60,13 +60,20 @@ test("rejects provisioning without explicit matching confirmation", POSIX_ONLY, 
 
 test("refuses to overwrite an already provisioned trust anchor", POSIX_ONLY, async () => {
   const fixture = keyFixture();
-  const result = await provisionRuntimeTrustAnchor({
+  const first = await provisionRuntimeTrustAnchor({
     ...fixture,
     expectedFingerprintSha256: fixture.fingerprintSha256,
     confirmationFingerprintSha256: fixture.fingerprintSha256,
   });
-  assert.equal(result.trusted, false);
-  assert.equal(result.reason, "runtime_trust_anchor_already_provisioned");
+  assert.equal(first.trusted, true);
+  const secondFixture = keyFixture();
+  const second = await provisionRuntimeTrustAnchor({
+    ...secondFixture,
+    expectedFingerprintSha256: secondFixture.fingerprintSha256,
+    confirmationFingerprintSha256: secondFixture.fingerprintSha256,
+  });
+  assert.equal(second.trusted, false);
+  assert.equal(second.reason, "runtime_trust_anchor_already_provisioned");
 });
 
 test("loads fail-closed when no anchor exists", POSIX_ONLY, async () => {
