@@ -42,7 +42,8 @@ function assertGateProcess(gateProcess) {
     || !gateProcess.stdout || typeof gateProcess.stdout.on !== "function"
     || !gateProcess.stdin || typeof gateProcess.stdin.write !== "function"
     || typeof gateProcess.stdin.end !== "function"
-    || typeof gateProcess.once !== "function") {
+    || typeof gateProcess.once !== "function"
+    || typeof gateProcess.kill !== "function") {
     fail("compute_native_start_gate_process_required");
   }
 }
@@ -71,12 +72,26 @@ function waitForExit(gateProcess, timeoutMs) {
 
 async function abortGate(gateProcess, timeoutMs) {
   if (gateProcess.exitCode !== null || gateProcess.signalCode !== null) return;
-  const exited = waitForExit(gateProcess, timeoutMs);
-  await new Promise((resolve, reject) => {
-    gateProcess.stdin.write("A\n", "utf8", (error) => error ? reject(error) : resolve());
-  });
-  gateProcess.stdin.end();
-  const result = await exited;
+  let writeError;
+  try {
+    await new Promise((resolve, reject) => {
+      gateProcess.stdin.write("A\\n", "utf8", (error) => error ? reject(error) : resolve());
+    });
+    gateProcess.stdin.end();
+  } catch (error) {
+    writeError = error;
+    // Closing the helper triggers PR_SET_PDEATHSIG in the inert child.
+    gateProcess.kill("SIGKILL");
+  }
+
+  let result;
+  try {
+    result = await waitForExit(gateProcess, timeoutMs);
+  } catch {
+    gateProcess.kill("SIGKILL");
+    result = await waitForExit(gateProcess, Math.min(timeoutMs, 2_000));
+  }
+  if (writeError) fail("compute_native_start_gate_abort_channel_failed");
   if (result.code !== 0 || result.signal !== null) fail("compute_native_start_gate_abort_not_clean");
 }
 
