@@ -61,12 +61,9 @@ for tool in apt-get apt-cache dpkg-query dpkg; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'required_tool_missing:%s\n' "$tool" >&2; exit 69; }
 done
 
-current_version=""
-if dpkg-query -W -f='${Status}\t${Version}\n' "$PACKAGE" 2>/dev/null |
-  awk -F '\t' '$1 == "install ok installed" { print $2; found=1 } END { exit !found }' > /tmp/axyron-compute-installed-version.$$.txt; then
-  current_version="$(cat "/tmp/axyron-compute-installed-version.$$.txt")"
-fi
-rm -f -- "/tmp/axyron-compute-installed-version.$$.txt"
+installed_record="$(dpkg-query -W -f='${Status}\\t${Version}\\n' "$PACKAGE" 2>/dev/null || true)"
+current_version="$(printf '%s\\n' "$installed_record" |
+  awk -F '\\t' '$1 == "install ok installed" { print $2; exit }')"
 
 if [[ -n "$current_version" ]]; then
   printf 'installed_version=%s\n' "$current_version"
