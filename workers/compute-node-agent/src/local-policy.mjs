@@ -193,13 +193,17 @@ export async function savePolicy(input) {
   }
 }
 
-export async function acceptConsent() {
+export async function acceptConsent(policyVersion = "axyron-compute-contributor-v1") {
+  if (typeof policyVersion !== "string" || policyVersion !== "axyron-compute-contributor-v1") {
+    throw new Error("compute_consent_policy_version_unsupported");
+  }
   const policy = await loadPolicy();
   policy.consent = {
     ...policy.consent,
     accepted: true,
     acceptedAt: new Date().toISOString(),
     revokedAt: null,
+    policyVersion,
   };
   return savePolicy(policy);
 }
