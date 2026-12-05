@@ -86,6 +86,35 @@ static int open_install_dir(void) {
     return open_root_owned_directory_path(AXYRON_COMPUTE_INSTALL_DIR);
 }
 
+static int validate_host_identity_map(const char *map_path) {
+    int fd = open(map_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return -1;
+    char buffer[256];
+    ssize_t count;
+    do {
+        count = read(fd, buffer, sizeof(buffer) - 1);
+    } while (count < 0 && errno == EINTR);
+    close(fd);
+    if (count <= 0 || (size_t)count >= sizeof(buffer) - 1) {
+        errno = EINVAL;
+        return -1;
+    }
+    buffer[count] = '\0';
+    unsigned long long inside = 0, outside = 0, length = 0;
+    if (sscanf(buffer, "%llu %llu %llu", &inside, &outside, &length) != 3
+        || inside != 0 || outside != 0 || length < 1) {
+        errno = EPERM;
+        return -1;
+    }
+    return 0;
+}
+
+static int validate_host_user_namespace(void) {
+    if (validate_host_identity_map("/proc/self/uid_map") != 0) return -1;
+    if (validate_host_identity_map("/proc/self/gid_map") != 0) return -1;
+    return 0;
+}
+
 static int validate_launcher_identity(void) {
     int self = open("/proc/self/exe", O_PATH | O_CLOEXEC);
     if (self < 0) return -1;
@@ -245,7 +274,7 @@ int main(int argc, char **argv) {
         return 64;
     }
 
-    if (validate_launcher_identity() != 0) {
+    if (validate_host_user_namespace() != 0) {\n        fail("unmapped_or_rootless_user_namespace_not_supported");\n        return 68;\n    }\n\n    if (validate_launcher_identity() != 0) {
         fail("launcher_must_be_root_owned_and_not_group_or_world_writable");
         return 69;
     }
