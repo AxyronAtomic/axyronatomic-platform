@@ -51,6 +51,7 @@
 | C2-12 | Verificación firmada de artefactos de modelo | src/artifact-verifier.mjs | Añadida; tests no ejecutados; Model Registry aún no integrado |
 | C2-13 | Fingerprint independiente de clave de registro | src/artifact-verifier.mjs | Verificación obligatoria añadida; bootstrap protegido y rotación aún pendientes |
 | C2-14 | JSON canónico sin claves duplicadas | src/artifact-verifier.mjs | Rechazo de JSON no canónico; pruebas añadidas, no ejecutadas |
-| C2-15 | Verificación local del binario runtime | src/runtime-binary-verifier.mjs | Añadida para POSIX; política/bootstrap y executor no integrados; Windows bloqueado; tests no ejecutados |\n| C2-16 | Verificación de release runtime firmado | src/runtime-trust-verifier.mjs | Manifiesto Ed25519 + fingerprint independiente y hash local añadidos; bootstrap de trust y executor pendientes; tests no ejecutados |
+| C2-15 | Verificación local del binario runtime | src/runtime-binary-verifier.mjs | Añadida para POSIX; política/bootstrap y executor no integrados; Windows bloqueado; tests no ejecutados |
+| C2-16 | Verificación de release runtime firmado | src/runtime-trust-verifier.mjs | Manifiesto Ed25519 + fingerprint independiente y hash local añadidos; bootstrap de trust y executor pendientes; tests no ejecutados |
 
 No se aumenta el progreso global ni se marca Carrera 2 como terminada con este corte.
