@@ -18,4 +18,5 @@ test("annual credit candidate query selects the ordering column used with DISTIN
   assert.match(statement, /ORDER BY s\.current_period_end ASC,s\.id ASC/);
   assert.ok(statement.includes("LEAST(11, GREATEST(0, FLOOR("));
   assert.ok(statement.includes(")))::int"));
+  assert.ok(statement.includes("31536000000::bigint"));
 });
