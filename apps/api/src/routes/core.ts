@@ -480,6 +480,64 @@ core.post("/oauth/refresh", async (c) => {
   }
 });
 
+core.post("/oauth/revoke", async (c) => {
+  const userId = c.get("user").id;
+  const sessionId = c.get("sessionId");
+  const now = new Date();
+  try {
+    const revoked = isPg()
+      ? await tx(async (cx) => {
+          // Lock the refresh-family row before touching sessions, matching the
+          // refresh rotation lock order and avoiding a revoke/refresh deadlock.
+          const family = (await cx.query(
+            `SELECT family_id FROM core_service_refresh_tokens
+             WHERE session_id=$1 AND user_id=$2
+             ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+            [sessionId, userId],
+          )).rows[0];
+          if (!family) return false;
+          await cx.query(
+            `UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,$1)
+             WHERE family_id=$2 AND user_id=$3`,
+            [now, family.family_id, userId],
+          );
+          await cx.query(
+            `UPDATE sessions SET revoked_at=COALESCE(revoked_at,$1)
+             WHERE user_id=$2 AND id IN (
+               SELECT session_id FROM core_service_refresh_tokens WHERE family_id=$3 AND user_id=$2
+             )`,
+            [now, userId, family.family_id],
+          );
+          return true;
+        })
+      : state.sqlite.transaction(() => {
+          // SQLite uses an immediate transaction for the same serialized
+          // refresh-family revocation boundary.
+          const family = state.sqlite.prepare(
+            `SELECT family_id FROM core_service_refresh_tokens
+             WHERE session_id=? AND user_id=?
+             ORDER BY created_at DESC LIMIT 1`,
+          ).get(sessionId, userId) as { family_id: string } | undefined;
+          if (!family) return false;
+          state.sqlite.prepare(
+            `UPDATE core_service_refresh_tokens SET revoked_at=COALESCE(revoked_at,?)
+             WHERE family_id=? AND user_id=?`,
+          ).run(now.getTime(), family.family_id, userId);
+          state.sqlite.prepare(
+            `UPDATE sessions SET revoked_at=COALESCE(revoked_at,?)
+             WHERE user_id=? AND id IN (
+               SELECT session_id FROM core_service_refresh_tokens WHERE family_id=? AND user_id=?
+             )`,
+          ).run(now.getTime(), userId, family.family_id, userId);
+          return true;
+        }).immediate();
+
+    if (!revoked) return c.json({ ok: false, error: "core_service_session_required" }, 403);
+    return c.json({ ok: true, revoked: true });
+  } catch {
+    return c.json({ ok: false, error: "core_session_revocation_unavailable" }, 503);
+  }
+});
 core.get("/license", async (c) => {
   const userId = c.get("user").id;
   const entitlement = await currentEntitlement(userId);
