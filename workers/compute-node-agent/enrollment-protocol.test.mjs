@@ -7,6 +7,7 @@ import {
   createDeviceEnrollmentProof,
   verifyDeviceEnrollmentProof,
 } from "./src/enrollment-protocol.mjs";
+import { getDeviceIdentityStatus } from "./src/device-identity.mjs";
 
 const NOW = Date.parse("2026-12-05T20:00:00.000Z");
 
@@ -30,6 +31,7 @@ function challenge(overrides = {}) {
 
 test("enrollment proof binds the Ed25519 device key to the exact server challenge", async (t) => {
   const directory = await temporaryDirectory(t);
+  await getDeviceIdentityStatus({ directory, createIfMissing: true });
   const serverChallenge = challenge();
   const proof = await createDeviceEnrollmentProof(serverChallenge, { directory, now: NOW });
   const verified = verifyDeviceEnrollmentProof({ challenge: serverChallenge, proof, now: NOW });
@@ -41,6 +43,7 @@ test("enrollment proof binds the Ed25519 device key to the exact server challeng
 
 test("enrollment proof rejects challenge substitution and signature tampering", async (t) => {
   const directory = await temporaryDirectory(t);
+  await getDeviceIdentityStatus({ directory, createIfMissing: true });
   const serverChallenge = challenge();
   const proof = await createDeviceEnrollmentProof(serverChallenge, { directory, now: NOW });
   const substituted = challenge({ nonce: "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG" });
@@ -51,6 +54,7 @@ test("enrollment proof rejects challenge substitution and signature tampering", 
 
 test("enrollment rejects expired, overlong, malformed and extra-field challenges", async (t) => {
   const directory = await temporaryDirectory(t);
+  await getDeviceIdentityStatus({ directory, createIfMissing: true });
   const expired = challenge({ expiresAt: new Date(NOW - 1).toISOString() });
   await assert.rejects(createDeviceEnrollmentProof(expired, { directory, now: NOW }), /expired_or_out_of_window/);
   const overlong = challenge({ expiresAt: new Date(NOW + 6 * 60 * 1000).toISOString() });
@@ -61,6 +65,7 @@ test("enrollment rejects expired, overlong, malformed and extra-field challenges
 
 test("server verifier fails closed for malformed proof and challenge replay remains a server responsibility", async (t) => {
   const directory = await temporaryDirectory(t);
+  await getDeviceIdentityStatus({ directory, createIfMissing: true });
   const serverChallenge = challenge();
   const proof = await createDeviceEnrollmentProof(serverChallenge, { directory, now: NOW });
   assert.equal(verifyDeviceEnrollmentProof({
