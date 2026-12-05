@@ -167,3 +167,13 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 - **Límites explícitos:** esta aceptación queda registrada en la cuenta/API; todavía no es una prueba de consentimiento local firmada por el agente. No hay aprobación administrativa, certificados/credenciales de dispositivo, heartbeat firmado, rotación de claves, revocación distribuida ni job transport. El agente aún no llama a estos endpoints automáticamente.
 - Añadidas pruebas API para autenticación, consentimiento requerido, enrolamiento, replay, aislamiento entre cuentas, listado y revocación. Resultado de CI pendiente.
 - La red de Compute continúa fail-closed: los nodos pendientes no pueden recibir trabajos.
+
+## C2-55 — Consentimiento local vinculado criptográficamente al enrolamiento (2026-12-05)
+
+- El agente ahora consulta su política local antes de emitir una prueba de enrolamiento y rechaza la operación si el consentimiento está ausente, revocado o pertenece a otra versión.
+- `consent --accept` registra la versión contractual `axyron-compute-contributor-v1`; la versión aceptada forma parte del payload firmado Ed25519.
+- El Controller exige que la prueba incluya `consentAccepted=true` y la versión exacta, y verifica ambos campos dentro de la misma firma que vincula el dispositivo al challenge y al fingerprint.
+- Se añadió una prueba de API que rechaza consentimiento manipulado, acepta el proof firmado y rechaza el replay del mismo challenge. Se ampliaron las pruebas locales para exigir consentimiento vigente.
+- Esto acredita que el agente local cuyo secreto de identidad firma la prueba declaró su consentimiento. **No demuestra presencia física, identidad civil, hardware genuino ni que el titular del equipo sea quien controla la cuenta**; el riesgo de compromiso del usuario local/root permanece.
+- El nodo continúa en estado `pending`; no se emiten credenciales, heartbeat ni trabajos. La ejecución remota sigue deshabilitada.
+- CI y seguridad se lanzaron para el commit de este bloque; el resultado se registra cuando GitHub termine. No se declara validación funcional antes de esa evidencia.
