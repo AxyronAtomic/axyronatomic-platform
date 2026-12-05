@@ -4,6 +4,10 @@ import {
   isModelEligibleForAccessMode,
   ModelEngineError,
   validateGenerationRequest,
+  isValidCatalogSnapshot,
+  ModelProviderRegistry,
+  type ModelCatalogSnapshot,
+  type ModelProviderAdapter,
   type ModelDescriptor,
   type ModelGenerationRequest,
 } from "./index.ts";
@@ -80,7 +84,7 @@ test("BYOK requests require an opaque credential reference", () => {
 test("non-BYOK requests reject credential references", () => {
   assert.throws(
     () => validateGenerationRequest(request({
-      credential: { credentialId: "credential-1", ownerUserId: "user-1" },
+      credential: { credentialId: "credential-1" },
     })),
     (error: unknown) => error instanceof ModelEngineError && error.code === "provider_invalid_request",
   );
@@ -89,4 +93,49 @@ test("non-BYOK requests reject credential references", () => {
 test("generation request rejects invalid token limits and timeouts", () => {
   assert.throws(() => validateGenerationRequest(request({ maxOutputTokens: 0 })));
   assert.throws(() => validateGenerationRequest(request({ timeoutMs: 120_001 })));
+});
+
+function catalog(overrides: Partial<ModelCatalogSnapshot> = {}): ModelCatalogSnapshot {
+  const fetchedAt = "2026-12-05T00:00:00.000Z";
+  return {
+    provider: {
+      id: "provider",
+      displayName: "Provider",
+      integrationState: "verified",
+      supportedAccessModes: ["premium"],
+    },
+    models: [model],
+    fetchedAt,
+    expiresAt: "2026-12-05T00:01:00.000Z",
+    ...overrides,
+  };
+}
+
+test("catalog validation rejects duplicate IDs, mismatched providers and invalid prices", () => {
+  assert.equal(isValidCatalogSnapshot(catalog(), "provider"), true);
+  assert.equal(isValidCatalogSnapshot(catalog({ models: [model, model] }), "provider"), false);
+  assert.equal(isValidCatalogSnapshot(catalog({ models: [{ ...model, providerId: "other" }] }), "provider"), false);
+  assert.equal(isValidCatalogSnapshot(catalog({
+    models: [{ ...model, pricing: { ...model.pricing!, outputPerMillionTokens: -1 } }],
+  }), "provider"), false);
+  assert.equal(isValidCatalogSnapshot(catalog({ expiresAt: "2026-12-04T00:00:00.000Z" }), "provider"), false);
+});
+
+test("registry refuses catalogs from providers not marked verified", async () => {
+  const adapter: ModelProviderAdapter = {
+    descriptor: {
+      id: "provider",
+      displayName: "Provider",
+      integrationState: "configured_unverified",
+      supportedAccessModes: ["premium"],
+    },
+    async listModels() { return catalog(); },
+    async generate() {
+      throw new ModelEngineError("provider_not_configured");
+    },
+  };
+  const registry = new ModelProviderRegistry();
+  registry.register(adapter);
+  await assert.rejects(() => registry.getCatalog("provider"), (error: unknown) =>
+    error instanceof ModelEngineError && error.code === "provider_not_configured");
 });
