@@ -82,3 +82,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-28 | Añadir handoff Linux ligado a descriptor verificado | native/linux-trusted-bootstrap.c, Makefile | Prototipo no ejecutado: digest del helper embebido en build, openat2 sin symlinks, copia a memfd, hash SHA-256, sellado, validación ELF y execveat sobre descriptor. Launcher aún no autenticado por paquete firmado; no instalado ni probado. No habilita jobs. |
 
+
+| C2-29 | Endurecer la raíz de confianza del bootstrap Linux | native/linux-trusted-bootstrap.c, Makefile, README.md, SECURE_NATIVE_BOOTSTRAP.md | El launcher exige su propio binario, todos los componentes del path de instalación y el helper root-owned/no escribibles por grupo u otros; recorre componentes sin symlinks, solicita MFD_EXEC y F_SEAL_EXEC, usa memfd ejecutable sellado y fija cwd. Requiere instalación de sistema por administrador/paquete confiable. Sin compilación ni pruebas; no autentica por sí mismo una firma de paquete ni habilita workloads. |
+
