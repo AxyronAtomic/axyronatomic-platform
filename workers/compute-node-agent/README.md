@@ -28,6 +28,8 @@ The default policy is disabled. Explicit consent is required before local contri
 - Hostnames, serial numbers, MAC addresses and device identifiers are omitted from the profile.
 - The agent does not accept remote commands, download code, install drivers, load models or execute inference jobs.
 - Resource limits are stored as preferences only; they are not enforced against a runtime yet.
+- Policy reads reject oversized files and, where supported by the OS, avoid following symbolic links. Temporary writes use exclusive random filenames and atomic replacement.
+- Windows ACLs are inherited from the profile directory and are not explicitly hardened by this release.
 - Controller enrollment, device certificates, heartbeat, scheduler polling and job protocol depend on Carrera 3 and do not exist here.
 - Windows adapter VRAM may be unavailable or capped by legacy WMI; it is informational only.
 - GPU temperature/utilization are reported only when vendor utilities expose them. Missing telemetry is null, never fabricated.

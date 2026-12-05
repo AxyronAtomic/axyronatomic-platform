@@ -17,7 +17,7 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - El agente permanece desactivado por defecto; la activación requiere consentimiento explícito y puede deshabilitarse/revocarse localmente.
 - Se añadieron pruebas de política y perfilado, no ejecutadas, e instaladores per-user iniciales para Windows y Linux. El cliente aún no se conecta al Controller ni ejecuta trabajos; ver `docs/compute/CAREER_2_PROGRESS.md`.
 - Sin cambios al worker GPU.ai, GPU Bridge, ledger comercial, backend, base de datos o frontend.
-- Sin tests/build/typecheck, CI/Actions ni despliegue.
+- Se endureció la persistencia local: validación estructural, tamaño máximo, protección contra symlink cuando está soportada, escritura temporal exclusiva/aleatoria y permisos POSIX.
 
 ## Fuente de verdad
 

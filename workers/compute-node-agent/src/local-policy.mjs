@@ -1,12 +1,16 @@
 import os from "node:os";
 import path from "node:path";
-import { mkdir, readFile, rename, chmod, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { mkdir, open, rename, chmod, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 
 const CONFIG_DIRECTORY = process.env.AXYRON_COMPUTE_CONFIG_DIR?.trim()
   || (process.platform === "win32"
     ? path.join(process.env.LOCALAPPDATA || os.homedir(), "Axyron", "Compute")
     : path.join(os.homedir(), ".config", "axyron-compute"));
 export const CONFIG_PATH = path.join(CONFIG_DIRECTORY, "node-policy.json");
+const MAX_POLICY_BYTES = 16 * 1024;
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
 
 export const DEFAULT_POLICY = Object.freeze({
   schemaVersion: 1,
@@ -24,46 +28,113 @@ export const DEFAULT_POLICY = Object.freeze({
   schedule: { timezone: "local", windows: [] },
 });
 
+function isIsoTimestamp(value) {
+  return value === null || (
+    typeof value === "string"
+    && value.length <= 40
+    && Number.isFinite(Date.parse(value))
+    && new Date(value).toISOString() === value
+  );
+}
+
 function validatePolicy(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("compute_policy_invalid");
   }
   const policy = { ...DEFAULT_POLICY, ...value };
   const integerInRange = (input, min, max) => Number.isInteger(input) && input >= min && input <= max;
+
+  if (policy.schemaVersion !== 1) throw new Error("compute_policy_version_unsupported");
   if (!integerInRange(policy.maxGpuPercent, 0, 100)) throw new Error("maxGpuPercent_must_be_0_to_100");
   if (!integerInRange(policy.maxTemperatureC, 40, 100)) throw new Error("maxTemperatureC_must_be_40_to_100");
   if (!integerInRange(policy.maxBandwidthMbps, 0, 10_000)) throw new Error("maxBandwidthMbps_must_be_0_to_10000");
   if (typeof policy.enabled !== "boolean" || typeof policy.allowWhileOnBattery !== "boolean") {
     throw new Error("compute_policy_boolean_invalid");
   }
-  if (!policy.consent || typeof policy.consent.accepted !== "boolean") {
+
+  const consent = policy.consent;
+  if (!consent || typeof consent !== "object" || Array.isArray(consent)
+    || typeof consent.accepted !== "boolean"
+    || !isIsoTimestamp(consent.acceptedAt)
+    || !isIsoTimestamp(consent.revokedAt)
+    || typeof consent.policyVersion !== "string"
+    || consent.policyVersion.length < 1
+    || consent.policyVersion.length > 32) {
     throw new Error("compute_consent_invalid");
   }
-  if (!policy.consent.accepted) policy.enabled = false;
-  if (!policy.schedule || !Array.isArray(policy.schedule.windows)) {
+  if (consent.accepted && !consent.acceptedAt) throw new Error("compute_consent_timestamp_required");
+  if (!consent.accepted) policy.enabled = false;
+
+  const schedule = policy.schedule;
+  if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)
+    || typeof schedule.timezone !== "string"
+    || schedule.timezone.length < 1
+    || schedule.timezone.length > 64
+    || !Array.isArray(schedule.windows)
+    || schedule.windows.length > 28) {
     throw new Error("compute_schedule_invalid");
+  }
+  for (const window of schedule.windows) {
+    if (!window || typeof window !== "object" || Array.isArray(window)
+      || !Array.isArray(window.days)
+      || window.days.length < 1
+      || window.days.length > 7
+      || new Set(window.days).size !== window.days.length
+      || !window.days.every((day) => integerInRange(day, 0, 6))
+      || typeof window.start !== "string"
+      || !/^([01]\d|2[0-3]):[0-5]\d$/.test(window.start)
+      || typeof window.end !== "string"
+      || !/^([01]\d|2[0-3]):[0-5]\d$/.test(window.end)
+      || window.start === window.end) {
+      throw new Error("compute_schedule_window_invalid");
+    }
   }
   return policy;
 }
 
 export async function loadPolicy() {
+  let handle;
   try {
-    const raw = await readFile(CONFIG_PATH, "utf8");
+    handle = await open(CONFIG_PATH, READ_FLAGS);
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error("compute_policy_not_regular_file");
+    if (info.size > MAX_POLICY_BYTES) throw new Error("compute_policy_too_large");
+    if (process.platform !== "win32" && (info.mode & 0o077) !== 0) {
+      throw new Error("compute_policy_permissions_too_open");
+    }
+    const raw = await handle.readFile({ encoding: "utf8" });
     return validatePolicy(JSON.parse(raw));
   } catch (error) {
     if (error?.code === "ENOENT") return structuredClone(DEFAULT_POLICY);
+    if (error instanceof SyntaxError) throw new Error("compute_policy_json_invalid");
     throw error;
+  } finally {
+    await handle?.close().catch(() => {});
   }
 }
 
 export async function savePolicy(input) {
   const policy = validatePolicy(input);
   await mkdir(CONFIG_DIRECTORY, { recursive: true, mode: 0o700 });
-  const temporaryPath = `${CONFIG_PATH}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(policy, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "w" });
-  if (process.platform !== "win32") await chmod(temporaryPath, 0o600);
-  await rename(temporaryPath, CONFIG_PATH);
-  return policy;
+  if (process.platform !== "win32") await chmod(CONFIG_DIRECTORY, 0o700);
+
+  const temporaryPath = path.join(CONFIG_DIRECTORY, `.node-policy.${randomUUID()}.tmp`);
+  let handle;
+  try {
+    handle = await open(temporaryPath, "wx", 0o600);
+    await handle.writeFile(`${JSON.stringify(policy, null, 2)}\n`, { encoding: "utf8" });
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await rename(temporaryPath, CONFIG_PATH);
+    if (process.platform !== "win32") await chmod(CONFIG_PATH, 0o600);
+    return policy;
+  } finally {
+    await handle?.close().catch(() => {});
+    await unlink(temporaryPath).catch((error) => {
+      if (error?.code !== "ENOENT") throw error;
+    });
+  }
 }
 
 export async function acceptConsent() {
@@ -89,6 +160,9 @@ export async function revokeConsent() {
 }
 
 export async function updateLocalPolicy(changes) {
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
+    throw new Error("compute_policy_update_invalid");
+  }
   const policy = await loadPolicy();
   const updated = validatePolicy({ ...policy, ...changes });
   return savePolicy(updated);

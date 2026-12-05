@@ -7,10 +7,10 @@
 - Workspace independiente @axyron/compute-node-agent, Node.js 20+, sin dependencias nuevas.
 - Perfil local de SO, arquitectura, CPU, memoria y detección GPU oportunista para NVIDIA, AMD ROCm, Windows WMI y macOS System Profiler.
 - Política local con consentimiento explícito, desactivada por defecto; revocación local que deshabilita la contribución.
-- Persistencia atómica de política y permisos POSIX restrictivos.
+- Persistencia atómica de política, archivo temporal exclusivo con nombre aleatorio, lectura sin seguir enlaces simbólicos cuando el SO lo soporta, límite de tamaño y permisos POSIX restrictivos.
 - CLI para perfil, estado, consentimiento, activación/desactivación y límites locales configurables.
 - Instaladores per-user iniciales para Windows PowerShell y Linux; no elevan privilegios, instalan servicios, alteran PATH ni descargan binarios.
-- Pruebas automatizadas añadidas, pero no ejecutadas.
+- Pruebas automatizadas ampliadas para consentimiento, límites, calendario y permisos POSIX; no ejecutadas.
 
 ## No entregado / bloqueos deliberados
 
@@ -18,6 +18,7 @@
 - No hay heartbeat, polling, recepción de trabajos ni transporte de resultados.
 - No hay runtime sandboxed ni aislamiento de procesos.
 - Los límites GPU/temperatura/ancho de banda se guardan como preferencias, pero todavía no se aplican a un runtime.
+- En Windows, el archivo hereda las ACL del directorio de perfil; esta entrega no establece ACL explícitas ni debe interpretarse como endurecimiento de permisos de Windows.
 - No se implementan servicios Windows, daemon Linux/macOS, auto-update ni instalador firmado.
 - No se afirma soporte GPU universal; la detección depende de utilidades y controladores locales.
 - No se conecta ni modifica el worker GPU.ai existente.
