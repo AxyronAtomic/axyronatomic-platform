@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-import { createLocalJobStateStore } from "./src/job-state-store.mjs";
+import { randomUUID, createHash } from "node:crypto";
+import { createLocalJobStateStore, inspectLocalJobState } from "./src/job-state-store.mjs";
 
 function envelope(overrides = {}) {
   const now = new Date();
@@ -108,4 +108,23 @@ test("serializes concurrent submissions and accepts a nonce only once", async ()
   assert.equal(result.eventCount, 1);
   assert.equal(result.jobCount, 1);
   await reopened.close();
+}));
+
+test("rejects duplicate event identifiers during open and read-only inspection", async () => withStore(async (directory) => {
+  const store = createLocalJobStateStore({ directory });
+  await store.open();
+  await store.recordValidated(envelope());
+  await store.recordValidated(envelope());
+  await store.close();
+
+  const logPath = path.join(directory, "job-events.jsonl");
+  const records = (await readFile(logPath, "utf8")).trimEnd().split("\\n").map((line) => JSON.parse(line));
+  records[1].eventId = records[0].eventId;
+  const { hash, ...unsigned } = records[1];
+  records[1].hash = createHash("sha256").update(JSON.stringify(unsigned)).digest("hex");
+  await writeFile(logPath, records.map((record) => JSON.stringify(record)).join("\\n") + "\\n");
+
+  const reopened = createLocalJobStateStore({ directory });
+  await assert.rejects(() => reopened.open(), /event_id_replay/);
+  await assert.rejects(() => inspectLocalJobState({ directory }), /event_id_replay/);
 }));
