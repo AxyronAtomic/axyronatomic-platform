@@ -170,3 +170,8 @@ bash packaging/debian/publish-apt-repository.sh
 The script checks the package identity/architecture, checks that the configured primary secret-key fingerprint exists, creates `Packages`, `Release`, `Release.gpg` and `InRelease`, verifies both signatures locally, exports the public archive key, and creates SHA-256 inventory. It builds a new local snapshot and does not upload it, alter APT sources, install packages, or publish a repository.
 
 The signing key must remain outside the repository and should be held offline or in a protected signing environment. The exported public key must be distributed and pinned to clients through an independent authenticated channel; do not bootstrap trust by downloading the key from the same unauthenticated repository. The script has not been executed or validated on a Debian host.
+
+
+### APT metadata freshness and interruption handling
+
+The local repository snapshot now adds a seven-day `Valid-Until` field and `Acquire-By-Hash: yes` to its signed Release metadata. This bounds acceptance of stale snapshots when clients enforce APT's validity checks and supports hash-addressed index retrieval. The publisher uses separate EXIT cleanup and signal traps so INT/TERM terminate the process and then remove the temporary staging directory. This does not itself enforce client-side freshness policy; APT clients must keep `Check-Valid-Until` enabled and use the authenticated archive key through `signed-by`.
