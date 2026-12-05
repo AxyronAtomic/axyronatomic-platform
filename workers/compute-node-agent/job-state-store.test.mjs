@@ -118,11 +118,11 @@ test("rejects duplicate event identifiers during open and read-only inspection",
   await store.close();
 
   const logPath = path.join(directory, "job-events.jsonl");
-  const records = (await readFile(logPath, "utf8")).trimEnd().split("\\n").map((line) => JSON.parse(line));
+  const records = (await readFile(logPath, "utf8")).trimEnd().split(String.fromCharCode(10)).map((line) => JSON.parse(line));
   records[1].eventId = records[0].eventId;
   const { hash, ...unsigned } = records[1];
   records[1].hash = createHash("sha256").update(JSON.stringify(unsigned)).digest("hex");
-  await writeFile(logPath, records.map((record) => JSON.stringify(record)).join("\\n") + "\\n");
+  await writeFile(logPath, records.map((record) => JSON.stringify(record)).join(String.fromCharCode(10)) + String.fromCharCode(10));
 
   const reopened = createLocalJobStateStore({ directory });
   await assert.rejects(() => reopened.open(), /event_id_replay/);
