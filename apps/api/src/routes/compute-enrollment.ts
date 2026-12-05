@@ -241,7 +241,8 @@ computeEnrollment.post("/nodes/:id/revoke", async (c) => {
   if (!UUID.test(id)) return c.json({ ok: false, error: "invalid_node_id" }, 400);
   const bodyResult = await readJsonBodySafe(c);
   if (!bodyResult.ok) return c.json({ ok: false, error: bodyResult.error }, 400);
-  const reason = typeof bodyResult.data?.reason === "string" ? bodyResult.data.reason.trim().slice(0, 500) : "owner_revoked";
+  const revokeBody = bodyResult.data as { reason?: unknown } | null;
+  const reason = typeof revokeBody?.reason === "string" ? revokeBody.reason.trim().slice(0, 500) : "owner_revoked";
   if (isPostgresRuntime()) {
     const client = await getPg().connect();
     try {
