@@ -79,7 +79,7 @@ function waitForExit(gateProcess, timeoutMs) {
  * process; unreadable or ambiguous proc state fails closed.
  */
 export async function assertOriginalChildReaped({ pid, startTime, procRoot = "/proc" } = {}) {
-  if (!Number.isSafeInteger(pid) || pid < 2 || typeof startTime !== "string" || !/^\\d+$/.test(startTime)
+  if (!Number.isSafeInteger(pid) || pid < 2 || typeof startTime !== "string" || !/^\d+$/.test(startTime)
     || typeof procRoot !== "string" || !path.isAbsolute(procRoot)) {
     fail("compute_native_start_gate_child_identity_invalid");
   }
