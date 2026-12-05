@@ -1,13 +1,15 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, chmod, rm } from "node:fs/promises";
-import {
-  createDeviceEnrollmentProof,
-  verifyDeviceEnrollmentProof,
-} from "./src/enrollment-protocol.mjs";
-import { getDeviceIdentityStatus } from "./src/device-identity.mjs";
+
+const policyDirectory = await mkdtemp(path.join(os.tmpdir(), "axyron-enrollment-policy-"));
+process.env.AXYRON_COMPUTE_CONFIG_DIR = policyDirectory;
+const { createDeviceEnrollmentProof, verifyDeviceEnrollmentProof } = await import("./src/enrollment-protocol.mjs");
+const { getDeviceIdentityStatus } = await import("./src/device-identity.mjs");
+const { acceptConsent, revokeConsent } = await import("./src/local-policy.mjs");
+after(() => rm(policyDirectory, { recursive: true, force: true }));
 
 const NOW = Date.parse("2026-12-05T20:00:00.000Z");
 
@@ -32,6 +34,7 @@ function challenge(overrides = {}) {
 test("enrollment proof binds the Ed25519 device key to the exact server challenge", async (t) => {
   const directory = await temporaryDirectory(t);
   await getDeviceIdentityStatus({ directory, createIfMissing: true });
+  await acceptConsent();
   const serverChallenge = challenge();
   const proof = await createDeviceEnrollmentProof(serverChallenge, { directory, now: NOW });
   const verified = verifyDeviceEnrollmentProof({ challenge: serverChallenge, proof, now: NOW });
@@ -44,6 +47,7 @@ test("enrollment proof binds the Ed25519 device key to the exact server challeng
 test("enrollment proof rejects challenge substitution and signature tampering", async (t) => {
   const directory = await temporaryDirectory(t);
   await getDeviceIdentityStatus({ directory, createIfMissing: true });
+  await acceptConsent();
   const serverChallenge = challenge();
   const proof = await createDeviceEnrollmentProof(serverChallenge, { directory, now: NOW });
   const substituted = challenge({ nonce: Buffer.alloc(32, 8).toString("base64url") });
@@ -75,9 +79,20 @@ test("enrollment rejects expired, overlong, malformed and extra-field challenges
   }
 });
 
+test("enrollment proof cannot be created without current local contributor consent", async (t) => {
+  const directory = await temporaryDirectory(t);
+  await getDeviceIdentityStatus({ directory, createIfMissing: true });
+  await revokeConsent();
+  await assert.rejects(
+    createDeviceEnrollmentProof(challenge(), { directory, now: NOW }),
+    /compute_local_contributor_consent_required/,
+  );
+});
+
 test("server verifier fails closed for malformed proof and challenge replay remains a server responsibility", async (t) => {
   const directory = await temporaryDirectory(t);
   await getDeviceIdentityStatus({ directory, createIfMissing: true });
+  await acceptConsent();
   const serverChallenge = challenge();
   const proof = await createDeviceEnrollmentProof(serverChallenge, { directory, now: NOW });
   assert.equal(verifyDeviceEnrollmentProof({
