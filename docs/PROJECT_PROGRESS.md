@@ -2,7 +2,11 @@
 
 - Se añadió `POST /api/core/oauth/revoke`, limitado a sesiones con una familia de refresh Core vinculada. Revoca la familia completa y sus sesiones dentro de una transacción, tanto en PostgreSQL como en SQLite; no revoca la instalación ni la suscripción.
 - El middleware `core_service` permite esta única operación de cierre además de sus rutas preexistentes. Las sesiones web normales no pueden revocar una familia Core mediante este endpoint.
-- Se añadieron pruebas de revocación de familia, invalidez posterior del access token y rechazo de sesiones de usuario ordinarias. Pendiente ejecutar test/typecheck/build y confirmar el despliegue de Railway antes de declarar el cambio activo.
+- Se añadieron pruebas de revocación de familia, invalidez posterior del access token y rechazo de sesiones de usuario ordinarias.
+- Railway producción: deployment `730dd74c-3d54-40ee-bdeb-12e0245f6eb9`, commit `75b24f351b0d1958b7cea721cb1793c22e160cff`, estado `SUCCESS`. El build ejecutó `npm run build --workspace=@axyron/api` y `tsc -p tsconfig.json --noEmit`; el servicio quedó Online con 1/1 réplica y el healthcheck `/api/system/live` respondió 200.
+- GitHub Actions para el commit de documentación posterior registró fallos en los jobs `ci` y `security`; los logs de esos jobs no pudieron recuperarse, por lo que el resultado de las pruebas automatizadas y del análisis de seguridad queda sin confirmar. El build de Railway sí completó.
+- Durante el arranque se observó un error independiente del endpoint OAuth: el worker de créditos anuales falla con PostgreSQL `for SELECT DISTINCT, ORDER BY expressions must appear in select list`, en `apps/api/src/lib/annual-credit-grants.ts`. No se modificó porque queda fuera del alcance autorizado para esta tarea.
+- No se ha ejecutado una prueba HTTP autenticada real del endpoint contra producción. El despliegue y healthcheck están verificados; la prueba funcional remota y la corrección del worker anual siguen pendientes.
 
 ## Ciclo operativo de contracargos — 2026-12-03
 
