@@ -114,3 +114,16 @@ After the Linux start-gate helper is aborted, the Node bridge now checks `/proc/
 The bridge's post-abort identity check validates the captured `/proc` starttime as a decimal value before reading process state. The native helper reads its abort channel with `read(2)` and retries interrupted system calls (`EINTR`) correctly; EOF, any byte, and read errors all remain abort-only. These changes were inspected but not compiled or executed, and the unit tests remain unrun.
 
 The root `Makefile` keeps mandatory stack-protector, fortified-source, PIE, no-common, and RELRO/NOW linker flags separate from caller-provided `CFLAGS`/`LDFLAGS`, so ordinary environment overrides do not silently discard the baseline hardening. This is a build-recipe change only; the helper was not compiled or executed.
+
+
+## Linux descriptor-bound bootstrap prototype
+
+The native source `native/linux-trusted-bootstrap.c` and explicit `make bootstrap` target add a Linux-only handoff prototype. The build embeds the SHA-256 digest of the just-built abort-only start-gate helper into the launcher. At runtime the launcher uses `openat2` with no-symlink resolution, checks directory/file metadata, copies the opened helper descriptor into a memfd while hashing it, verifies the embedded digest, seals the memfd against writes/growth/shrink, checks that it is a native ELF for the build architecture, removes inherited descriptors above standard streams, and calls `execveat(AT_EMPTY_PATH)` on that sealed descriptor. It never executes the original pathname after hashing. The launcher accepts no arguments and does not read a helper path or digest from the environment.
+
+Build only on supported Linux x86-64 or AArch64 with Linux headers exposing openat2/memfd/close_range and OpenSSL development headers/libraries:
+
+```sh
+make bootstrap AXYRON_COMPUTE_INSTALL_DIR="$HOME/.local/lib/axyron-compute-node-agent"
+```
+
+The compiled helper must be installed at the exact fixed directory compiled into the launcher. This target does not install either binary, authenticate the launcher itself, provision a signed package, or establish an independently trusted signing identity. The embedded helper digest protects the helper image only if the launcher was obtained through an authenticated package/release channel. Until that channel, native build evidence, replacement-race tests, and the sandbox are complete, this is a security prototype and MUST NOT be treated as a production trust root or enabled for remote jobs. The existing Node installer scripts do not build or install this native launcher. Windows and macOS remain unsupported by this bootstrap.
