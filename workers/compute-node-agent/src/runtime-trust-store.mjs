@@ -198,7 +198,7 @@ async function readTrustRecord() {
   }
 }
 
-async function writeTrustRecord(record, { requireAbsent = false } = {}) {
+async function writeTrustRecord(record, { requireAbsent = false, expectedCurrent = null } = {}) {
   await ensurePrivateDirectory();
   const raw = canonicalJson(record);
   if (Buffer.byteLength(raw, "utf8") > MAX_TRUST_BYTES) throw new Error("runtime_trust_record_too_large");
@@ -216,6 +216,13 @@ async function writeTrustRecord(record, { requireAbsent = false } = {}) {
         throw error;
       });
       if (existing) throw new Error("runtime_trust_anchor_already_provisioned");
+    }
+    if (expectedCurrent) {
+      const latest = await readTrustRecord();
+      if (!latest.trusted || latest.generation !== expectedCurrent.generation
+        || !sameFingerprint(latest.fingerprintSha256, expectedCurrent.fingerprintSha256)) {
+        throw new Error("runtime_trust_anchor_changed_before_transition");
+      }
     }
     temporaryPath = path.join(TRUST_DIRECTORY, `.runtime-trust.${randomUUID()}.tmp`);
     const file = await open(temporaryPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL
@@ -281,14 +288,17 @@ export async function provisionRuntimeTrustAnchor({
 }
 
 function verifyTransition(transition, current, now = new Date()) {
-  if (typeof transition !== "object" || transition === null || Array.isArray(transition)
-    || Buffer.byteLength(canonicalJson(transition), "utf8") > MAX_TRANSITION_BYTES
-    || canonicalJson(transition) !== transition.rawCanonical
-    || Object.keys(transition).length !== TRANSITION_FIELDS.length
-    || Object.keys(transition).some((key) => !TRANSITION_FIELDS.includes(key))) {
+  if (typeof transition !== "object" || transition === null || Array.isArray(transition)) {
     return { ok: false, reason: "runtime_trust_transition_schema_invalid" };
   }
   const { rawCanonical, ...signedTransition } = transition;
+  if (typeof rawCanonical !== "string"
+    || Buffer.byteLength(rawCanonical, "utf8") > MAX_TRANSITION_BYTES
+    || canonicalJson(signedTransition) !== rawCanonical
+    || Object.keys(signedTransition).length !== TRANSITION_FIELDS.length
+    || Object.keys(signedTransition).some((key) => !TRANSITION_FIELDS.includes(key))) {
+    return { ok: false, reason: "runtime_trust_transition_schema_invalid" };
+  }
   if (signedTransition.schemaVersion !== 1
     || !["rotate", "revoke"].includes(signedTransition.action)
     || !sameFingerprint(signedTransition.fromFingerprintSha256, current.fingerprintSha256)
@@ -341,7 +351,7 @@ function verifyTransition(transition, current, now = new Date()) {
   return { ok: true, transition: signedTransition };
 }
 
-async function applyTrustTransition(transitionJson, { confirmationFingerprintSha256, now = new Date() } = {}) {
+async function applyTrustTransition(transitionJson, { confirmationFingerprintSha256, now = new Date(), expectedAction } = {}) {
   if (process.platform === "win32") return fail("windows_native_acl_verifier_required");
   if (typeof transitionJson !== "string" || Buffer.byteLength(transitionJson, "utf8") > MAX_TRANSITION_BYTES) {
     return fail("runtime_trust_transition_missing_or_too_large");
@@ -355,6 +365,7 @@ async function applyTrustTransition(transitionJson, { confirmationFingerprintSha
   const checked = verifyTransition({ ...parsed, rawCanonical: canonicalJson(parsed) }, current, now);
   if (!checked.ok) return fail(checked.reason);
   const transition = checked.transition;
+  if (transition.action !== expectedAction) return fail("runtime_trust_transition_action_mismatch");
 
   if (transition.action === "rotate") {
     if (!sameFingerprint(transition.toFingerprintSha256, confirmationFingerprintSha256)) {
@@ -366,7 +377,7 @@ async function applyTrustTransition(transitionJson, { confirmationFingerprintSha
         fingerprintSha256: transition.toFingerprintSha256,
         provisionedAt: current.provisionedAt,
         generation: transition.generation,
-      }));
+      }), { expectedCurrent: current });
     } catch (error) {
       return fail(error instanceof Error ? error.message : "runtime_trust_rotation_write_failed");
     }
@@ -380,18 +391,18 @@ async function applyTrustTransition(transitionJson, { confirmationFingerprintSha
       generation: transition.generation,
       status: "revoked",
       revokedAt: transition.issuedAt,
-    }));
+    }), { expectedCurrent: current });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "runtime_trust_revocation_write_failed");
   }
 }
 
 export async function rotateRuntimeTrustAnchor(transitionJson, options = {}) {
-  return applyTrustTransition(transitionJson, options);
+  return applyTrustTransition(transitionJson, { ...options, expectedAction: "rotate" });
 }
 
 export async function revokeRuntimeTrustAnchor(transitionJson, options = {}) {
-  return applyTrustTransition(transitionJson, options);
+  return applyTrustTransition(transitionJson, { ...options, expectedAction: "revoke" });
 }
 
 export async function loadRuntimeTrustAnchor() {
