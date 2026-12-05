@@ -88,3 +88,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-30 | Validar la cadena de directorios del propio launcher | native/linux-trusted-bootstrap.c, README.md, SECURE_NATIVE_BOOTSTRAP.md | Se resuelve `/proc/self/exe`, valida el archivo ejecutable y recorre cada componente de su directorio padre con openat2, exigiendo root ownership y ausencia de escritura por grupo/otros. Es defensa en profundidad; la autenticidad inicial sigue dependiendo de instalación/paquete del sistema confiable. No compilado ni probado. |
 
+
+| C2-31 | Rechazar user namespaces rootless en el bootstrap | native/linux-trusted-bootstrap.c, README.md, SECURE_NATIVE_BOOTSTRAP.md | Comprueba uid_map y gid_map; falla cerrado si namespace UID/GID 0 no corresponde al ID host 0. Reduce el riesgo de falsificación de owner root en user namespaces rootless. No compilado ni probado; no sustituye el aislamiento ni la confianza del paquete del sistema. |
+
