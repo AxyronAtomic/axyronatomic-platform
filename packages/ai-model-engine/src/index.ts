@@ -82,7 +82,7 @@ export interface ModelCatalogSnapshot {
 export interface ProviderCredentialReference {
   /** Opaque server-side identifier. Never contains plaintext credentials. */
   credentialId: string;
-  ownerUserId: string;
+  /** Ownership is resolved against request.userId on the server, never trusted from the client. */
 }
 
 export interface ModelGenerationRequest {
@@ -254,7 +254,7 @@ export function validateGenerationRequest(request: ModelGenerationRequest): void
   if (!request.messages.length || request.messages.some(message => typeof message.content !== "string")) {
     throw new ModelEngineError("provider_invalid_request", { message: "messages_invalid" });
   }
-  if (request.accessMode === "byok" && !request.credential) {
+  if (request.accessMode === "byok" && !request.credential?.credentialId.trim()) {
     throw new ModelEngineError("provider_authentication_failed", { message: "byok_credential_required" });
   }
   if (request.accessMode !== "byok" && request.credential) {
