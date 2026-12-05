@@ -1,7 +1,7 @@
 import path from "node:path";
 import os from "node:os";
 import { constants } from "node:fs";
-import { mkdir, lstat, open, chmod } from "node:fs/promises";
+import { mkdir, lstat, open, chmod, realpath } from "node:fs/promises";
 import {
   createHash,
   createPublicKey,
@@ -41,9 +41,23 @@ function validateFingerprint(value) {
 async function ensurePrivateDirectory() {
   if (process.platform === "win32") throw new Error("windows_native_acl_verifier_required");
   await mkdir(TRUST_DIRECTORY, { recursive: true, mode: 0o700 });
+  const resolvedDirectory = await realpath(TRUST_DIRECTORY);
+  if (resolvedDirectory !== path.resolve(TRUST_DIRECTORY)) {
+    throw new Error("runtime_trust_directory_path_not_canonical");
+  }
   const info = await lstat(TRUST_DIRECTORY);
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("runtime_trust_directory_not_real_directory");
   if (info.uid !== process.getuid()) throw new Error("runtime_trust_directory_owner_mismatch");
+  const parentInfo = await lstat(path.dirname(TRUST_DIRECTORY));
+  if (!parentInfo.isDirectory() || parentInfo.isSymbolicLink()) {
+    throw new Error("runtime_trust_parent_not_real_directory");
+  }
+  const parentIsOwned = parentInfo.uid === process.getuid();
+  const parentIsSticky = (parentInfo.mode & 0o1000) !== 0;
+  if (!parentIsOwned && !parentIsSticky) throw new Error("runtime_trust_parent_owner_untrusted");
+  if (!parentIsSticky && (parentInfo.mode & 0o022) !== 0) {
+    throw new Error("runtime_trust_parent_permissions_too_open");
+  }
   await chmod(TRUST_DIRECTORY, 0o700);
   const secured = await lstat(TRUST_DIRECTORY);
   if ((secured.mode & 0o077) !== 0) throw new Error("runtime_trust_directory_permissions_too_open");
