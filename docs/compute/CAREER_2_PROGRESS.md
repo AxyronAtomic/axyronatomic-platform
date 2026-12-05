@@ -103,3 +103,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-35 | Preparar snapshot APT firmado sin publicar | packaging/debian/publish-apt-repository.sh, README.md | Script crea un repositorio local nuevo, valida paquete/arquitectura y fingerprint primario, genera Packages/Release, firma Release e InRelease con GPG, verifica ambas firmas y exporta la clave pública. No sube ni publica artefactos. Script no ejecutado; distribución independiente de la clave y validación Debian pendientes. |
 
+
+| C2-36 | Limitar replay de metadatos APT y limpiar staging ante señales | publish-apt-repository.sh, README.md | El Release firmado incluye Valid-Until a siete días y Acquire-By-Hash. El publicador separa cleanup EXIT de traps INT/TERM para terminar antes de limpiar. El cliente debe mantener Check-Valid-Until habilitado y confiar en la clave mediante signed-by. Script no ejecutado ni validado con APT real. |
+
