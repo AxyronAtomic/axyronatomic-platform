@@ -70,14 +70,12 @@ async function hashExecutable(handle, maxBytes) {
  * a trusted installer/configuration channel. Never accepts paths or digests
  * from a job envelope. Verification is diagnostic and never executes the file.
  */
-export async function verifyLocalRuntimeBinary(policy, {
-  platform = process.platform,
-} = {}) {
+export async function verifyLocalRuntimeBinary(policy) {
   if (!validPolicy(policy)) return reject("trusted_runtime_policy_invalid");
 
   // Windows ACL and Authenticode verification require a native verifier.
   // Do not mistake Node's POSIX mode emulation for Windows security metadata.
-  if (platform === "win32") return reject("windows_native_signature_verifier_required");
+  if (process.platform === "win32") return reject("windows_native_signature_verifier_required");
 
   const maxBytes = policy.maxBytes ?? DEFAULT_MAX_RUNTIME_BYTES;
   let handle;
