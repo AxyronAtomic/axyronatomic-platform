@@ -82,6 +82,7 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
   const lockPath = path.join(directoryPath, LOCK_NAME);
   const jobs = new Map();
   const nonces = new Set();
+  const eventIds = new Set();
   let lockHandle = null;
   let lockCreated = false;
   let logHandle = null;
@@ -97,6 +98,7 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
   }
 
   function applyRecord(record) {
+    if (eventIds.has(record.eventId)) fail("compute_state_event_id_replay");
     if (record.type === "validated") {
       if (jobs.has(record.jobId)) fail("compute_state_duplicate_job_id");
       if (!validUuid(record.nonce) || nonces.has(record.nonce)) fail("compute_state_nonce_replay");
@@ -112,6 +114,7 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
         modelSha256: data.modelSha256,
       });
       nonces.add(record.nonce);
+      eventIds.add(record.eventId);
       return;
     }
     if (record.type !== "transition") fail("compute_state_event_type_invalid");
@@ -120,6 +123,7 @@ export function createLocalJobStateStore({ directory = DEFAULT_DIRECTORY, maxEve
     const nextState = record.data?.state;
     if (!TRANSITIONS[current.state]?.includes(nextState)) fail("compute_state_transition_invalid");
     jobs.set(record.jobId, { ...current, state: nextState });
+    eventIds.add(record.eventId);
   }
 
   async function appendSerialized(type, jobId, nonce, data, at) {
@@ -367,6 +371,7 @@ export async function inspectLocalJobState({ directory = DEFAULT_DIRECTORY } = {
     if (lines.length > MAX_EVENTS) fail("compute_state_event_limit_reached");
     const jobs = new Map();
     const nonces = new Set();
+    const eventIds = new Set();
     let previousHash = ZERO_HASH;
     let sequence = 0;
     for (const line of lines) {
@@ -374,6 +379,7 @@ export async function inspectLocalJobState({ directory = DEFAULT_DIRECTORY } = {
       let parsed;
       try { parsed = JSON.parse(line); } catch { fail("compute_state_json_invalid"); }
       const record = validateEventRecord(parsed, sequence + 1, previousHash);
+      if (eventIds.has(record.eventId)) fail("compute_state_event_id_replay");
       if (record.type === "validated") {
         if (jobs.has(record.jobId)) fail("compute_state_duplicate_job_id");
         if (!validUuid(record.nonce) || nonces.has(record.nonce)) fail("compute_state_nonce_replay");
@@ -393,6 +399,7 @@ export async function inspectLocalJobState({ directory = DEFAULT_DIRECTORY } = {
       } else {
         fail("compute_state_event_type_invalid");
       }
+      eventIds.add(record.eventId);
       sequence = record.sequence;
       previousHash = record.hash;
     }
