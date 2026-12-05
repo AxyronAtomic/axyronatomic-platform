@@ -91,3 +91,6 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 | C2-31 | Rechazar user namespaces rootless en el bootstrap | native/linux-trusted-bootstrap.c, README.md, SECURE_NATIVE_BOOTSTRAP.md | Comprueba uid_map y gid_map; falla cerrado si namespace UID/GID 0 no corresponde al ID host 0. Reduce el riesgo de falsificación de owner root en user namespaces rootless. No compilado ni probado; no sustituye el aislamiento ni la confianza del paquete del sistema. |
 
+
+| C2-32 | Validar ABI y tabla de segmentos ELF del helper | native/linux-trusted-bootstrap.c, README.md, SECURE_NATIVE_BOOTSTRAP.md | Comprueba ELF64 little-endian, OSABI Linux/none, ABI version, máquina objetivo, tipo ELF, tamaño de cabecera y límites/cantidad de program headers antes de execveat. No compilado ni probado. |
+
