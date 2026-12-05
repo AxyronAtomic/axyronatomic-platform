@@ -100,10 +100,10 @@ install -m 0644 "$APT_DEB_FILE" "$stage/$pool_path/$package_filename"
     release "dists/$APT_DISTRIBUTION" > "dists/$APT_DISTRIBUTION/Release"
 )
 
-gpg --batch --yes --homedir "$GNUPGHOME" --local-user "${fingerprint}!" \
+gpg --batch --yes --homedir "$GNUPGHOME" --local-user "$fingerprint" \
   --armor --detach-sign --output "$stage/dists/$APT_DISTRIBUTION/Release.gpg" \
   "$stage/dists/$APT_DISTRIBUTION/Release"
-gpg --batch --yes --homedir "$GNUPGHOME" --local-user "${fingerprint}!" \
+gpg --batch --yes --homedir "$GNUPGHOME" --local-user "$fingerprint" \
   --clearsign --output "$stage/dists/$APT_DISTRIBUTION/InRelease" \
   "$stage/dists/$APT_DISTRIBUTION/Release"
 
