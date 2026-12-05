@@ -15,7 +15,7 @@ if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
   echo "must_run_as_root" >&2
   exit 77
 fi
-for tool in gpg install mktemp; do
+for tool in gpg install mktemp stat cp mv rm; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'required_tool_missing:%s\n' "$tool" >&2; exit 69; }
 done
 
@@ -68,14 +68,12 @@ rollback() {
   local failed=0
   if (( committed == 0 )); then
     if (( had_keyring == 1 )); then
-      mv -f -- "$backup_key" "$keyring" || failed=1
-      backup_key=""
+      if mv -f -- "$backup_key" "$keyring"; then backup_key=""; else failed=1; fi
     else
       rm -f -- "$keyring" || failed=1
     fi
     if (( had_source == 1 )); then
-      mv -f -- "$backup_source" "$source_file" || failed=1
-      backup_source=""
+      if mv -f -- "$backup_source" "$source_file"; then backup_source=""; else failed=1; fi
     else
       rm -f -- "$source_file" || failed=1
     fi
@@ -88,10 +86,19 @@ rollback() {
 
 cleanup() {
   local status=$?
+  local preserve_backups=0
   if (( committed == 0 )); then
-    rollback || status=1
+    if ! rollback; then
+      status=1
+      preserve_backups=1
+    fi
   fi
-  rm -f -- "${tmp_key:-}" "${tmp_source:-}" "${backup_key:-}" "${backup_source:-}"
+  rm -f -- "${tmp_key:-}" "${tmp_source:-}"
+  if (( preserve_backups == 0 )); then
+    rm -f -- "${backup_key:-}" "${backup_source:-}"
+  else
+    echo "recovery_backups_preserved:key=${backup_key:-none}:source=${backup_source:-none}" >&2
+  fi
   exit "$status"
 }
 trap cleanup EXIT
