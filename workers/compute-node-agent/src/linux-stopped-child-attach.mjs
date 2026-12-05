@@ -79,11 +79,15 @@ export async function attachStoppedChildToCgroup({
   expectedUid = typeof process.getuid === "function" ? process.getuid() : null,
 } = {}) {
   if (process.platform !== "linux") fail("compute_stopped_child_attach_linux_only");
-  if (!manager || typeof manager.inspect !== "function") fail("compute_cgroup_manager_required");
+  if (!manager || typeof manager.inspect !== "function" || typeof manager.preflight !== "function") fail("compute_cgroup_manager_required");
   if (typeof rootPath !== "string" || !path.isAbsolute(rootPath)) fail("compute_cgroup_root_must_be_absolute");
   if (!Number.isSafeInteger(pid) || pid < 2 || pid === process.pid) fail("compute_child_pid_invalid");
   if (!Number.isSafeInteger(expectedParentPid) || expectedParentPid < 1) fail("compute_child_parent_pid_invalid");
   if (!Number.isSafeInteger(expectedUid) || expectedUid < 0) fail("compute_child_expected_uid_required");
+
+  const rootEvidence = await manager.preflight();
+  if (rootEvidence.platform !== "linux" || rootEvidence.cgroupVersion !== 2
+    || rootEvidence.rootPath !== path.resolve(rootPath)) fail("compute_cgroup_root_does_not_match_manager");
 
   const beforeGroup = await manager.inspect(cgroupName);
   if (beforeGroup.processAttached) fail("compute_cgroup_not_empty_before_child_attach");
@@ -93,7 +97,7 @@ export async function attachStoppedChildToCgroup({
   if (before.parentPid !== expectedParentPid) fail("compute_child_parent_mismatch");
   if (before.uid !== expectedUid) fail("compute_child_uid_mismatch");
 
-  const cgroupPath = path.join(path.resolve(rootPath), cgroupName);
+  const cgroupPath = path.join(rootEvidence.rootPath, cgroupName);
   const controlPath = path.join(cgroupPath, "cgroup.procs");
   let handle;
   try {
