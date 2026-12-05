@@ -50,3 +50,9 @@ This module is not connected to Controller or a model download path. The trusted
 - These scripts are unsigned and are not production installers or auto-update mechanisms.
 
 This is a bootstrap milestone, not a production-ready distributed compute client.
+
+## Local runtime binary verification
+
+`src/runtime-binary-verifier.mjs` adds a diagnostic verifier for the locally installed `llama.cpp` or `vllm` executable. It accepts only a strict local policy containing an absolute canonical executable path and SHA-256 digest; job envelopes cannot supply either value. On POSIX hosts it rejects symlinks/non-canonical paths, non-regular files, non-executable files, group/world-writable binaries, unexpected owners when an expected UID is configured, oversized files and files that change while being hashed. The digest comparison is constant-time. The result is `runtime_binary_verified_not_executable`; it never starts the runtime.
+
+The policy object is only trustworthy if a future signed installer or protected local bootstrap provisions it independently. This verifier does not establish that trust channel, pin the policy source, prevent replacement after verification, verify runtime dependencies/shared libraries, or close the time-of-check/time-of-use gap that a real executor must solve. Windows fails closed until a native Authenticode and ACL verifier exists. This primitive is not connected to the supervisor or Controller and does not enable inference. Tests were added but deliberately not executed in this cut.
