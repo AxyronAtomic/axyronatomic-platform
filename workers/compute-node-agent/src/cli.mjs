@@ -45,7 +45,22 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === "help" || command === "--help") return usage();
 
-  if (command === "runtime-trust-check") {\n    const valueFor = (flag) => {\n      const index = args.indexOf(flag);\n      if (index === -1 || !args[index + 1] || args[index + 1].startsWith("--")) throw new Error(`missing_${flag.slice(2).replaceAll("-", "_")}`);\n      return args[index + 1];\n    };\n    if (args.length !== 4 || args.filter((arg) => arg.startsWith("--")).length !== 2) throw new Error("invalid_runtime_trust_check_arguments");\n    const manifestJson = await readFile(valueFor("--manifest-file"), { encoding: "utf8" });\n    if (Buffer.byteLength(manifestJson, "utf8") > 8 * 1024) throw new Error("runtime_manifest_too_large");\n    const result = await verifyConfiguredRuntimeBinary(manifestJson, { executablePath: valueFor("--runtime-path") });\n    console.log(JSON.stringify(result, null, 2));\n    if (!result.verified) process.exitCode = 1;\n    return;\n  }\n\n  if (command === "trust-status") {
+  if (command === "runtime-trust-check") {
+    const valueFor = (flag) => {
+      const index = args.indexOf(flag);
+      if (index === -1 || !args[index + 1] || args[index + 1].startsWith("--")) throw new Error(`missing_${flag.slice(2).replaceAll("-", "_")}`);
+      return args[index + 1];
+    };
+    if (args.length !== 4 || args.filter((arg) => arg.startsWith("--")).length !== 2) throw new Error("invalid_runtime_trust_check_arguments");
+    const manifestJson = await readFile(valueFor("--manifest-file"), { encoding: "utf8" });
+    if (Buffer.byteLength(manifestJson, "utf8") > 8 * 1024) throw new Error("runtime_manifest_too_large");
+    const result = await verifyConfiguredRuntimeBinary(manifestJson, { executablePath: valueFor("--runtime-path") });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.verified) process.exitCode = 1;
+    return;
+  }
+
+  if (command === "trust-status") {
     const anchor = await loadRuntimeTrustAnchor();
     console.log(JSON.stringify({
       ...anchor,
@@ -70,7 +85,8 @@ async function main() {
     for (const arg of args) {
       if (arg.startsWith("--") && !allowed.has(arg)) throw new Error("unknown_trust_init_option");
     }
-    if (args.length !== 6) throw new Error("invalid_trust_init_arguments");\n    const keyPath = valueFor("--public-key-file");
+    if (args.length !== 6) throw new Error("invalid_trust_init_arguments");
+    const keyPath = valueFor("--public-key-file");
     const fingerprint = valueFor("--fingerprint");
     const confirmation = valueFor("--confirm-fingerprint");
     const publicKeyPem = await readFile(keyPath, { encoding: "utf8" });
