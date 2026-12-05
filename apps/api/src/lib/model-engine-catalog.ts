@@ -25,7 +25,7 @@ export function createNanoGptCatalogAdapter(models: any[]): ModelCatalogAdapter 
     id: "nanogpt",
     displayName: "NanoGPT",
     integrationState: "configured_unverified" as const,
-    supportedAccessModes: ["premium"] as const,
+    supportedAccessModes: ["premium"],
   };
 
   return {
@@ -63,7 +63,7 @@ export function createNanoGptCatalogAdapter(models: any[]): ModelCatalogAdapter 
               maxOutputTokens: positiveInteger(model.maxOutputTokens),
             },
             availability: "available" as const,
-            accessModes: ["premium"] as const,
+            accessModes: ["premium"],
             pricing,
             updatedAt: fetchedAt,
           };
