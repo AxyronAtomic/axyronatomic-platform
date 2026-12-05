@@ -50,14 +50,15 @@ function verifyProof(challenge: any, proof: any, now: number) {
     return { ok: false as const, error: "enrollment_challenge_expired" };
   }
 
-  const proofKeys = ["protocol", "challengeId", "publicKeyPem", "deviceFingerprintSha256", "signatureBase64Url"];
+  const proofKeys = ["protocol", "challengeId", "publicKeyPem", "deviceFingerprintSha256", "signatureBase64Url", "consentAccepted", "consentPolicyVersion"];
   if (!proof || typeof proof !== "object" || Array.isArray(proof)
     || Object.keys(proof).length !== proofKeys.length
     || Object.keys(proof).some((key) => !proofKeys.includes(key))
     || proof.protocol !== PROTOCOL || proof.challengeId !== challenge.challengeId
     || typeof proof.publicKeyPem !== "string" || proof.publicKeyPem.length < 1 || proof.publicKeyPem.length > 2048
     || typeof proof.deviceFingerprintSha256 !== "string" || !FINGERPRINT.test(proof.deviceFingerprintSha256)
-    || typeof proof.signatureBase64Url !== "string" || !SIGNATURE.test(proof.signatureBase64Url)) {
+    || typeof proof.signatureBase64Url !== "string" || !SIGNATURE.test(proof.signatureBase64Url)
+    || proof.consentAccepted !== true || proof.consentPolicyVersion !== CONSENT_POLICY_VERSION) {
     return { ok: false as const, error: "enrollment_proof_invalid" };
   }
 
@@ -77,13 +78,15 @@ function verifyProof(challenge: any, proof: any, now: number) {
       expiresAt: challenge.expiresAt,
       audience: challenge.audience,
       deviceFingerprintSha256: proof.deviceFingerprintSha256,
+      consentAccepted: proof.consentAccepted,
+      consentPolicyVersion: proof.consentPolicyVersion,
     };
     const signature = Buffer.from(proof.signatureBase64Url, "base64url");
     if (signature.length !== 64 || signature.toString("base64url") !== proof.signatureBase64Url
       || !verify(null, Buffer.from(DOMAIN + canonicalJson(payload), "utf8"), publicKey, signature)) {
       return { ok: false as const, error: "enrollment_signature_invalid" };
     }
-    return { ok: true as const, fingerprint: proof.deviceFingerprintSha256, publicKeyPem: proof.publicKeyPem };
+    return { ok: true as const, fingerprint: proof.deviceFingerprintSha256, publicKeyPem: proof.publicKeyPem, consentPolicyVersion: proof.consentPolicyVersion };
   } catch {
     return { ok: false as const, error: "enrollment_proof_invalid" };
   }
