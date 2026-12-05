@@ -18,6 +18,13 @@ test("SQLite quota reservations enforce global and user limits with idempotent s
   process.env.DATABASE_PATH = path.join(directory, "test.sqlite");
   await initState();
   try {
+    const now = Date.now();
+    state.sqlite.prepare(
+      "INSERT INTO users(id,email,password_hash,terms_accepted_at,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+    ).run("quota-user-a", "quota-a@example.test", "test-hash", now, now, now);
+    state.sqlite.prepare(
+      "INSERT INTO users(id,email,password_hash,terms_accepted_at,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+    ).run("quota-user-b", "quota-b@example.test", "test-hash", now, now, now);
     const limits = { requests: 2, inputTokens: 100, outputTokens: 100 };
     const first = await reserveModelEngineQuota({
       userId: "quota-user-a", providerId: "openrouter", modelId: "provider/model:free",
