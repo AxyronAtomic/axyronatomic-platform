@@ -24,7 +24,7 @@ bin/trusted-helper-digest.h: bin/axyron-compute-start-gate
 	printf '%s\n' '#include <stddef.h>' '#include <openssl/crypto.h>' 'static const unsigned char axyron_trusted_helper_sha256[32] = {'$$(sha256sum $< | cut -c1-64 | sed 's/../0x&,/g')'};' > $@
 
 bin/axyron-compute-bootstrap: native/linux-trusted-bootstrap.c bin/trusted-helper-digest.h
-	$(CC) $(CFLAGS) $(HARDENING_CFLAGS) $(OPENSSL_CFLAGS) -DAXYRON_COMPUTE_INSTALL_DIR='"$(AXYRON_COMPUTE_INSTALL_DIR)"' $< -o $@ $(LDFLAGS) $(HARDENING_LDFLAGS) $(OPENSSL_LIBS)
+	$(CC) $(CFLAGS) $(HARDENING_CFLAGS) $(OPENSSL_CFLAGS) -Ibin -DAXYRON_COMPUTE_INSTALL_DIR='"$(AXYRON_COMPUTE_INSTALL_DIR)"' $< -o $@ $(LDFLAGS) $(HARDENING_LDFLAGS) $(OPENSSL_LIBS)
 
 bootstrap: bin/axyron-compute-bootstrap
 
