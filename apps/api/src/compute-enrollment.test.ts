@@ -16,7 +16,7 @@ process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 
 const { app } = await import("./app.ts");
 const CONSENT_POLICY_VERSION = "axyron-compute-contributor-v1";
-const DOMAIN = "AXYRON-COMPUTE-DEVICE-IDENTITY-V1\\n";
+const DOMAIN = "AXYRON-COMPUTE-DEVICE-IDENTITY-V1\n";
 const PROTOCOL = "axyron.compute.enrollment.v1";
 
 function canonicalJson(value: any): string {
