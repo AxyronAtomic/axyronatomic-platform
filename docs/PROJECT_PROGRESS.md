@@ -1,3 +1,12 @@
+## AXYRON AI MODEL ENGINE — Consistencia de proveedores y metadatos — 2026-12-05
+
+- La validación de catálogos ahora exige que cada modelo use únicamente modos de acceso admitidos por su proveedor y modalidades reconocidas.
+- El registro comprueba que el snapshot devuelto coincide con el proveedor registrado: estado de integración y modos de acceso. Esto evita que un adaptador declare un estado o permisos distintos al catálogo que entrega.
+- Se añadieron pruebas para separar lectura de catálogo de autorización de inferencia y para impedir catálogos de proveedores deshabilitados. No se ejecutaron.
+- Se revisó el lockfile: el workspace `@axyron/ai-model-engine` y su dependencia desde API están registrados.
+- La verificación sigue siendo estática por inspección de archivos/commits. No se ha ejecutado typecheck, build ni test; por tanto, no se afirma que compile.
+- Sin despliegue, sin Actions/CI, sin cambios al ledger ni al flujo de ejecución NanoGPT.
+
 ## AXYRON AI MODEL ENGINE — Integración inicial del catálogo NanoGPT — 2026-12-05
 
 - Se separó el contrato de lectura de catálogos (`ModelCatalogAdapter`) del contrato de ejecución (`ModelProviderAdapter`). Un proveedor configurado/no verificado puede mostrar su catálogo, pero solo uno con estado `verified` y método de generación puede obtenerse para ejecutar inferencia.
