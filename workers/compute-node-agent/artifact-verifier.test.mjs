@@ -33,7 +33,7 @@ function makeManifest(privateKey, bytes, overrides = {}) {
     ...overrides,
   };
   const signature = sign(null, Buffer.from("AXYRON-COMPUTE-MODEL-MANIFEST-V1\n" + canonicalJson(fields)), privateKey).toString("base64");
-  return { now, json: JSON.stringify({ ...fields, signature }) };
+  return { now, json: canonicalJson({ ...fields, signature }) };
 }
 
 test("verifies a signed manifest and exact artifact bytes", async () => {
@@ -125,4 +125,27 @@ test("rejects a registry key whose fingerprint differs from the independent pin"
   });
   assert.equal(result.verified, false);
   assert.equal(result.reason, "registry_key_fingerprint_mismatch");
+});
+
+
+test("rejects duplicate JSON keys and non-canonical manifest encodings", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const { now, json } = makeManifest(privateKey, Buffer.from("x"));
+  const duplicateKeyJson = json.replace('"schemaVersion":1,', '"schemaVersion":1,"schemaVersion":1,');
+  const result = verifySignedModelManifest(duplicateKeyJson, {
+    trustedRegistryPublicKey: publicKey.export({ type: "spki", format: "pem" }),
+    trustedRegistryKeyFingerprintSha256: fingerprint(publicKey),
+    now,
+  });
+  assert.equal(result.verified, false);
+  assert.equal(result.reason, "manifest_json_not_canonical");
+
+  const whitespaceJson = " " + json;
+  const whitespaceResult = verifySignedModelManifest(whitespaceJson, {
+    trustedRegistryPublicKey: publicKey.export({ type: "spki", format: "pem" }),
+    trustedRegistryKeyFingerprintSha256: fingerprint(publicKey),
+    now,
+  });
+  assert.equal(whitespaceResult.verified, false);
+  assert.equal(whitespaceResult.reason, "manifest_json_not_canonical");
 });

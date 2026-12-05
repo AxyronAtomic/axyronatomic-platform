@@ -77,8 +77,9 @@ export function verifySignedModelManifest(manifestJson, {
   } catch {
     return reject("manifest_json_invalid");
   }
-  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)
-    || !exactKeys(manifest, MANIFEST_FIELDS)) return reject("manifest_fields_invalid");
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) return reject("manifest_fields_invalid");
+  if (canonicalJson(manifest) !== manifestJson) return reject("manifest_json_not_canonical");
+  if (!exactKeys(manifest, MANIFEST_FIELDS)) return reject("manifest_fields_invalid");
 
   if (manifest.schemaVersion !== 1) return reject("manifest_version_unsupported");
   if (typeof manifest.modelId !== "string" || !MODEL_ID_PATTERN.test(manifest.modelId)) return reject("model_id_invalid");
