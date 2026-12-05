@@ -74,7 +74,7 @@ test("compute enrollment requires device-signed local consent and consumes chall
     deviceFingerprintSha256,
     signatureBase64Url: cryptoSign(
       null,
-      Buffer.from("AXYRON-COMPUTE-DEVICE-IDENTITY-V1\\n" + canonicalJson(payload), "utf8"),
+      Buffer.from("AXYRON-COMPUTE-DEVICE-IDENTITY-V1\n" + canonicalJson(payload), "utf8"),
       privateKey,
     ).toString("base64url"),
     consentAccepted: true,
