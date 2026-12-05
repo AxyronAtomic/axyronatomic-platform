@@ -1023,7 +1023,7 @@ CREATE INDEX IF NOT EXISTS core_catalog_subjects_parent_idx ON core_catalog_subj
 DROP TRIGGER IF EXISTS trg_credit_ledger_insert_guard;
 CREATE TRIGGER trg_credit_ledger_insert_guard
 BEFORE INSERT ON credit_ledger
-WHEN NEW.amount < 0
+WHEN (NEW.amount < 0 AND NEW.type <> 'adjust_admin')
   OR NEW.amount != CAST(NEW.amount AS INTEGER)
   OR NEW.type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin','purchase_plan')
   OR NEW.source NOT IN ('subscription','purchase','admin','system')
