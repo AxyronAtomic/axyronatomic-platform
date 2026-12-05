@@ -3,6 +3,7 @@ import { collectHardwareProfile } from "./hardware-profile.mjs";
 import { detectIsolationCapabilities, evaluateRuntimeAdmission } from "./runtime-readiness.mjs";
 import { CONFIG_PATH, loadPolicy, acceptConsent, revokeConsent, updateLocalPolicy } from "./local-policy.mjs";
 import { createCgroupResourceManager } from "./cgroup-resource-manager.mjs";
+import { evaluateExecutionReadiness } from "./execution-readiness.mjs";
 import { createLocalJobStateStore } from "./job-state-store.mjs";
 import { readFile } from "node:fs/promises";
 import { provisionRuntimeTrustAnchor, loadRuntimeTrustAnchor, rotateRuntimeTrustAnchor, revokeRuntimeTrustAnchor, RUNTIME_TRUST_PATH } from "./runtime-trust-store.mjs";
@@ -162,17 +163,33 @@ async function main() {
   }
 
   if (command === "runtime-check") {
-    const [policy, hardwareProfile, isolation] = await Promise.all([
+    const [policy, hardwareProfile, isolation, trustAnchor, cgroup] = await Promise.all([
       loadPolicy(),
       collectHardwareProfile(),
       detectIsolationCapabilities(),
+      loadRuntimeTrustAnchor(),
+      createCgroupResourceManager().preflight().catch((error) => ({
+        preflightPassed: false,
+        launchAllowed: false,
+        reason: error instanceof Error ? error.message : "cgroup_preflight_failed",
+      })),
     ]);
     const admission = evaluateRuntimeAdmission({ policy, hardwareProfile });
+    const executionReadiness = evaluateExecutionReadiness({ admission, isolation, cgroup, trustAnchor });
     console.log(JSON.stringify({
       launchAllowed: false,
       admission,
       isolation,
-      note: "This command is diagnostic only. No process, model or remote job is launched.",
+      cgroup,
+      trustAnchor: {
+        trusted: trustAnchor.trusted === true,
+        status: trustAnchor.status ?? "unavailable",
+        fingerprintSha256: trustAnchor.fingerprintSha256 ?? null,
+        generation: trustAnchor.generation ?? null,
+        reason: trustAnchor.reason ?? null,
+      },
+      executionReadiness,
+      note: "Diagnostic only. It does not create a process, execute a runtime, attach a cgroup, or accept a remote job.",
     }, null, 2));
     return;
   }
