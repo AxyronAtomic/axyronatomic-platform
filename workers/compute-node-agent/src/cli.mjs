@@ -5,7 +5,7 @@ import { CONFIG_PATH, loadPolicy, acceptConsent, revokeConsent, updateLocalPolic
 import { createCgroupResourceManager } from "./cgroup-resource-manager.mjs";
 import { createLocalJobStateStore } from "./job-state-store.mjs";
 import { readFile } from "node:fs/promises";
-import { provisionRuntimeTrustAnchor, loadRuntimeTrustAnchor, RUNTIME_TRUST_PATH } from "./runtime-trust-store.mjs";
+import { provisionRuntimeTrustAnchor, loadRuntimeTrustAnchor, rotateRuntimeTrustAnchor, revokeRuntimeTrustAnchor, RUNTIME_TRUST_PATH } from "./runtime-trust-store.mjs";
 import { verifyConfiguredRuntimeBinary } from "./runtime-trust-verifier.mjs";
 
 function usage() {
@@ -21,6 +21,10 @@ function usage() {
     "  trust-init --public-key-file <pem> --fingerprint <sha256> --confirm-fingerprint <sha256>",
     "                          Provision the local runtime registry key after out-of-band fingerprint verification",
     "  trust-status             Show whether a protected local runtime trust anchor is provisioned",
+    "  trust-rotate --transition-file <json> --confirm-fingerprint <sha256>",
+    "                          Apply an old-key-signed rotation to a new Ed25519 registry key",
+    "  trust-revoke --transition-file <json>",
+    "                          Apply an old-key-signed permanent local trust revocation",
     "  runtime-trust-check --manifest-file <json> --runtime-path <local-path>",
     "                          Verify signed runtime metadata and local binary bytes; never executes",
     "  consent --accept        Record explicit contributor consent",
@@ -57,6 +61,35 @@ async function main() {
     const result = await verifyConfiguredRuntimeBinary(manifestJson, { executablePath: valueFor("--runtime-path") });
     console.log(JSON.stringify(result, null, 2));
     if (!result.verified) process.exitCode = 1;
+    return;
+  }
+
+  if (command === "trust-rotate" || command === "trust-revoke") {
+    const required = command === "trust-rotate"
+      ? ["--transition-file", "--confirm-fingerprint"]
+      : ["--transition-file"];
+    if (args.length !== required.length * 2) throw new Error("invalid_runtime_trust_transition_arguments");
+    const valueFor = (flag) => {
+      const index = args.indexOf(flag);
+      if (index === -1 || !args[index + 1] || args[index + 1].startsWith("--")
+        || args.indexOf(flag, index + 1) !== -1) throw new Error("invalid_" + flag.slice(2).replaceAll("-", "_"));
+      return args[index + 1];
+    };
+    for (let i = 0; i < args.length; i += 2) {
+      if (!required.includes(args[i])) throw new Error("unknown_runtime_trust_transition_option");
+    }
+    const transitionJson = await readFile(valueFor("--transition-file"), { encoding: "utf8" });
+    if (Buffer.byteLength(transitionJson, "utf8") > 8 * 1024) throw new Error("runtime_trust_transition_too_large");
+    const result = command === "trust-rotate"
+      ? await rotateRuntimeTrustAnchor(transitionJson, { confirmationFingerprintSha256: valueFor("--confirm-fingerprint") })
+      : await revokeRuntimeTrustAnchor(transitionJson);
+    console.log(JSON.stringify({
+      ...result,
+      publicKeyPem: undefined,
+      trustPath: RUNTIME_TRUST_PATH,
+      note: "Transitions must be signed by the currently pinned private key. Local rollback by the same user or administrator/root compromise is not prevented.",
+    }, null, 2));
+    if (!result.trusted) process.exitCode = 1;
     return;
   }
 
