@@ -41,21 +41,18 @@ key_fingerprint="$(gpg --batch --with-colons --show-keys "$AXYRON_APT_KEY_FILE" 
 
 keyring_dir=/usr/share/keyrings
 source_dir=/etc/apt/sources.list.d
-preferences_dir=/etc/apt/preferences.d
 keyring="$keyring_dir/axyron-atomic-archive-keyring.gpg"
 source_file="$source_dir/axyron-atomic-compute.list"
-preferences_file="$preferences_dir/axyron-atomic-compute"
-for path in "$keyring" "$source_file" "$preferences_file"; do
+for path in "$keyring" "$source_file"; do
   [[ ! -L "$path" ]] || { echo "refusing_symlink_target:$path" >&2; exit 65; }
 done
-for dir in "$keyring_dir" "$source_dir" "$preferences_dir"; do
+for dir in "$keyring_dir" "$source_dir"; do
   [[ -d "$dir" ]] || { echo "required_apt_directory_missing:$dir" >&2; exit 72; }
 done
 
 tmp_key="$(mktemp "$keyring_dir/.axyron-keyring.XXXXXX")"
 tmp_source="$(mktemp "$source_dir/.axyron-source.XXXXXX")"
-tmp_preferences="$(mktemp "$preferences_dir/.axyron-preferences.XXXXXX")"
-cleanup() { rm -f -- "$tmp_key" "$tmp_source" "$tmp_preferences"; }
+cleanup() { rm -f -- "$tmp_key" "$tmp_source"; }
 trap cleanup EXIT
 gpg --batch --yes --dearmor --output "$tmp_key" "$AXYRON_APT_KEY_FILE"
 chmod 0644 "$tmp_key"
@@ -63,21 +60,10 @@ printf 'deb [arch=%s signed-by=%s] %s %s %s\n' \
   "$AXYRON_APT_ARCHITECTURE" "$keyring" "$AXYRON_APT_REPOSITORY_URL" \
   "$AXYRON_APT_DISTRIBUTION" "$AXYRON_APT_COMPONENT" > "$tmp_source"
 chmod 0644 "$tmp_source"
-cat > "$tmp_preferences" <<'PREF'
-Package: axyron-compute-node-agent
-Pin: origin *
-Pin-Priority: 100
-PREF
-# A low priority prevents an accidental repository downgrade/upgrade from
-# taking precedence over normal distribution packages. Explicit install by
-# version remains an operator action.
-chmod 0644 "$tmp_preferences"
-
 install -o root -g root -m 0644 "$tmp_key" "$keyring"
 install -o root -g root -m 0644 "$tmp_source" "$source_file"
-install -o root -g root -m 0644 "$tmp_preferences" "$preferences_file"
 trap - EXIT
-rm -f -- "$tmp_key" "$tmp_source" "$tmp_preferences"
+rm -f -- "$tmp_key" "$tmp_source"
 
 printf 'apt_repository_trust_configured\n'
 printf 'key_fingerprint=%s\n' "$fingerprint"
