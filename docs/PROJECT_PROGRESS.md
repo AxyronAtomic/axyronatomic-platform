@@ -1,3 +1,9 @@
+### Revocación explícita de sesiones OAuth de AXYRON-CYBER-CORE — 2026-12-05
+
+- Se añadió `POST /api/core/oauth/revoke`, limitado a sesiones con una familia de refresh Core vinculada. Revoca la familia completa y sus sesiones dentro de una transacción, tanto en PostgreSQL como en SQLite; no revoca la instalación ni la suscripción.
+- El middleware `core_service` permite esta única operación de cierre además de sus rutas preexistentes. Las sesiones web normales no pueden revocar una familia Core mediante este endpoint.
+- Se añadieron pruebas de revocación de familia, invalidez posterior del access token y rechazo de sesiones de usuario ordinarias. Pendiente ejecutar test/typecheck/build y confirmar el despliegue de Railway antes de declarar el cambio activo.
+
 ## Ciclo operativo de contracargos — 2026-12-03
 
 - Se incorporó un historial append-only de eventos por caso financiero desde las rutas de la aplicación: apertura, resolución favorable/desfavorable y metadatos de evidencia. No se añadió una garantía de inmutabilidad a nivel de permisos SQL. PostgreSQL y SQLite tienen migraciones separadas; el esquema Drizzle refleja la tabla y la referencia de evidencia del caso.
