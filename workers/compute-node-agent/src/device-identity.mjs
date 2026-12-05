@@ -138,6 +138,8 @@ async function readIdentityFile(filePath) {
     const named = await lstat(filePath);
     if (before.dev !== after.dev || before.ino !== after.ino
       || after.dev !== named.dev || after.ino !== named.ino
+      || after.uid !== process.getuid() || after.nlink !== 1 || (after.mode & 0o077) !== 0
+      || named.uid !== process.getuid() || named.nlink !== 1 || (named.mode & 0o077) !== 0
       || !named.isFile() || named.isSymbolicLink()) {
       fail("compute_device_identity_file_changed_during_read");
     }
@@ -185,7 +187,7 @@ async function createIdentityFile(filePath) {
   try { await directoryHandle.sync(); } finally { await directoryHandle.close(); }
 }
 
-export async function loadDeviceIdentity({ directory = DEFAULT_DIRECTORY, createIfMissing = false } = {}) {
+async function loadPrivateIdentity({ directory = DEFAULT_DIRECTORY, createIfMissing = false } = {}) {
   const safeDirectory = await ensurePrivateDirectory(directory, { create: createIfMissing });
   const filePath = path.join(safeDirectory, IDENTITY_FILE);
   try {
@@ -203,7 +205,7 @@ export async function loadDeviceIdentity({ directory = DEFAULT_DIRECTORY, create
 
 export async function getDeviceIdentityStatus(options = {}) {
   try {
-    const identity = await loadDeviceIdentity(options);
+    const identity = await loadPrivateIdentity(options);
     return Object.freeze({
       provisioned: true,
       algorithm: identity.algorithm,
@@ -231,7 +233,7 @@ export async function signDevicePayload(payload, options = {}) {
   if (Buffer.byteLength(encoded, "utf8") > MAX_SIGNED_PAYLOAD_BYTES) {
     fail("compute_device_identity_payload_too_large");
   }
-  const identity = await loadDeviceIdentity(options);
+  const identity = await loadPrivateIdentity(options);
   const signature = signBytes(null, Buffer.from(DOMAIN + encoded, "utf8"), identity.privateKey);
   return Object.freeze({
     algorithm: "Ed25519",
