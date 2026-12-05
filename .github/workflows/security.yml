@@ -37,8 +37,8 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/repo" \
             zricethezav/gitleaks@sha256:b5918eb91b8d2473cec722f066abb4352e4ffdc4ec9f4283ec143aba9ec9ebc4 \
-            detect --source=/repo --gitleaks-ignore-path=/repo/.gitleaksignore --redact --no-banner --report-format json --report-path=/repo/gitleaks-report.json --exit-code 1
-          code=$?
+            detect --source=/repo --gitleaks-ignore-path=/repo/.gitleaksignore --redact --no-banner --report-format json --report-path=/repo/gitleaks-report.json --exit-code 1 2>&1 | tee gitleaks-redacted.log
+          code=${PIPESTATUS[0]}
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Upload redacted secret scan report
@@ -46,7 +46,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: gitleaks-redacted-report
-          path: gitleaks-report.json
+          path: |
+            gitleaks-report.json
+            gitleaks-redacted.log
           if-no-files-found: warn
           retention-days: 7
       - name: Enforce secret scan result
@@ -65,15 +67,37 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install locked dependencies
-        run: npm ci
+        shell: bash
+        run: |
+          set -o pipefail
+          npm ci 2>&1 | tee npm-ci.log
       - name: Fail on high or critical npm advisories
-        run: npm audit --audit-level=high
+        shell: bash
+        run: |
+          set +e
+          npm audit --audit-level=high --json > npm-audit.json 2> npm-audit.stderr
+          code=$?
+          echo "exit_code=$code" > npm-audit.exit
+          exit "$code"
       - name: Generate CycloneDX SBOM
         run: npm sbom --sbom-format cyclonedx > sbom.cdx.json
       - name: Upload SBOM
+        if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: axyron-atomic-sbom
           path: sbom.cdx.json
           if-no-files-found: error
           retention-days: 30
+      - name: Upload security diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: platform-security-diagnostics
+          path: |
+            npm-ci.log
+            npm-audit.json
+            npm-audit.stderr
+            npm-audit.exit
+          if-no-files-found: warn
+          retention-days: 7
