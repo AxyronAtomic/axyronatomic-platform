@@ -8,6 +8,7 @@ import { createLocalJobStateStore, inspectLocalJobState } from "./job-state-stor
 import { readFile } from "node:fs/promises";
 import { provisionRuntimeTrustAnchor, loadRuntimeTrustAnchor, rotateRuntimeTrustAnchor, revokeRuntimeTrustAnchor, RUNTIME_TRUST_PATH } from "./runtime-trust-store.mjs";
 import { verifyConfiguredRuntimeBinary } from "./runtime-trust-verifier.mjs";
+import { getDeviceIdentityStatus } from "./device-identity.mjs";
 
 function usage() {
   console.log([
@@ -20,6 +21,8 @@ function usage() {
     "  cgroup-check            Inspect an explicitly delegated Linux cgroup v2 root (read-only)",
     "  job-state-check         Verify the local append-only job journal and rebuild the replay index",
     "  job-state-inspect       Inspect journal integrity without creating locks or changing local state",
+    "  device-identity          Create or show the local Ed25519 device identity (POSIX only)",
+    "  device-identity-status   Inspect local device identity without provisioning it",
     "  trust-init --public-key-file <pem> --fingerprint <sha256> --confirm-fingerprint <sha256>",
     "                          Provision the local runtime registry key after out-of-band fingerprint verification",
     "  trust-status             Show whether a protected local runtime trust anchor is provisioned",
@@ -51,7 +54,7 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === "help" || command === "--help") return usage();
 
-  if (command === "runtime-trust-check") {
+  if (command === "device-identity" || command === "device-identity-status") {\n    const identity = await getDeviceIdentityStatus({ createIfMissing: command === "device-identity" });\n    console.log(JSON.stringify(identity, null, 2));\n    if (!identity.provisioned) process.exitCode = 1;\n    return;\n  }\n\n  if (command === "runtime-trust-check") {
     const valueFor = (flag) => {
       const index = args.indexOf(flag);
       if (index === -1 || !args[index + 1] || args[index + 1].startsWith("--")) throw new Error(`missing_${flag.slice(2).replaceAll("-", "_")}`);
