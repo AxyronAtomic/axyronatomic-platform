@@ -102,7 +102,7 @@ function catalog(overrides: Partial<ModelCatalogSnapshot> = {}): ModelCatalogSna
       id: "provider",
       displayName: "Provider",
       integrationState: "verified",
-      supportedAccessModes: ["premium"],
+      supportedAccessModes: ["free_shared", "byok", "premium"],
     },
     models: [model],
     fetchedAt,
