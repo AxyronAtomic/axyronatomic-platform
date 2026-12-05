@@ -27,7 +27,7 @@
 - No hay heartbeat, polling, recepción de trabajos ni transporte de resultados.
 - El supervisor solo valida envelopes; no tiene cola durable, replay store, model allowlist, runtime executor ni aplicación real de presupuestos a procesos. El gestor cgroup puede configurar límites de CPU/RAM/PIDs en grupos vacíos, pero todavía no mueve ni supervisa procesos.
 - No hay runtime sandboxed ni aislamiento de procesos.
-- El verificador exige un fingerprint independiente, pero todavía no implementa el aprovisionamiento protegido de la clave/fingerprint, rotación o revocación; tampoco está integrado con el Model Registry/Controller y no impide que un administrador local sustituya el artefacto después de verificarlo. Se diagnostican prerrequisitos, pero ninguna plataforma se declara aislada.
+- El trust anchor runtime ahora admite bootstrap manual POSIX con fingerprint confirmado fuera de banda y almacenamiento local con permisos restrictivos. No protege frente al mismo usuario/root/administrador, no implementa rotación/revocación ni bootstrap remoto firmado, y no está conectado al Model Registry/Controller. La verificación no impide sustituir el binario después del hash ni elimina la ventana TOCTOU del futuro executor.
 - El gestor cgroup solo opera bajo `AXYRON_COMPUTE_CGROUP_ROOT`, un directorio delegado explícito y propiedad del usuario; no toca `/sys/fs/cgroup` global, no sigue rutas simbólicas, no modifica controladores del padre y no adjunta procesos. La inspección y limpieza se limitan a grupos creados por la instancia actual, para evitar eliminar cgroups ajenos; los grupos huérfanos tras reinicio requieren recuperación manual. El preflight comprueba condiciones necesarias, pero no demuestra que todas las operaciones de kernel vayan a funcionar hasta ejecutar una provisión controlada en un host Linux delegado.
 - La agenda y telemetría GPU se evalúan en una compuerta local de admisión. No hay throttling GPU, watchdog térmico continuo ni control de ancho de banda; la compuerta mantiene todo lanzamiento bloqueado.
 - En Windows, el archivo hereda las ACL del directorio de perfil; esta entrega no establece ACL explícitas ni debe interpretarse como endurecimiento de permisos de Windows.
@@ -54,7 +54,7 @@
 | C2-13 | Fingerprint independiente de clave de registro | src/artifact-verifier.mjs | Verificación obligatoria añadida; bootstrap protegido y rotación aún pendientes |
 | C2-14 | JSON canónico sin claves duplicadas | src/artifact-verifier.mjs | Rechazo de JSON no canónico; pruebas añadidas, no ejecutadas |
 | C2-15 | Verificación local del binario runtime | src/runtime-binary-verifier.mjs | Añadida para POSIX; política/bootstrap y executor no integrados; Windows bloqueado; tests no ejecutados |
-| C2-16 | Verificación de release runtime firmado | src/runtime-trust-verifier.mjs | Manifiesto Ed25519 + fingerprint independiente y hash local añadidos; bootstrap de trust y executor pendientes; tests no ejecutados |
+| C2-16 | Verificación de release runtime firmado | src/runtime-trust-verifier.mjs | Manifiesto Ed25519 + fingerprint independiente y hash local añadidos; ahora consume el trust anchor local; executor pendiente; tests no ejecutados |
 | C2-17 | Provisionamiento local de trust anchor runtime | src/runtime-trust-store.mjs, src/cli.mjs | Bootstrap POSIX manual con confirmación de fingerprint y permisos; no cubre mismo usuario/root, rotación ni Windows; tests no ejecutados |
 
 No se aumenta el progreso global ni se marca Carrera 2 como terminada con este corte.
