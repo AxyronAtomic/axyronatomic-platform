@@ -6,6 +6,7 @@ import {
   verify as verifySignature,
 } from "node:crypto";
 import { verifyLocalRuntimeBinary } from "./runtime-binary-verifier.mjs";
+import { loadRuntimeTrustAnchor } from "./runtime-trust-store.mjs";
 
 const MAX_MANIFEST_BYTES = 8 * 1024;
 const SIGNING_CONTEXT = "AXYRON-COMPUTE-RUNTIME-MANIFEST-V1\n";
@@ -187,3 +188,23 @@ export async function verifyTrustedRuntimeBinary(manifestJson, {
 }
 
 export const RUNTIME_MANIFEST_MAX_BYTES = MAX_MANIFEST_BYTES;
+
+/**
+ * Uses the locally provisioned trust anchor instead of accepting key material
+ * from the caller, a job envelope or a remote manifest.
+ */
+export async function verifyConfiguredRuntimeBinary(manifestJson, {
+  executablePath,
+  expectedUid,
+  now = new Date(),
+} = {}) {
+  const anchor = await loadRuntimeTrustAnchor();
+  if (!anchor.trusted) return reject(anchor.reason || "runtime_trust_anchor_unavailable");
+  return verifyTrustedRuntimeBinary(manifestJson, {
+    executablePath,
+    expectedUid,
+    trustedRegistryPublicKey: anchor.publicKeyPem,
+    trustedRegistryKeyFingerprintSha256: anchor.fingerprintSha256,
+    now,
+  });
+}
