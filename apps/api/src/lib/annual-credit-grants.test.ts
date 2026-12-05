@@ -16,4 +16,5 @@ test("annual credit candidate query selects the ordering column used with DISTIN
   assert.deepEqual(result, { scanned: 0, granted: 0, deduped: 0, skipped: 0 });
   assert.match(statement, /SELECT DISTINCT s\.id,s\.user_id,s\.current_period_end/);
   assert.match(statement, /ORDER BY s\.current_period_end ASC,s\.id ASC/);
+  assert.match(statement, /LEAST\\(11, GREATEST\\(0, FLOOR\\([\\s\\S]*?\\)\\)\\)::int/);
 });
