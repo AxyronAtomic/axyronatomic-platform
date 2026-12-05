@@ -84,3 +84,5 @@ No interpretar esta nota como prueba de tests ejecutados ni de despliegue produc
 - AXYRON Compute Node Agent: el generador de repositorio APT agrega `Valid-Until` de siete días y `Acquire-By-Hash: yes` al Release firmado. Los traps INT/TERM ahora finalizan el proceso y permiten que EXIT limpie el staging temporal. Los clientes deben mantener `Check-Valid-Until` habilitado y configurar confianza con `signed-by`. No ejecutado.
 
 - AXYRON Compute Node Agent: el control Debian declara la dependencia runtime `libssl3 | libssl3t64` necesaria para el bootstrap nativo enlazado con libcrypto. Debe validarse en cada distribución objetivo; no se ejecutó el empaquetado.
+
+- Se añadió `packaging/debian/configure-apt-client.sh` para configurar una fuente APT HTTPS con keyring dedicado y `signed-by`, verificando el fingerprint primario completo contra un valor obtenido independientemente. No importa claves desde la red, no ejecuta `apt update` ni instala/actualiza paquetes. Se eliminó un intento inicial de pinning global del paquete por ser demasiado amplio; no se modifica la política APT del host. Script no ejecutado ni validado en Debian real.
