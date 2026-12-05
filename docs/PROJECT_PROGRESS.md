@@ -1473,3 +1473,15 @@ Estado de esta unidad: **inspección estática de los esquemas aprobada; estado 
 - No se ha ejecutado todavía el conjunto de tests ni una prueba de concurrencia PostgreSQL sobre este nuevo módulo. La ejecución en Railway no demuestra que el módulo esté invocado por el chat.
 - **Limitación importante:** el motor de cuotas es una capa de servicio todavía no conectada al flujo de inferencia gratuito. No se habilitó OpenRouter, no se validó una clave de proveedor y no se activó BYOK. El ledger de NanoGPT sigue sin cambios.
 - No se aumenta el progreso global de la carrera: falta integración del motor, ejecución real de tests, proveedor verificado, endpoints BYOK y conexión frontend.
+
+
+## AXYRON COMPUTE — Carrera 1: arquitectura y límites de integración — 2026-12-05
+
+- Se documentó la arquitectura objetivo de AXYRON COMPUTE como subsistema integrado en AXYRON ATOMIC, sin crear un servicio o repositorio independiente.
+- La auditoría previa identificó que GPU Bridge aporta identidad de worker, sesiones, heartbeats, autorización y transporte de jobs, pero su persistencia actual está acoplada a proveedores `gpu.ai`/NanoGPT. No se declara que sea todavía un scheduler comunitario.
+- Se establece una cola de Compute separada de `gpu_jobs`, con aislamiento entre trabajos comunitarios, trabajos de nodos propios y la cola comercial existente.
+- Se define un Compute Credit Ledger separado del ledger comercial NanoGPT. No se modifica ni reutiliza el ledger comercial.
+- Se documentan los riesgos de privacidad de prompts en nodos comunitarios, la validación de resultados, la política de licencias de modelos y los controles del Node Agent.
+- Se especifican contratos y entidades objetivo como diseño, no como migraciones, endpoints o funciones ya implementadas.
+- No se modificó código de aplicación, esquemas, migraciones, frontend, configuración de Railway ni AXYRON-Cyber-Core. No se ejecutaron pruebas, builds, typechecks, CI/Actions ni despliegues.
+- **Estado:** documentación arquitectónica inicial publicada. Las ocho carreras de implementación siguen pendientes; progreso funcional sin incremento.
