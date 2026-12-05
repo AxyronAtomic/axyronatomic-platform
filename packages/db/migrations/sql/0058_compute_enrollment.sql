@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS compute_enrollment_challenges (
-  id uuid PRIMARY KEY,
-  owner_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id text PRIMARY KEY,
+  owner_user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   nonce text NOT NULL CHECK (nonce ~ '^[A-Za-z0-9_-]{43}$'),
   issued_at_ms bigint NOT NULL,
   expires_at_ms bigint NOT NULL,
@@ -13,8 +13,8 @@ CREATE INDEX IF NOT EXISTS compute_enrollment_challenges_owner_expiry_idx
   ON compute_enrollment_challenges(owner_user_id, expires_at_ms);
 
 CREATE TABLE IF NOT EXISTS compute_nodes (
-  id uuid PRIMARY KEY,
-  owner_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id text PRIMARY KEY,
+  owner_user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   device_fingerprint_sha256 text NOT NULL UNIQUE CHECK (device_fingerprint_sha256 ~ '^[a-f0-9]{64}$'),
   public_key_pem text NOT NULL CHECK (length(public_key_pem) BETWEEN 1 AND 2048),
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','suspended','revoked')),
@@ -31,9 +31,9 @@ CREATE INDEX IF NOT EXISTS compute_nodes_owner_status_idx
   ON compute_nodes(owner_user_id,status,created_at_ms DESC);
 
 CREATE TABLE IF NOT EXISTS compute_node_events (
-  id uuid PRIMARY KEY,
-  node_id uuid NOT NULL REFERENCES compute_nodes(id) ON DELETE RESTRICT,
-  actor_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  id text PRIMARY KEY,
+  node_id text NOT NULL REFERENCES compute_nodes(id) ON DELETE RESTRICT,
+  actor_user_id text REFERENCES users(id) ON DELETE SET NULL,
   event_type text NOT NULL CHECK (event_type IN ('enrolled','approved','suspended','revoked','heartbeat')),
   reason text,
   metadata_json jsonb NOT NULL DEFAULT '{}'::jsonb,
