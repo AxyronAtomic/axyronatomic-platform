@@ -19,6 +19,9 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Sin cambios al worker GPU.ai, GPU Bridge, ledger comercial, backend, base de datos o frontend.
 - Se endureció la persistencia local: validación estructural, tamaño máximo, protección contra symlink cuando está soportada, escritura temporal exclusiva/aleatoria y permisos POSIX.
 - Se añadió `runtime-check` como diagnóstico fail-closed de agenda, telemetría y prerrequisitos de aislamiento. No ejecuta trabajos y mantiene los lanzamientos bloqueados; el throttling GPU, watchdog térmico, bandwidth enforcement y sandbox executor siguen pendientes.
+- Se añadió un contrato declarativo local para validar envelopes de inferencia con IDs, nonce, expiración, runtimes permitidos y presupuestos acotados. Rechaza campos ejecutables/arbitrarios y nunca lanza procesos; no sustituye la cola durable, protección anti-replay, Model Registry ni executor.
+- Se corrigió la separación de controladores cgroup v2 y se endureció la validación de claves de la política local para rechazar campos desconocidos.
+- Se añadieron pruebas del contrato supervisor; no ejecutadas. No se modificó infraestructura ni se desplegó manualmente.
 
 ## Fuente de verdad
 

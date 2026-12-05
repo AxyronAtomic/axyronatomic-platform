@@ -38,7 +38,7 @@ export async function detectIsolationCapabilities() {
     if (cgroupV2) {
       try {
         controllers = (await readFile("/sys/fs/cgroup/cgroup.controllers", "utf8"))
-          .trim().split(/\\s+/).filter(Boolean);
+          .trim().split(/\s+/).filter(Boolean);
       } catch {
         controllers = [];
       }
@@ -147,7 +147,6 @@ export function evaluateRuntimeAdmission({ policy, hardwareProfile, now = new Da
     else if (gpu.utilizationPercent > policy.maxGpuPercent) blockers.push("gpu_utilization_above_contributor_limit");
   }
 
-  // The policy currently has no trusted bandwidth meter or OS-enforced GPU limiter.
   blockers.push("bandwidth_limit_not_enforceable_yet");
   blockers.push("gpu_utilization_limit_is_admission_only_not_a_hardware_throttle");
   blockers.push("runtime_executor_not_implemented");

@@ -28,6 +28,11 @@ export const DEFAULT_POLICY = Object.freeze({
   schedule: { timezone: "local", windows: [] },
 });
 
+function assertAllowedKeys(value, allowed, label) {
+  const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
+  if (unexpected.length) throw new Error(`${label}_unknown_fields`);
+}
+
 function isIsoTimestamp(value) {
   return value === null || (
     typeof value === "string"
@@ -41,6 +46,10 @@ function validatePolicy(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("compute_policy_invalid");
   }
+  assertAllowedKeys(value, [
+    "schemaVersion", "consent", "enabled", "maxGpuPercent", "maxTemperatureC",
+    "maxBandwidthMbps", "allowWhileOnBattery", "schedule",
+  ], "compute_policy");
   const policy = { ...DEFAULT_POLICY, ...value };
   const integerInRange = (input, min, max) => Number.isInteger(input) && input >= min && input <= max;
 
@@ -53,8 +62,11 @@ function validatePolicy(value) {
   }
 
   const consent = policy.consent;
-  if (!consent || typeof consent !== "object" || Array.isArray(consent)
-    || typeof consent.accepted !== "boolean"
+  if (!consent || typeof consent !== "object" || Array.isArray(consent)) {
+    throw new Error("compute_consent_invalid");
+  }
+  assertAllowedKeys(consent, ["accepted", "acceptedAt", "revokedAt", "policyVersion"], "compute_consent");
+  if (typeof consent.accepted !== "boolean"
     || !isIsoTimestamp(consent.acceptedAt)
     || !isIsoTimestamp(consent.revokedAt)
     || typeof consent.policyVersion !== "string"
@@ -66,8 +78,11 @@ function validatePolicy(value) {
   if (!consent.accepted) policy.enabled = false;
 
   const schedule = policy.schedule;
-  if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)
-    || typeof schedule.timezone !== "string"
+  if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) {
+    throw new Error("compute_schedule_invalid");
+  }
+  assertAllowedKeys(schedule, ["timezone", "windows"], "compute_schedule");
+  if (typeof schedule.timezone !== "string"
     || schedule.timezone.length < 1
     || schedule.timezone.length > 64
     || !Array.isArray(schedule.windows)
@@ -75,8 +90,11 @@ function validatePolicy(value) {
     throw new Error("compute_schedule_invalid");
   }
   for (const window of schedule.windows) {
-    if (!window || typeof window !== "object" || Array.isArray(window)
-      || !Array.isArray(window.days)
+    if (!window || typeof window !== "object" || Array.isArray(window)) {
+      throw new Error("compute_schedule_window_invalid");
+    }
+    assertAllowedKeys(window, ["days", "start", "end"], "compute_schedule_window");
+    if (!Array.isArray(window.days)
       || window.days.length < 1
       || window.days.length > 7
       || new Set(window.days).size !== window.days.length
@@ -163,6 +181,10 @@ export async function updateLocalPolicy(changes) {
   if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
     throw new Error("compute_policy_update_invalid");
   }
+  assertAllowedKeys(changes, [
+    "enabled", "maxGpuPercent", "maxTemperatureC", "maxBandwidthMbps",
+    "allowWhileOnBattery", "schedule",
+  ], "compute_policy_update");
   const policy = await loadPolicy();
   const updated = validatePolicy({ ...policy, ...changes });
   return savePolicy(updated);

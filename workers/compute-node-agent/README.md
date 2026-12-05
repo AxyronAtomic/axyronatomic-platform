@@ -22,9 +22,11 @@ From the monorepo root: npm run profile --workspace=@axyron/compute-node-agent; 
 
 The default policy is disabled. Explicit consent is required before local contribution can be enabled. Revoking consent disables the local opt-in. Configuration is stored under the user's config directory; set AXYRON_COMPUTE_CONFIG_DIR to override it.
 
-## Runtime readiness and security boundary
+## Runtime readiness and supervisor contract
 
 Run `node src/cli.mjs runtime-check` to inspect local opt-in, schedule, GPU telemetry and isolation prerequisites. This is a diagnostic gate only: it never launches a process, model or job. The result always reports `launchAllowed: false` until an audited executor and enforceable resource controls exist.
+
+The local supervisor contract validates a small declarative inference envelope: UUID job/nonce identifiers, short expiry, fixed runtime identifiers, SHA-256 model digest and bounded CPU/RAM/GPU/duration budgets. Unknown fields are rejected, including executable names, commands, filesystem paths, environment variables, URLs and arbitrary payloads. The contract is not a queue, replay database, model allowlist or runtime. A valid envelope is reported as `validated_not_executable`; it cannot be launched.
 
 Linux readiness reports whether bubblewrap and cgroup v2 are visible; filesystem writability is only a coarse signal and does not prove delegated controller ownership. Windows requires a native Job Object/AppContainer helper that is not bundled. macOS is deliberately unsupported because `sandbox-exec` is deprecated. No platform is currently declared isolated.
 
@@ -34,7 +36,7 @@ Linux readiness reports whether bubblewrap and cgroup v2 are visible; filesystem
 - Hostnames, serial numbers, MAC addresses and device identifiers are omitted from the profile.
 - The agent does not accept remote commands, download code, install drivers, load models or execute inference jobs.
 - GPU utilization and temperature are checked at admission when telemetry exists, but there is no live watchdog, GPU throttle or bandwidth enforcement. Missing GPU telemetry blocks admission. The diagnostic explicitly reports these gaps and never launches work.
-- Policy reads reject oversized files and, where supported by the OS, avoid following symbolic links. Temporary writes use exclusive random filenames and atomic replacement.
+- Policy reads reject oversized files and, where supported by the OS, avoid following symbolic links. Temporary writes use exclusive random filenames and atomic replacement. Unknown persisted policy fields are rejected.
 - Windows ACLs are inherited from the profile directory and are not explicitly hardened by this release.
 - No process executor, namespace/seccomp profile, cgroup manager, Windows native sandbox helper or macOS isolation backend exists. Controller enrollment, device certificates, heartbeat, scheduler polling and job protocol depend on Carrera 3 and do not exist here.
 - Windows adapter VRAM may be unavailable or capped by legacy WMI; it is informational only.
