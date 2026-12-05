@@ -111,3 +111,5 @@ No se aumenta el progreso global ni se marca Carrera 2 como terminada con este c
 
 
 | C2-38 | Configuración cliente APT con fingerprint independiente | `packaging/debian/configure-apt-client.sh`, `README.md` | Añade bootstrap local de confianza APT: exige HTTPS, clave ASCII-armored local, fingerprint primario completo verificado independientemente, keyring dedicado y fuente `signed-by`. No descarga claves, ejecuta `apt update`, instala paquetes ni habilita servicios. Código y documentación no ejecutados; integración Debian real pendiente. |
+
+| C2-39 | Mantener metadatos de frescura APT en cabecera Release | `packaging/debian/publish-apt-repository.sh` | Corrige la inserción de `Valid-Until` y `Acquire-By-Hash`: se colocan antes de los bloques de checksums y quedan cubiertos por las firmas Release/InRelease. Se falla si no se detecta una sección de checksum. Inspección estática solamente; publicador y APT no ejecutados. |
