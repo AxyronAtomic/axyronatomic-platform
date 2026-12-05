@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
         return 64;
     }
 
+    pid_t expected_parent = getpid();
     pid_t child = fork();
     if (child < 0) {
         perror("fork");
@@ -46,8 +47,8 @@ int main(int argc, char **argv) {
     }
 
     if (child == 0) {
-        pid_t expected_parent = getppid();
         if (prctl(PR_SET_PDEATHSIG, SIGKILL) < 0) _exit(120);
+        /* Compare with the parent's pre-fork PID to close the PDEATHSIG race. */
         if (getppid() != expected_parent) _exit(121);
         if (raise(SIGSTOP) != 0) _exit(122);
         /* A stray SIGCONT must never turn this inert child into a workload. */
