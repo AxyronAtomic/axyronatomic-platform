@@ -144,3 +144,29 @@ The target stages the CLI, native abort-only helper, and descriptor-bound bootst
 The target has not been executed or validated on Debian/Ubuntu. It is packaging scaffolding, not a production installer. The bootstrap still launches only the abort-only helper and is not connected to remote jobs.
 
 The Debian target compiles a distinct `bin/axyron-compute-bootstrap-deb` with `/usr/lib/axyron-compute-node-agent` embedded. It does not reuse the developer bootstrap binary, preventing a previously built `/usr/local/lib/...` launcher from being silently staged into the Debian package. The target creates its output directory but remains unexecuted and unsigned.
+
+
+## Signed APT repository snapshot (manual, not published)
+
+A local repository snapshot can be prepared with `packaging/debian/publish-apt-repository.sh`. The operator must provide:
+
+- `APT_DEB_FILE`: path to the locally built `.deb`
+- `APT_REPO_OUTPUT`: new, non-existing output directory; its parent must exist
+- `APT_DISTRIBUTION`, `APT_COMPONENT`, `APT_ARCHITECTURE`
+- `GNUPGHOME`: existing directory holding the protected signing key
+- `AXYRON_APT_SIGNING_FINGERPRINT`: full primary-key fingerprint, independently verified
+
+Example invocation (values are placeholders and must be replaced by the operator):
+
+```sh
+APT_DEB_FILE=/path/to/axyron-compute-node-agent.deb \
+APT_REPO_OUTPUT=/path/to/output/axyron-apt-snapshot \
+APT_DISTRIBUTION=stable APT_COMPONENT=main APT_ARCHITECTURE=amd64 \
+GNUPGHOME=/secure/offline/gnupg \
+AXYRON_APT_SIGNING_FINGERPRINT=REPLACE_WITH_VERIFIED_FULL_FINGERPRINT \
+bash packaging/debian/publish-apt-repository.sh
+```
+
+The script checks the package identity/architecture, checks that the configured primary secret-key fingerprint exists, creates `Packages`, `Release`, `Release.gpg` and `InRelease`, verifies both signatures locally, exports the public archive key, and creates SHA-256 inventory. It builds a new local snapshot and does not upload it, alter APT sources, install packages, or publish a repository.
+
+The signing key must remain outside the repository and should be held offline or in a protected signing environment. The exported public key must be distributed and pinned to clients through an independent authenticated channel; do not bootstrap trust by downloading the key from the same unauthenticated repository. The script has not been executed or validated on a Debian host.
