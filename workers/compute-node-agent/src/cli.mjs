@@ -4,7 +4,7 @@ import { detectIsolationCapabilities, evaluateRuntimeAdmission } from "./runtime
 import { CONFIG_PATH, loadPolicy, acceptConsent, revokeConsent, updateLocalPolicy } from "./local-policy.mjs";
 import { createCgroupResourceManager } from "./cgroup-resource-manager.mjs";
 import { evaluateExecutionReadiness } from "./execution-readiness.mjs";
-import { createLocalJobStateStore } from "./job-state-store.mjs";
+import { createLocalJobStateStore, inspectLocalJobState } from "./job-state-store.mjs";
 import { readFile } from "node:fs/promises";
 import { provisionRuntimeTrustAnchor, loadRuntimeTrustAnchor, rotateRuntimeTrustAnchor, revokeRuntimeTrustAnchor, RUNTIME_TRUST_PATH } from "./runtime-trust-store.mjs";
 import { verifyConfiguredRuntimeBinary } from "./runtime-trust-verifier.mjs";
@@ -18,7 +18,8 @@ function usage() {
     "  status                  Show local consent and policy state",
     "  runtime-check           Check local policy and sandbox readiness (never launches jobs)",
     "  cgroup-check            Inspect an explicitly delegated Linux cgroup v2 root (read-only)",
-    "  job-state-check         Verify the local append-only job journal and replay index",
+    "  job-state-check         Verify the local append-only job journal and rebuild the replay index",
+    "  job-state-inspect       Inspect journal integrity without creating locks or changing local state",
     "  trust-init --public-key-file <pem> --fingerprint <sha256> --confirm-fingerprint <sha256>",
     "                          Provision the local runtime registry key after out-of-band fingerprint verification",
     "  trust-status             Show whether a protected local runtime trust anchor is provisioned",
@@ -142,6 +143,13 @@ async function main() {
 
   if (command === "profile") {
     console.log(JSON.stringify(await collectHardwareProfile(), null, 2));
+    return;
+  }
+
+  if (command === "job-state-inspect") {
+    const result = await inspectLocalJobState();
+    console.log(JSON.stringify(result, null, 2));
+    if (result.present && result.status !== "verified") process.exitCode = 1;
     return;
   }
 
