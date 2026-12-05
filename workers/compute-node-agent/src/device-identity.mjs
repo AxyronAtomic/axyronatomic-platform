@@ -14,7 +14,7 @@ const DEFAULT_DIRECTORY = path.dirname(CONFIG_PATH);
 const IDENTITY_FILE = "device-identity.json";
 const MAX_IDENTITY_BYTES = 8 * 1024;
 const MAX_SIGNED_PAYLOAD_BYTES = 8 * 1024;
-const DOMAIN = "AXYRON-COMPUTE-DEVICE-IDENTITY-V1\\n";
+const DOMAIN = "AXYRON-COMPUTE-DEVICE-IDENTITY-V1\n";
 const DIRECTORY_FLAGS = constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0);
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
 
@@ -31,6 +31,24 @@ function canonicalJson(value) {
     JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
 }
 
+function assertJsonValue(value, depth = 0) {
+  if (depth > 16) fail("compute_device_identity_payload_depth_exceeded");
+  if (value === null || typeof value === "string" || typeof value === "boolean") return;
+  if (typeof value === "number" && Number.isFinite(value)) return;
+  if (Array.isArray(value)) {
+    if (value.length > 256) fail("compute_device_identity_payload_array_too_large");
+    for (const item of value) assertJsonValue(item, depth + 1);
+    return;
+  }
+  if (typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+    const keys = Object.keys(value);
+    if (keys.length > 256) fail("compute_device_identity_payload_object_too_large");
+    for (const key of keys) assertJsonValue(value[key], depth + 1);
+    return;
+  }
+  fail("compute_device_identity_payload_not_json_safe");
+}
+
 function fingerprintFor(publicKey) {
   return createHash("sha256")
     .update(publicKey.export({ type: "spki", format: "der" }))
@@ -44,7 +62,7 @@ function assertPrivateDirectory(info) {
   }
 }
 
-async function ensurePrivateDirectory(directory) {
+async function ensurePrivateDirectory(directory, { create = false } = {}) {
   if (process.platform === "win32" || typeof process.getuid !== "function") {
     fail("compute_device_identity_windows_native_protection_required");
   }
@@ -52,7 +70,7 @@ async function ensurePrivateDirectory(directory) {
     fail("compute_device_identity_directory_must_be_absolute");
   }
   const resolvedPath = path.resolve(directory);
-  await mkdir(resolvedPath, { recursive: true, mode: 0o700 });
+  if (create) await mkdir(resolvedPath, { recursive: true, mode: 0o700 });
   const resolved = await realpath(resolvedPath);
   if (resolved !== resolvedPath) fail("compute_device_identity_directory_path_not_canonical");
   const info = await lstat(resolvedPath);
@@ -168,7 +186,7 @@ async function createIdentityFile(filePath) {
 }
 
 export async function loadDeviceIdentity({ directory = DEFAULT_DIRECTORY, createIfMissing = false } = {}) {
-  const safeDirectory = await ensurePrivateDirectory(directory);
+  const safeDirectory = await ensurePrivateDirectory(directory, { create: createIfMissing });
   const filePath = path.join(safeDirectory, IDENTITY_FILE);
   try {
     return await readIdentityFile(filePath);
@@ -208,6 +226,7 @@ export async function signDevicePayload(payload, options = {}) {
     || Object.getPrototypeOf(payload) !== Object.prototype) {
     fail("compute_device_identity_payload_invalid");
   }
+  assertJsonValue(payload);
   const encoded = canonicalJson(payload);
   if (Buffer.byteLength(encoded, "utf8") > MAX_SIGNED_PAYLOAD_BYTES) {
     fail("compute_device_identity_payload_too_large");
