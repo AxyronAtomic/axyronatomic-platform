@@ -1,43 +1,36 @@
 # AXYRON Compute Node Agent
 
-Cross-platform local bootstrap for a future opt-in contributor node. This package is intentionally separate from `workers/inference-agent`, which remains the deployed GPU.ai worker.
+Cross-platform local bootstrap for a future opt-in contributor node. This package is separate from workers/inference-agent, which remains the deployed GPU.ai worker.
 
 ## Requirements
 
-- Node.js 20 or newer
-- Windows, Linux or macOS
-- Optional GPU utilities for richer telemetry:
-  - NVIDIA: `nvidia-smi`
-  - AMD ROCm on Linux: `rocm-smi`
-  - Windows fallback: PowerShell CIM display-adapter metadata
-  - macOS fallback: `system_profiler SPDisplaysDataType`
+- Node.js 20 or newer.
+- Windows or Linux for the supplied per-user install scripts. macOS can run the CLI directly from the workspace.
+- Optional GPU utilities: NVIDIA nvidia-smi, AMD ROCm rocm-smi on Linux, Windows PowerShell CIM, or macOS system_profiler.
 
-No GPU driver, runtime, model or administrator privilege is installed by this bootstrap.
+## Per-user installation
 
-## Commands
+Linux: run chmod +x install.sh, then ./install.sh. The default destination is ~/.local/lib/axyron-compute-node-agent; set AXYRON_COMPUTE_INSTALL_DIR to override it. Run the installed CLI with node ~/.local/lib/axyron-compute-node-agent/src/cli.mjs status.
 
-From this workspace:
+Windows PowerShell: run .\\install.ps1 without administrator elevation. The default destination is %LOCALAPPDATA%\\Programs\\Axyron\\ComputeNodeAgent. Run the installed CLI with node "$env:LOCALAPPDATA\\Programs\\Axyron\\ComputeNodeAgent\\src\\cli.mjs" status.
 
-```sh
-npm run profile --workspace=@axyron/compute-node-agent
-npm run start --workspace=@axyron/compute-node-agent -- status
-npm run start --workspace=@axyron/compute-node-agent -- consent --accept
-npm run start --workspace=@axyron/compute-node-agent -- enable
-npm run start --workspace=@axyron/compute-node-agent -- policy --gpu 35 --temperature 78 --bandwidth 5
-npm run start --workspace=@axyron/compute-node-agent -- disable
-npm run start --workspace=@axyron/compute-node-agent -- consent --revoke
-```
+The scripts copy only the workspace manifest and source modules. They do not register services, modify PATH, schedule startup, download binaries or connect to a server. No GPU driver, runtime, model, administrator privilege or external dependency is installed.
 
-The default policy is disabled. Explicit consent is required before local contribution can be enabled. Revoking consent immediately disables the local opt-in. Configuration is written atomically under the user's config directory with owner-only permissions on POSIX systems. Set `AXYRON_COMPUTE_CONFIG_DIR` to use a custom directory.
+## Development commands
 
-## Security boundary and current limitations
+From the monorepo root: npm run profile --workspace=@axyron/compute-node-agent; npm run start --workspace=@axyron/compute-node-agent -- status; npm run start --workspace=@axyron/compute-node-agent -- consent --accept; npm run start --workspace=@axyron/compute-node-agent -- enable; npm run start --workspace=@axyron/compute-node-agent -- disable; npm run start --workspace=@axyron/compute-node-agent -- consent --revoke.
 
-- Hardware profiling runs local read-only commands with fixed argument lists, timeouts and bounded output. It does not invoke a shell.
-- The profile omits hostnames, serial numbers, MAC addresses and device identifiers.
+The default policy is disabled. Explicit consent is required before local contribution can be enabled. Revoking consent disables the local opt-in. Configuration is stored under the user's config directory; set AXYRON_COMPUTE_CONFIG_DIR to override it.
+
+## Security boundary and limitations
+
+- Hardware profiling uses fixed argument lists, timeouts and bounded output; it does not invoke a shell.
+- Hostnames, serial numbers, MAC addresses and device identifiers are omitted from the profile.
 - The agent does not accept remote commands, download code, install drivers, load models or execute inference jobs.
-- Resource limits are persisted as user preferences only. They are **not yet enforced against a runtime**.
-- No controller enrollment, device certificate issuance, heartbeat, scheduler polling or job protocol exists in this package. Those depend on Carrera 3's Controller/Registry contracts.
-- The current Windows adapter VRAM field may be unavailable or capped by the legacy WMI field; treat it as informational, not a scheduling guarantee.
-- GPU temperature/utilization are reported only when the vendor utility exposes them. Missing telemetry is represented as null, never fabricated.
+- Resource limits are stored as preferences only; they are not enforced against a runtime yet.
+- Controller enrollment, device certificates, heartbeat, scheduler polling and job protocol depend on Carrera 3 and do not exist here.
+- Windows adapter VRAM may be unavailable or capped by legacy WMI; it is informational only.
+- GPU temperature/utilization are reported only when vendor utilities expose them. Missing telemetry is null, never fabricated.
+- These scripts are unsigned and are not production installers or auto-update mechanisms.
 
 This is a bootstrap milestone, not a production-ready distributed compute client.

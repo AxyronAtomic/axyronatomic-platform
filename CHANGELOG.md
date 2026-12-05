@@ -15,9 +15,11 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 
 - Se añadió el workspace local de perfilado y política opt-in en `workers/compute-node-agent`.
 - El agente permanece desactivado por defecto; la activación requiere consentimiento explícito y puede deshabilitarse/revocarse localmente.
-- Se añadieron pruebas de política y perfilado, no ejecutadas. El cliente aún no se conecta al Controller ni ejecuta trabajos; ver `docs/compute/CAREER_2_PROGRESS.md`.
+- Se añadieron pruebas de política y perfilado, no ejecutadas, e instaladores per-user iniciales para Windows y Linux. El cliente aún no se conecta al Controller ni ejecuta trabajos; ver `docs/compute/CAREER_2_PROGRESS.md`.
 - Sin cambios al worker GPU.ai, GPU Bridge, ledger comercial, backend, base de datos o frontend.
-- Sin tests/build/typecheck, CI/Actions ni despliegue.\n## Fuente de verdad
+- Sin tests/build/typecheck, CI/Actions ni despliegue.
+
+## Fuente de verdad
 
 - Código y migraciones para comportamiento implementado.
 - Tests y CI asociados al commit para resultados de validación.
