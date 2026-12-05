@@ -239,6 +239,8 @@ export function isValidCatalogSnapshot(
   expectedProviderId: string,
 ): boolean {
   if (!snapshot || !snapshot.provider || snapshot.provider.id !== expectedProviderId) return false;
+  if (!Array.isArray(snapshot.provider.supportedAccessModes)
+    || snapshot.provider.supportedAccessModes.some(mode => !ACCESS_MODES.includes(mode))) return false;
   if (!Array.isArray(snapshot.models) || !isValidTimestamp(snapshot.fetchedAt) || !isValidTimestamp(snapshot.expiresAt)) return false;
   if (Date.parse(snapshot.expiresAt) <= Date.parse(snapshot.fetchedAt)) return false;
   const ids = new Set<string>();
@@ -248,6 +250,9 @@ export function isValidCatalogSnapshot(
     if (model.providerId !== expectedProviderId || typeof model.providerModelId !== "string" || !model.providerModelId.trim()) return false;
     if (typeof model.displayName !== "string" || !model.displayName.trim()) return false;
     if (!Array.isArray(model.accessModes) || !Array.isArray(model.capabilities?.modalities)) return false;
+    if (model.accessModes.some(mode => !ACCESS_MODES.includes(mode)
+      || !snapshot.provider.supportedAccessModes.includes(mode))) return false;
+    if (model.capabilities.modalities.some(modality => !MODEL_MODALITIES.includes(modality))) return false;
     if (!["available", "unavailable", "deprecated"].includes(model.availability)) return false;
     const limits = [model.capabilities.contextWindowTokens, model.capabilities.maxOutputTokens];
     if (limits.some(value => value !== null && (!Number.isSafeInteger(value) || value < 1))) return false;
