@@ -13,6 +13,17 @@ function exactKeys(value, allowed) {
   return Object.keys(value).every((key) => allowed.includes(key));
 }
 
+function canonicalTimestamp(value) {
+  if (typeof value !== "string") return null;
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return null;
+  try {
+    return new Date(timestamp).toISOString() === value ? timestamp : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Validates a strictly local, declarative inference envelope.
  * It intentionally accepts no command, executable, path, shell, environment,
@@ -53,10 +64,12 @@ export function validateLocalJobEnvelope(envelope, {
   }
   if (!["llama.cpp", "vllm"].includes(envelope.runtime)) return reject("unsupported_runtime");
 
-  const issuedAt = Date.parse(envelope.issuedAt);
-  const expiresAt = Date.parse(envelope.expiresAt);
-  const current = now.getTime();
-  if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt)) return reject("invalid_envelope_time");
+  const issuedAt = canonicalTimestamp(envelope.issuedAt);
+  const expiresAt = canonicalTimestamp(envelope.expiresAt);
+  const current = now instanceof Date ? now.getTime() : NaN;
+  if (issuedAt === null || expiresAt === null || !Number.isFinite(current)) {
+    return reject("invalid_envelope_time");
+  }
   if (issuedAt > current + MAX_CLOCK_SKEW_MS) return reject("issued_in_the_future");
   if (expiresAt <= current) return reject("envelope_expired");
   if (expiresAt <= issuedAt || expiresAt - issuedAt > MAX_ENVELOPE_AGE_MS) {
@@ -99,10 +112,12 @@ export function validateLocalJobEnvelope(envelope, {
 export function createLocalSupervisor({ maxGpuPercent = 100, maxDurationSeconds = 900 } = {}) {
   return Object.freeze({
     inspect(envelope, options = {}) {
+      // Caller-supplied clock is useful for deterministic inspection; local
+      // resource ceilings remain supervisor-owned and cannot be overridden.
       return validateLocalJobEnvelope(envelope, {
+        ...options,
         maxGpuPercent,
         maxDurationSeconds,
-        ...options,
       });
     },
     capabilities: Object.freeze({
