@@ -171,7 +171,7 @@ static int copy_hash_to_sealed_memfd(int source, const struct stat *initial, int
         errno = EIO;
     }
 
-    if (ok && fchmod(target, 0500) != 0) ok = 0;
+    if (ok && fchmod(target, 0555) != 0) ok = 0;
     if (ok) {
         int seals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL | F_SEAL_EXEC;
         if (fcntl(target, F_ADD_SEALS, seals) != 0) ok = 0;
@@ -271,7 +271,7 @@ int main(int argc, char **argv) {
     }
 
     umask(077);
-    if (executable != 3) {
+    if (chdir("/") != 0) {\n        close(executable);\n        fail("controlled_working_directory_unavailable");\n        return 77;\n    }\n    if (executable != 3) {
         if (dup3(executable, 3, O_CLOEXEC) < 0) {
             close(executable);
             fail("verified_descriptor_duplication_failed");
