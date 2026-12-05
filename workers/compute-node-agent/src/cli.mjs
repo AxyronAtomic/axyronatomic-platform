@@ -63,7 +63,20 @@ async function main() {
     return;
   }
 
-  if (command === "enrollment-proof") {\n    if (args.length !== 2 || args[0] !== "--challenge-file" || !args[1] || args[1].startsWith("--")) {\n      throw new Error("use_enrollment_proof_challenge_file");\n    }\n    const challengeJson = await readFile(args[1], { encoding: "utf8" });\n    if (Buffer.byteLength(challengeJson, "utf8") > 8 * 1024) throw new Error("enrollment_challenge_too_large");\n    let challenge;\n    try { challenge = JSON.parse(challengeJson); } catch { throw new Error("enrollment_challenge_json_invalid"); }\n    const proof = await createDeviceEnrollmentProof(challenge);\n    console.log(JSON.stringify(proof, null, 2));\n    return;\n  }\n\n  if (command === "runtime-trust-check") {
+  if (command === "enrollment-proof") {
+    if (args.length !== 2 || args[0] !== "--challenge-file" || !args[1] || args[1].startsWith("--")) {
+      throw new Error("use_enrollment_proof_challenge_file");
+    }
+    const challengeJson = await readFile(args[1], { encoding: "utf8" });
+    if (Buffer.byteLength(challengeJson, "utf8") > 8 * 1024) throw new Error("enrollment_challenge_too_large");
+    let challenge;
+    try { challenge = JSON.parse(challengeJson); } catch { throw new Error("enrollment_challenge_json_invalid"); }
+    const proof = await createDeviceEnrollmentProof(challenge);
+    console.log(JSON.stringify(proof, null, 2));
+    return;
+  }
+
+  if (command === "runtime-trust-check") {
     const valueFor = (flag) => {
       const index = args.indexOf(flag);
       if (index === -1 || !args[index + 1] || args[index + 1].startsWith("--")) throw new Error(`missing_${flag.slice(2).replaceAll("-", "_")}`);
