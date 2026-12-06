@@ -3,9 +3,26 @@ import { randomUUID } from "node:crypto";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
 import { getPg, isPostgresRuntime, state } from "../lib/state.ts";
 import { requireComputeNode, type ComputeWorkerContext } from "../middleware/compute-node-auth.ts";
+import { computeJobsEnabled } from "../lib/compute-flags.ts";
+import {
+  COMPUTE_LEASE_TOKEN_PATTERN,
+  completeComputeJob,
+  failComputeJob,
+  pollComputeJobForNode,
+  renewComputeJobLease,
+} from "../lib/compute-jobs.ts";
 
 export const computeWorker = new Hono<ComputeWorkerContext>();
 computeWorker.use("*", requireComputeNode);
+
+// Job polling is a separate fail-closed surface. A worker can authenticate for
+// heartbeat/capabilities while jobs remain disabled.
+computeWorker.use("/jobs/*", async (c, next) => {
+  if (!computeJobsEnabled()) {
+    return c.json({ ok: false, error: "compute_jobs_disabled", ...(c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {}) }, 503);
+  }
+  await next();
+});
 
 const RUNTIMES = new Set(["llama.cpp", "vllm"]);
 const STATES = new Set(["idle", "busy", "degraded"]);
@@ -62,6 +79,7 @@ computeWorker.get("/status", async (c) => {
       lastHeartbeatAtMs: row?.lastHeartbeatAtMs == null ? null : Number(row.lastHeartbeatAtMs),
       capabilitiesUpdatedAtMs: row?.capabilitiesUpdatedAtMs == null ? null : Number(row.capabilitiesUpdatedAtMs),
       heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+      jobsEnabled: computeJobsEnabled(),
       executionEnabled: false,
     });
   } catch {
@@ -212,6 +230,85 @@ computeWorker.post("/heartbeat", async (c) => {
     nodeId: node.id,
     serverTimeMs: now,
     heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+    jobsEnabled: computeJobsEnabled(),
     executionEnabled: false,
   });
+});
+
+const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function jobError(c: any, code: string) {
+  const status = code === "not_found" ? 404 : code === "unavailable" ? 503 : code === "invalid_request" ? 400 : 409;
+  return error(c, status, `compute_job_${code}`);
+}
+
+function readLease(c: any): { leaseToken: string; fencingToken: number } | null {
+  const leaseToken = (c.req.header("x-compute-lease-token") || "").trim();
+  const fencingToken = Number(c.req.header("x-compute-fencing-token") || "");
+  if (!COMPUTE_LEASE_TOKEN_PATTERN.test(leaseToken) || !Number.isInteger(fencingToken) || fencingToken <= 0) return null;
+  return { leaseToken, fencingToken };
+}
+
+computeWorker.post("/jobs/poll", async (c) => {
+  const node = c.get("computeNode");
+  const result = await pollComputeJobForNode({ nodeId: node.id, credentialId: c.get("computeCredentialId") });
+  if (!result.ok) return jobError(c, result.error);
+  if (!result.job) return c.json({ ok: true, job: null, pollAfterMs: 5_000 });
+  return c.json({
+    ok: true,
+    job: result.job,
+    leaseToken: result.leaseToken,
+    fencingToken: result.fencingToken,
+    leaseExpiresAtMs: result.leaseExpiresAtMs,
+    pollAfterMs: 5_000,
+  });
+});
+
+computeWorker.post("/jobs/:id/heartbeat", async (c) => {
+  const jobId = c.req.param("id");
+  if (!JOB_ID.test(jobId)) return error(c, 400, "invalid_job_id");
+  const lease = readLease(c);
+  if (!lease) return error(c, 400, "compute_job_lease_required");
+  const node = c.get("computeNode");
+  const result = await renewComputeJobLease({ nodeId: node.id, jobId, ...lease });
+  if (!result.ok) return jobError(c, result.error);
+  return c.json({ ok: true, jobId, status: result.status, leaseExpiresAtMs: result.leaseExpiresAtMs });
+});
+
+computeWorker.post("/jobs/:id/result", async (c) => {
+  const jobId = c.req.param("id");
+  if (!JOB_ID.test(jobId)) return error(c, 400, "invalid_job_id");
+  const lease = readLease(c);
+  if (!lease) return error(c, 400, "compute_job_lease_required");
+  const parsed = await readJsonBodySafe(c);
+  if (!parsed.ok) return error(c, 400, parsed.error);
+  const body = object(parsed.data);
+  if (!body) return error(c, 400, "invalid_job_result_payload");
+  const result = object(body.result);
+  if (!result) return error(c, 400, "invalid_job_result_payload");
+  const metrics = body.metrics === undefined || body.metrics === null ? null : object(body.metrics);
+  if (body.metrics !== undefined && body.metrics !== null && !metrics) return error(c, 400, "invalid_job_metrics_payload");
+  const node = c.get("computeNode");
+  const completed = await completeComputeJob({ nodeId: node.id, jobId, ...lease, result, metrics });
+  if (!completed.ok) return jobError(c, completed.error);
+  return c.json({ ok: true, jobId, status: "succeeded", idempotent: completed.idempotent, completedAtMs: completed.completedAtMs });
+});
+
+computeWorker.post("/jobs/:id/fail", async (c) => {
+  const jobId = c.req.param("id");
+  if (!JOB_ID.test(jobId)) return error(c, 400, "invalid_job_id");
+  const lease = readLease(c);
+  if (!lease) return error(c, 400, "compute_job_lease_required");
+  const parsed = await readJsonBodySafe(c);
+  if (!parsed.ok) return error(c, 400, parsed.error);
+  const body = object(parsed.data);
+  if (!body) return error(c, 400, "invalid_job_failure_payload");
+  const errorCode = text(body.errorCode, 1, 64);
+  const errorMessage = text(body.errorMessage, 1, 500);
+  if (!errorCode || !errorMessage) return error(c, 400, "invalid_job_failure_payload");
+  const retryable = body.retryable === true;
+  const node = c.get("computeNode");
+  const failed = await failComputeJob({ nodeId: node.id, jobId, ...lease, errorCode, errorMessage, retryable });
+  if (!failed.ok) return jobError(c, failed.error);
+  return c.json({ ok: true, jobId, status: failed.status, retryable: failed.retryable });
 });

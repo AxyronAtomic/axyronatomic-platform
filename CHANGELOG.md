@@ -24,6 +24,19 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Verificación ejecutada en SQLite: typecheck de `@axyron/db` y `@axyron/api` OK; 4/4 pruebas nuevas y 4/4 pruebas de enrolamiento existentes. PostgreSQL no se ejecutó en este entorno. No hay scheduler, cola, ejecución de modelos, distribución de artefactos, cuotas Free conectadas, frontend Compute ni despliegue.
 - Ver `docs/compute/CAREER_3_PROGRESS.md` y `docs/compute/CAREER_4_PROGRESS.md`.
 
+## Carrera 3B — Compute jobs, scheduler, leases and fencing (corte 2026-12-06)
+
+- Se añadió la migración dual `0061_compute_jobs` (PostgreSQL + espejo SQLite) con `compute_jobs` y `compute_job_events`.
+- Se añadió una cola de trabajos con estados `queued`, `leased`, `running`, `succeeded`, `failed`, `cancelled`, `expired` y `outcome_unknown`, prioridad, idempotencia por usuario, intentos y presupuesto de reintentos.
+- El scheduler solo asigna modelos `approved` con licencia verificada a nodos `approved`, online, con runtime compatible y VRAM suficiente. En PostgreSQL usa `FOR UPDATE SKIP LOCKED`; en SQLite usa transacción inmediata.
+- Cada asignación crea un lease con token aleatorio (hash SHA-256 en reposo) y un `fencing_token` monotónico que invalida resultados de leases anteriores.
+- El worker puede hacer polling, renovar lease, reportar resultado o fallo. El resultado es idempotente por fencing token; un lease expirado se reencola de forma acotada o termina en `expired`.
+- La cancelación administrativa impide que un worker complete un job cancelado.
+- Se añadieron endpoints administrativos de jobs (`GET /jobs`, `GET /jobs/:id`, `POST /jobs`, `POST /jobs/:id/cancel`) y el resumen muestra conteos reales de jobs.
+- El listado y detalle administrativos no exponen prompt ni resultado; solo metadatos, tiempos, intentos y errores. El worker recibe el `request` únicamente al reclamar el job.
+- Se añadió la flag fail-closed `AXYRON_COMPUTE_JOBS_ENABLED`, desactivada por defecto, y `AXYRON_COMPUTE_LEASE_TTL_SECONDS=120`.
+- Verificación ejecutada en SQLite: typecheck de `@axyron/db` y `@axyron/api` OK; 5/5 pruebas de Compute (incluida la nueva de scheduler/leases/fencing) y 4/4 pruebas de enrolamiento existentes. La migración `0061` se validó contra PostgreSQL real dentro de una transacción con `ROLLBACK`. No hay ejecución real de runtime, distribución de artefactos, cuotas Free conectadas ni frontend Compute.
+
 ## Carrera 2 — AXYRON Compute Node Agent (corte parcial, 2026-12-05)
 
 - Se añadió el workspace local de perfilado y política opt-in en \`workers/compute-node-agent\`.

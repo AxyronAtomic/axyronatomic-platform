@@ -1,6 +1,6 @@
 # Carrera 3 — Compute Controller y Scheduler
 
-**Estado: implementación parcial. Corte 3A entregado; no hay scheduler ni ejecución de trabajos.**
+**Estado: implementación parcial. Cortes 3A y 3B entregados; no hay ejecución real de runtimes ni inferencia distribuida.**
 
 Este corte es aditivo. No modifica `chat.ts`, `gpu_jobs`, el ledger comercial ni Cyber-Core. No habilita inferencia distribuida ni declara producción.
 
@@ -82,9 +82,53 @@ El heartbeat:
   - rechazo de tokens ausentes, malformados o desconocidos;
   - separación de permisos usuario/admin.
 
+## Entregado en 3B
+
+### Persistencia dual
+
+- Migración PostgreSQL `packages/db/migrations/sql/0061_compute_jobs.sql`.
+- Espejo SQLite en `packages/db/src/migrator.ts` con el identificador `0061_compute_jobs`.
+- Tablas:
+  - `compute_jobs`: cola con modelo, usuario, prioridad, petición acotada, idempotencia por usuario, estado, nodo/credencial asignados, hash de lease, `fencing_token`, expiración de lease, intentos, presupuesto de reintentos, error, resultado acotado y marcas de tiempo.
+  - `compute_job_events`: `queued`, `leased`, `running`, `succeeded`, `failed`, `cancelled`, `expired`, `requeued`, `outcome_unknown`.
+
+### Scheduler y leases
+
+- `pollComputeJobForNode` solo reclama trabajos `queued` de modelos `approved` con licencia verificada y runtime declarado.
+- El nodo debe estar `approved`, online dentro de la ventana de heartbeat y disponer de runtime compatible y VRAM suficiente.
+- La reclamación usa una transacción: `FOR UPDATE SKIP LOCKED` en PostgreSQL y transacción inmediata en SQLite. Un nodo no puede tener dos leases activos a la vez.
+- Cada reclamo incrementa `attempts` y `fencing_token`, y devuelve un token de lease en claro una sola vez; en reposo solo existe su hash SHA-256.
+- La renovación de lease exige token de lease y fencing token válidos y no expirados.
+- El resultado es idempotente por fencing token. Un fencing token antiguo no puede completar un job reclamado de nuevo.
+- Un lease expirado se reencola si quedan intentos o termina `expired` si se agotó el presupuesto. La cancelación administrativa impide que el worker complete el job.
+
+### API
+
+- Worker: `POST /api/compute/worker/jobs/poll`, `POST /jobs/:id/heartbeat`, `POST /jobs/:id/result`, `POST /jobs/:id/fail`.
+- Administración: `GET /api/admin/compute/jobs`, `GET /api/admin/compute/jobs/:id`, `POST /api/admin/compute/jobs`, `POST /api/admin/compute/jobs/:id/cancel`.
+- El resumen administrativo incluye conteos reales de jobs.
+- La lista y el detalle administrativos no exponen `request` ni `result`; solo metadatos, tiempos, intentos y errores. El `request` se entrega al worker solo al reclamar el job.
+
+### Flags
+
+- `AXYRON_COMPUTE_JOBS_ENABLED=false` (fail-closed).
+- `AXYRON_COMPUTE_LEASE_TTL_SECONDS=120` (30–3600).
+
+### Pruebas
+
+- `apps/api/src/compute-node-runtime.test.ts` añade:
+  - encolado administrativo y rechazo de modelos no aprobados;
+  - reclamo, renovación y fencing;
+  - resultado con fencing incorrecto rechazado;
+  - resultado válido e idempotencia de resultado duplicado;
+  - idempotencia de encolado por clave;
+  - reencolado por lease expirado con incremento de fencing;
+  - cancelación administrativa y bloqueo del resultado tardío;
+  - flag de jobs deshabilitada fail-closed.
+
 ## No entregado / bloqueos deliberados
 
-- No hay `compute_jobs`, cola, scheduler, leases, fencing, timeouts, reintentos, cancelación ni recuperación.
+- `compute_jobs`, cola, scheduler, leases, fencing, reintentos acotados, cancelación y reencolado por lease expirado están implementados en 3B. Sigue sin haber ejecución de runtime, sandbox, aislamiento de GPU ni distribución de artefactos.
 - No hay polling de trabajos ni recepción de resultados firmados.
 - No hay ejecución de runtime, sandbox, aislamiento de GPU ni control térmico.
 - No hay rotación automática programada de credenciales; la rotación es explícita.
@@ -108,10 +152,19 @@ El heartbeat:
 | C3A-08 | Panel administrativo con datos reales | `/api/admin/compute/summary`, `/nodes`, `/nodes/:id` | Implementado; probado en SQLite |
 | C3A-09 | API de worker fail-closed por flag | `compute-flags.ts`, middleware | Implementado; flag por defecto `false` |
 | C3A-10 | Auditoría administrativa durable | `auditAdminAccess` + `audit_log` verificado en prueba | Implementado; probado en SQLite |
-| C3A-11 | Scheduler y ejecución | — | **No implementado** |
+| C3A-11 | Scheduler y ejecución | `compute_jobs`, `pollComputeJobForNode` | Scheduler implementado; ejecución de runtime **no implementada** |
 | C3A-12 | Paridad PostgreSQL ejecutada | SQL 0059 | **Pendiente de ejecución real** |
+| C3B-01 | Cola durable con prioridad e idempotencia | `0061_compute_jobs`, `createComputeJob` | Implementado; probado en SQLite |
+| C3B-02 | Solo modelos aprobados y nodos online compatibles | scheduler + filtros de runtime/VRAM | Implementado; probado en SQLite |
+| C3B-03 | Lease con token hasheado y fencing monotónico | `compute_jobs`, `pollComputeJobForNode` | Implementado; probado en SQLite |
+| C3B-04 | Renovación de lease y rechazo de fencing inválido | heartbeat + prueba de fencing incorrecto | Implementado; probado en SQLite |
+| C3B-05 | Resultado idempotente y fallo acotado | result/fail + prueba de duplicado | Implementado; probado en SQLite |
+| C3B-06 | Reencolado o expiración por lease vencido | `reapExpiredComputeJobs` + prueba | Implementado; probado en SQLite |
+| C3B-07 | Cancelación administrativa bloquea result tardío | cancel + prueba | Implementado; probado en SQLite |
+| C3B-08 | Jobs fail-closed por flag | `AXYRON_COMPUTE_JOBS_ENABLED` + prueba 503 | Implementado; probado en SQLite |
+| C3B-09 | Ejecución real de runtime | — | **No implementado** |
 
-## Resultado de verificación del corte 3A
+## Resultado de verificación de los cortes 3A/3B
 
 Ejecutado en este entorno:
 
@@ -126,9 +179,9 @@ cd apps/api && node --test --import tsx --import ./src/test-env.mjs src/compute-
 |---|---|
 | Typecheck `@axyron/db` | OK |
 | Typecheck `@axyron/api` | OK |
-| `compute-node-runtime.test.ts` | 4/4 |
+| `compute-node-runtime.test.ts` | 5/5 (3A + 3B jobs/scheduler) |
 | `compute-enrollment.test.ts` | 4/4 |
-| Motor de base de datos | SQLite |
-| PostgreSQL | No ejecutado en este entorno |
+| Motor de base de datos de pruebas | SQLite |
+| PostgreSQL | Migración `0061` validada contra PostgreSQL real dentro de una transacción con `ROLLBACK`; la suite completa no se ejecutó en PostgreSQL |
 
 El typecheck del API depende de los symlinks de workspace. Si falta `node_modules/@axyron/ai-model-engine`, ejecutar la instalación de workspaces o crear el enlace correspondiente antes de validar.

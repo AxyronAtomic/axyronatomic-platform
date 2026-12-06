@@ -1,12 +1,12 @@
 # ADR-009 — AXYRON COMPUTE: infraestructura distribuida de inferencia
 
-- **Estado:** Accepted as target architecture; implementation in progress (3A/4A)
+- **Estado:** Accepted as target architecture; implementation in progress (3A/3B/4A)
 - **Fecha:** 2026-12-05
 - **Ámbito:** AXYRON ATOMIC Platform monorepo
 - **Rama de referencia:** `main`
 - **Producción:** este ADR no autoriza despliegues, cambios de infraestructura ni gasto de cómputo.
 
-> Corte 3A/4A (2026-12-06): existen credenciales de worker, heartbeat/capacidades, read model administrativo y Model Registry fail-closed. No existen scheduler, jobs, ejecución de modelos, distribución de artefactos, cuotas Free conectadas ni despliegue. Ver `docs/compute/CAREER_3_PROGRESS.md` y `docs/compute/CAREER_4_PROGRESS.md`.
+> Corte 3A/4A (2026-12-06): existen credenciales de worker, heartbeat/capacidades, read model administrativo y Model Registry fail-closed. Corte 3B (2026-12-06): existe cola `compute_jobs`, scheduler con leases/fencing, polling de worker, resultado/fallo, cancelación y reaper de leases expirados. No existen ejecución de modelos, distribución de artefactos, cuotas Free conectadas ni frontend Compute. Ver `docs/compute/CAREER_3_PROGRESS.md` y `docs/compute/CAREER_4_PROGRESS.md`.
 
 ## Contexto y objetivo
 

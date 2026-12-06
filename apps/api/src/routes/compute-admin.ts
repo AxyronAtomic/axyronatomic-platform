@@ -4,7 +4,15 @@ import { requireAuth, requireAdmin, requirePermission, type Authed } from "../mi
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { getPg, isPostgresRuntime, state } from "../lib/state.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
-import { computeHeartbeatOnlineWindowMs } from "../lib/compute-flags.ts";
+import { computeHeartbeatOnlineWindowMs, computeJobsEnabled } from "../lib/compute-flags.ts";
+import {
+  COMPUTE_JOB_STATUSES,
+  cancelComputeJob,
+  createComputeJob,
+  getComputeJob,
+  listComputeJobEvents,
+  listComputeJobs,
+} from "../lib/compute-jobs.ts";
 import {
   COMPUTE_MODEL_STATUSES,
   COMPUTE_MODEL_RUNTIMES,
@@ -195,6 +203,9 @@ computeAdmin.get("/summary", async (c) => {
     const modelRows = isPostgresRuntime()
       ? (await getPg().query("SELECT status, COUNT(*) AS count FROM compute_models GROUP BY status")).rows
       : state.sqlite.prepare("SELECT status, COUNT(*) AS count FROM compute_models GROUP BY status").all();
+    const jobRows = isPostgresRuntime()
+      ? (await getPg().query("SELECT status, COUNT(*) AS count FROM compute_jobs GROUP BY status")).rows
+      : state.sqlite.prepare("SELECT status, COUNT(*) AS count FROM compute_jobs GROUP BY status").all();
     const activeCredentials = isPostgresRuntime()
       ? Number((await getPg().query(
           "SELECT COUNT(*) AS count FROM compute_node_credentials WHERE status='active' AND expires_at_ms>$1",
@@ -225,6 +236,14 @@ computeAdmin.get("/summary", async (c) => {
       models[String(row.status)] = Number(row.count);
       models.total += Number(row.count);
     }
+    const jobs: Record<string, number> = {
+      queued: 0, leased: 0, running: 0, succeeded: 0, failed: 0,
+      cancelled: 0, expired: 0, outcome_unknown: 0, total: 0,
+    };
+    for (const row of jobRows as any[]) {
+      jobs[String(row.status)] = Number(row.count);
+      jobs.total += Number(row.count);
+    }
     return c.json({
       ok: true,
       generatedAtMs: now,
@@ -232,6 +251,7 @@ computeAdmin.get("/summary", async (c) => {
       credentials: { active: activeCredentials },
       capabilities: { reported: reportedCapabilities },
       models,
+      jobs: { ...jobs, jobsEnabled: computeJobsEnabled() },
     });
   } catch {
     return error(c, 503, "compute_admin_summary_unavailable");
@@ -764,4 +784,94 @@ computeAdmin.patch("/models/:id", requirePermission("admin:write"), async (c) =>
     if (err?.code === "not_found") return error(c, 404, "compute_model_not_found");
     return error(c, 503, "compute_admin_model_update_unavailable");
   }
+});
+
+computeAdmin.get("/jobs", async (c) => {
+  const statusRaw = c.req.query("status");
+  const status = statusRaw ? statusRaw.trim() : null;
+  if (status && !COMPUTE_JOB_STATUSES.has(status)) return error(c, 400, "invalid_job_status");
+  const limit = Number(c.req.query("limit") ?? 50);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) return error(c, 400, "invalid_job_limit");
+  try {
+    return c.json({ ok: true, jobs: await listComputeJobs({ status, limit }) });
+  } catch {
+    return error(c, 503, "compute_admin_jobs_unavailable");
+  }
+});
+
+computeAdmin.get("/jobs/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return error(c, 400, "invalid_job_id");
+  try {
+    const job = await getComputeJob(id);
+    if (!job) return error(c, 404, "compute_job_not_found");
+    return c.json({ ok: true, job, events: await listComputeJobEvents(id, 50) });
+  } catch {
+    return error(c, 503, "compute_admin_job_unavailable");
+  }
+});
+
+computeAdmin.post("/jobs", requirePermission("admin:write"), async (c) => {
+  if (!computeJobsEnabled()) return error(c, 503, "compute_jobs_disabled");
+  const parsed = await readJsonBodySafe(c);
+  if (!parsed.ok) return error(c, 400, parsed.error);
+  const body = object(parsed.data);
+  if (!body) return error(c, 400, "invalid_job_payload");
+
+  const modelId = text(body.modelId, 2, 64);
+  if (!modelId || !MODEL_ID.test(modelId)) return error(c, 400, "invalid_job_model_id");
+  const request = object(body.request);
+  if (!request) return error(c, 400, "invalid_job_request");
+  const idempotencyKey = has(body, "idempotencyKey") ? optionalText(body.idempotencyKey, 128) : null;
+  if (idempotencyKey === undefined) return error(c, 400, "invalid_job_idempotency_key");
+
+  let priority = 0;
+  if (has(body, "priority")) {
+    const parsedPriority = integer(body.priority, -100, 100);
+    if (parsedPriority === null) return error(c, 400, "invalid_job_priority");
+    priority = parsedPriority;
+  }
+  let maxAttempts = 1;
+  if (has(body, "maxAttempts")) {
+    const parsedAttempts = integer(body.maxAttempts, 1, 10);
+    if (parsedAttempts === null) return error(c, 400, "invalid_job_max_attempts");
+    maxAttempts = parsedAttempts;
+  }
+
+  const user = c.get("user");
+  const created = await createComputeJob({
+    userId: user.id,
+    modelId,
+    request,
+    idempotencyKey: idempotencyKey ?? null,
+    priority,
+    maxAttempts,
+  });
+  if (!created.ok) {
+    if (created.error === "model_not_found") return error(c, 404, "compute_job_model_not_found");
+    if (created.error === "model_not_approved") return error(c, 409, "compute_job_model_not_approved");
+    if (created.error === "model_runtime_unavailable") return error(c, 409, "compute_job_model_runtime_unavailable");
+    if (created.error === "invalid_request") return error(c, 400, "compute_job_invalid_request");
+    if (created.error === "conflict") return error(c, 409, "compute_job_conflict");
+    return error(c, 503, "compute_job_unavailable");
+  }
+  return c.json({ ok: true, job: created.job, idempotent: created.idempotent }, created.idempotent ? 200 : 201);
+});
+
+computeAdmin.post("/jobs/:id/cancel", requirePermission("admin:write"), async (c) => {
+  if (!computeJobsEnabled()) return error(c, 503, "compute_jobs_disabled");
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return error(c, 400, "invalid_job_id");
+  const parsed = await readJsonBodySafe(c);
+  if (!parsed.ok) return error(c, 400, parsed.error);
+  const body = object(parsed.data) ?? {};
+  const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : null;
+  const user = c.get("user");
+  const cancelled = await cancelComputeJob({ jobId: id, actorUserId: user.id, reason });
+  if (!cancelled.ok) {
+    if (cancelled.error === "not_found") return error(c, 404, "compute_job_not_found");
+    if (cancelled.error === "terminal") return error(c, 409, "compute_job_terminal");
+    return error(c, 503, "compute_job_cancel_unavailable");
+  }
+  return c.json({ ok: true, jobId: id, status: "cancelled", idempotent: cancelled.idempotent });
 });

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID, generateKeyPairSync, createHash, sign } from "node:crypto";
 import { state } from "./lib/state.ts";
+import { COMPUTE_LEASE_TOKEN_PATTERN } from "./lib/compute-jobs.ts";
 
 delete process.env.DATABASE_URL;
 delete process.env.DB_DRIVER;
@@ -26,7 +27,9 @@ process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 process.env.AXYRON_COMPUTE_ENABLED = "true";
 process.env.AXYRON_COMPUTE_WORKER_API_ENABLED = "true";
 process.env.AXYRON_COMPUTE_MODEL_REGISTRY_ENABLED = "true";
+process.env.AXYRON_COMPUTE_JOBS_ENABLED = "true";
 process.env.AXYRON_COMPUTE_CREDENTIAL_TTL_DAYS = "30";
+process.env.AXYRON_COMPUTE_LEASE_TTL_SECONDS = "30";
 
 const { app } = await import("./app.ts");
 const CONSENT_POLICY_VERSION = "axyron-compute-contributor-v1";
@@ -418,5 +421,218 @@ test("worker authentication rejects missing, malformed and unknown credentials",
     assert.equal((await disabled.json()).error, "compute_model_registry_disabled");
   } finally {
     process.env.AXYRON_COMPUTE_MODEL_REGISTRY_ENABLED = "true";
+  }
+});
+
+test("job scheduler leases with fencing, requeues expired leases and cancels safely", async () => {
+  const admin = await adminUser();
+  const { nodeId, token } = await approvedNode("jobs-owner");
+
+  const capabilities = await app.request("/api/compute/worker/capabilities", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      agentVersion: "0.1.0",
+      os: "linux",
+      arch: "x64",
+      cpuCores: 8,
+      ramMb: 16384,
+      gpuCount: 1,
+      vramTotalMb: 24576,
+      runtimes: ["llama.cpp"],
+      report: { gpus: [{ name: "Job GPU", vramMb: 24576 }] },
+    }),
+  });
+  assert.equal(capabilities.status, 200);
+  const heartbeat = await app.request("/api/compute/worker/heartbeat", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ agentVersion: "0.1.0", availableVramMb: 20000, activeJobs: 0, loadPct: 1, state: "idle" }),
+  });
+  assert.equal(heartbeat.status, 200);
+
+  const modelId = "job-model";
+  const createdModel = await app.request("/api/admin/compute/models", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({
+      id: modelId,
+      name: "Job Model",
+      version: "1.0.0",
+      license: "Apache-2.0",
+      licenseUrl: "https://example.com/license",
+      capabilities: ["chat"],
+      runtime: "llama.cpp",
+    }),
+  });
+  assert.equal(createdModel.status, 201);
+  const approvedModel = await app.request(`/api/admin/compute/models/${modelId}`, {
+    method: "PATCH",
+    headers: admin.headers,
+    body: JSON.stringify({
+      status: "approved",
+      licenseVerified: true,
+      licenseEvidence: "Reviewed license for commercial inference.",
+      artifactSha256: "c".repeat(64),
+      sizeBytes: 1_000_000,
+      contextLength: 4096,
+      minVramMb: 8192,
+      runtime: "llama.cpp",
+      capabilities: ["chat"],
+      reason: "approved for job test",
+    }),
+  });
+  assert.equal(approvedModel.status, 200);
+
+  const workerHeaders = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+  const enqueue = (body: Record<string, unknown>) => app.request("/api/admin/compute/jobs", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify(body),
+  });
+  const poll = () => app.request("/api/compute/worker/jobs/poll", { method: "POST", headers: workerHeaders });
+  const jobPath = (jobId: string, action: string) => `/api/compute/worker/jobs/${jobId}/${action}`;
+  const leaseHeaders = (leaseToken: string, fencingToken: number) => ({
+    ...workerHeaders,
+    "x-compute-lease-token": leaseToken,
+    "x-compute-fencing-token": String(fencingToken),
+  });
+
+  const first = await enqueue({ modelId, request: { prompt: "hello", maxOutputTokens: 16 }, priority: 5, maxAttempts: 2 });
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+  assert.equal(firstBody.job.status, "queued");
+  assert.equal("request" in firstBody.job, false);
+  assert.equal("result" in firstBody.job, false);
+
+  const lease = await poll();
+  assert.equal(lease.status, 200);
+  const leaseBody = await lease.json();
+  assert.equal(leaseBody.job.id, firstBody.job.id);
+  assert.equal(leaseBody.job.status, "leased");
+  assert.equal(leaseBody.job.request.prompt, "hello");
+  const leaseToken = leaseBody.leaseToken as string;
+  const fencingToken = leaseBody.fencingToken as number;
+  assert.ok(COMPUTE_LEASE_TOKEN_PATTERN.test(leaseToken));
+  assert.ok(Number.isInteger(fencingToken) && fencingToken >= 1);
+
+  const renewed = await app.request(jobPath(firstBody.job.id, "heartbeat"), {
+    method: "POST",
+    headers: leaseHeaders(leaseToken, fencingToken),
+    body: JSON.stringify({ state: "running" }),
+  });
+  assert.equal(renewed.status, 200);
+  assert.equal((await renewed.json()).status, "running");
+
+  const wrongFencing = await app.request(jobPath(firstBody.job.id, "result"), {
+    method: "POST",
+    headers: leaseHeaders(leaseToken, fencingToken + 1),
+    body: JSON.stringify({ result: { text: "wrong" } }),
+  });
+  assert.equal(wrongFencing.status, 409);
+  assert.equal((await wrongFencing.json()).error, "compute_job_lease_invalid");
+
+  const completed = await app.request(jobPath(firstBody.job.id, "result"), {
+    method: "POST",
+    headers: leaseHeaders(leaseToken, fencingToken),
+    body: JSON.stringify({ result: { text: "ok" }, metrics: { tokens: 3 } }),
+  });
+  assert.equal(completed.status, 200);
+  const completedBody = await completed.json();
+  assert.equal(completedBody.status, "succeeded");
+  assert.equal(completedBody.idempotent, false);
+
+  const duplicate = await app.request(jobPath(firstBody.job.id, "result"), {
+    method: "POST",
+    headers: leaseHeaders(leaseToken, fencingToken),
+    body: JSON.stringify({ result: { text: "ok" } }),
+  });
+  assert.equal(duplicate.status, 200);
+  assert.equal((await duplicate.json()).idempotent, true);
+
+  const idempotencyBody = { modelId, request: { prompt: "idem" }, idempotencyKey: "idem-abc" };
+  const firstIdempotent = await enqueue(idempotencyBody);
+  assert.equal(firstIdempotent.status, 201);
+  const firstIdempotentBody = await firstIdempotent.json();
+  const secondIdempotent = await enqueue(idempotencyBody);
+  assert.equal(secondIdempotent.status, 200);
+  const secondIdempotentBody = await secondIdempotent.json();
+  assert.equal(secondIdempotentBody.idempotent, true);
+  assert.equal(secondIdempotentBody.job.id, firstIdempotentBody.job.id);
+  const cancelledIdempotent = await app.request(`/api/admin/compute/jobs/${firstIdempotentBody.job.id}/cancel`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ reason: "idempotency cleanup" }),
+  });
+  assert.equal(cancelledIdempotent.status, 200);
+
+  const expiring = await enqueue({ modelId, request: { prompt: "expire" }, maxAttempts: 2 });
+  const expiringBody = await expiring.json();
+  const expiredLease = await poll();
+  const expiredLeaseBody = await expiredLease.json();
+  assert.equal(expiredLeaseBody.job.id, expiringBody.job.id);
+  const expiredLeaseToken = expiredLeaseBody.leaseToken as string;
+  const expiredFencing = expiredLeaseBody.fencingToken as number;
+  state.sqlite.prepare("UPDATE compute_jobs SET lease_expires_at_ms=? WHERE id=?").run(Date.now() - 1_000, expiringBody.job.id);
+
+  const reclaimed = await poll();
+  assert.equal(reclaimed.status, 200);
+  const reclaimedBody = await reclaimed.json();
+  assert.equal(reclaimedBody.job.id, expiringBody.job.id);
+  assert.ok(reclaimedBody.fencingToken > expiredFencing);
+  assert.equal(reclaimedBody.job.attempts, 2);
+
+  const staleResult = await app.request(jobPath(expiringBody.job.id, "result"), {
+    method: "POST",
+    headers: leaseHeaders(expiredLeaseToken, expiredFencing),
+    body: JSON.stringify({ result: { text: "stale" } }),
+  });
+  assert.equal(staleResult.status, 409);
+  const freshResult = await app.request(jobPath(expiringBody.job.id, "result"), {
+    method: "POST",
+    headers: leaseHeaders(reclaimedBody.leaseToken, reclaimedBody.fencingToken),
+    body: JSON.stringify({ result: { text: "fresh" } }),
+  });
+  assert.equal(freshResult.status, 200);
+
+  const cancellable = await enqueue({ modelId, request: { prompt: "cancel" } });
+  const cancellableBody = await cancellable.json();
+  const cancellableLease = await poll();
+  const cancellableLeaseBody = await cancellableLease.json();
+  const cancelled = await app.request(`/api/admin/compute/jobs/${cancellableBody.job.id}/cancel`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ reason: "admin cancelled" }),
+  });
+  assert.equal(cancelled.status, 200);
+  const lateResult = await app.request(jobPath(cancellableBody.job.id, "result"), {
+    method: "POST",
+    headers: leaseHeaders(cancellableLeaseBody.leaseToken, cancellableLeaseBody.fencingToken),
+    body: JSON.stringify({ result: { text: "late" } }),
+  });
+  assert.equal(lateResult.status, 409);
+  assert.equal((await lateResult.json()).error, "compute_job_terminal");
+
+  const detail = await app.request(`/api/admin/compute/jobs/${firstBody.job.id}`, { headers: admin.headers });
+  assert.equal(detail.status, 200);
+  const detailBody = await detail.json();
+  assert.equal(detailBody.job.status, "succeeded");
+  assert.equal("request" in detailBody.job, false);
+  assert.equal("result" in detailBody.job, false);
+  assert.ok(detailBody.events.some((event: any) => event.eventType === "succeeded"));
+
+  const summary = await app.request("/api/admin/compute/summary", { headers: admin.headers });
+  assert.equal(summary.status, 200);
+  assert.ok((await summary.json()).jobs.total >= 4);
+
+  process.env.AXYRON_COMPUTE_JOBS_ENABLED = "false";
+  try {
+    const disabledEnqueue = await enqueue({ modelId, request: { prompt: "nope" } });
+    assert.equal(disabledEnqueue.status, 503);
+    assert.equal((await disabledEnqueue.json()).error, "compute_jobs_disabled");
+    const disabledPoll = await poll();
+    assert.equal(disabledPoll.status, 503);
+  } finally {
+    process.env.AXYRON_COMPUTE_JOBS_ENABLED = "true";
   }
 });

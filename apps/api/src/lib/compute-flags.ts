@@ -22,8 +22,23 @@ export function computeModelRegistryEnabled(): boolean {
   return computeEnabled() && truthy(process.env.AXYRON_COMPUTE_MODEL_REGISTRY_ENABLED);
 }
 
+/**
+ * Job queue and scheduler. Disabled by default. Worker job polling and
+ * administrative job enqueue/cancel are fail-closed until this flag is on.
+ */
+export function computeJobsEnabled(): boolean {
+  return computeEnabled() && truthy(process.env.AXYRON_COMPUTE_JOBS_ENABLED);
+}
+
 export function computeHeartbeatOnlineWindowMs(): number {
   return 2 * 60_000;
+}
+
+/** Short lease window: workers must renew before it expires or the job is requeued. */
+export function computeLeaseTtlMs(): number {
+  const raw = Number(process.env.AXYRON_COMPUTE_LEASE_TTL_SECONDS ?? 120);
+  const seconds = Number.isFinite(raw) ? Math.min(3600, Math.max(30, Math.floor(raw))) : 120;
+  return seconds * 1000;
 }
 
 export function computeCredentialTtlMs(): number {
