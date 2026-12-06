@@ -1,0 +1,422 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID, generateKeyPairSync, createHash, sign } from "node:crypto";
+import { state } from "./lib/state.ts";
+
+delete process.env.DATABASE_URL;
+delete process.env.DB_DRIVER;
+const testDatabasePath = path.join(os.tmpdir(), `axyron-compute-runtime-${randomUUID()}.sqlite`);
+process.env.DATABASE_PATH = testDatabasePath;
+process.on("exit", () => {
+  try { fs.unlinkSync(testDatabasePath); } catch {}
+});
+process.env.APP_ENV = "test";
+process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
+process.env.ALLOW_PAID_GPU_EXECUTION = "false";
+process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
+process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
+process.env.MAX_TOKENS_HARD = "256";
+process.env.MAX_PROMPT_CHARS = "24000";
+process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";
+process.env.QVPAY_APP_SECRET = "test-webhook-secret";
+process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
+process.env.AXYRON_COMPUTE_ENABLED = "true";
+process.env.AXYRON_COMPUTE_WORKER_API_ENABLED = "true";
+process.env.AXYRON_COMPUTE_MODEL_REGISTRY_ENABLED = "true";
+process.env.AXYRON_COMPUTE_CREDENTIAL_TTL_DAYS = "30";
+
+const { app } = await import("./app.ts");
+const CONSENT_POLICY_VERSION = "axyron-compute-contributor-v1";
+const DOMAIN = "AXYRON-COMPUTE-DEVICE-IDENTITY-V1\n";
+const PROTOCOL = "axyron.compute.enrollment.v1";
+const TOKEN_PATTERN = /^axc_[A-Za-z0-9_-]{43}$/;
+
+function canonicalJson(value: any): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
+}
+
+async function authenticatedUser(suffix: string) {
+  const email = `compute-runtime-${suffix}-${randomUUID()}@test.local`;
+  const registration = await (await app.request("/api/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "password123", acceptTerms: true }),
+  })).json();
+  assert.equal(typeof registration.emailVerification?.devToken, "string");
+  await app.request("/api/auth/verify-email", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: registration.emailVerification.devToken }),
+  });
+  const login = await (await app.request("/api/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "password123" }),
+  })).json();
+  return { userId: login.user.id, headers: { authorization: `Bearer ${login.token}`, "content-type": "application/json" } };
+}
+
+function makeProof(challenge: any) {
+  const pair = generateKeyPairSync("ed25519");
+  const publicKeyPem = pair.publicKey.export({ type: "spki", format: "pem" }).toString();
+  const fingerprint = createHash("sha256").update(pair.publicKey.export({ type: "spki", format: "der" })).digest("hex");
+  const payload = {
+    protocol: PROTOCOL,
+    challengeId: challenge.challengeId,
+    nonce: challenge.nonce,
+    issuedAt: challenge.issuedAt,
+    expiresAt: challenge.expiresAt,
+    audience: challenge.audience,
+    deviceFingerprintSha256: fingerprint,
+    consentAccepted: true,
+    consentPolicyVersion: CONSENT_POLICY_VERSION,
+  };
+  const signatureBase64Url = sign(null, Buffer.from(DOMAIN + canonicalJson(payload)), pair.privateKey).toString("base64url");
+  return {
+    protocol: PROTOCOL,
+    challengeId: challenge.challengeId,
+    publicKeyPem,
+    deviceFingerprintSha256: fingerprint,
+    signatureBase64Url,
+    consentAccepted: true,
+    consentPolicyVersion: CONSENT_POLICY_VERSION,
+  };
+}
+
+async function enrollNode(user: { headers: Record<string, string> }) {
+  const challengeResponse = await app.request("/api/compute/enrollment/challenges", { method: "POST", headers: user.headers });
+  assert.equal(challengeResponse.status, 201);
+  const challengeBody = await challengeResponse.json();
+  const proof = makeProof(challengeBody.challenge);
+  const enrolled = await app.request("/api/compute/enrollment/enroll", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({
+      challengeId: challengeBody.challenge.challengeId,
+      proof,
+      consentAccepted: true,
+      consentPolicyVersion: CONSENT_POLICY_VERSION,
+    }),
+  });
+  assert.equal(enrolled.status, 201);
+  return (await enrolled.json()).node.id as string;
+}
+
+async function adminUser() {
+  const user = await authenticatedUser("admin");
+  state.sqlite.prepare("UPDATE users SET role='admin' WHERE id=?").run(user.userId);
+  return user;
+}
+
+async function transitionNode(admin: { headers: Record<string, string> }, nodeId: string, status: string, reason: string) {
+  return app.request(`/api/compute/enrollment/admin/nodes/${nodeId}/status`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ status, reason }),
+  });
+}
+
+async function approvedNode(label: string) {
+  const owner = await authenticatedUser(label);
+  const admin = await adminUser();
+  const nodeId = await enrollNode(owner);
+  assert.equal((await transitionNode(admin, nodeId, "approved", "runtime test approval")).status, 200);
+  const issued = await app.request(`/api/compute/nodes/${nodeId}/credentials`, {
+    method: "POST",
+    headers: owner.headers,
+    body: JSON.stringify({ reason: "runtime test" }),
+  });
+  assert.equal(issued.status, 201);
+  const body = await issued.json();
+  assert.match(body.credential.token, TOKEN_PATTERN);
+  return { owner, admin, nodeId, token: body.credential.token as string };
+}
+
+test("worker credentials require approval, rotate atomically and expose no token after issuance", async () => {
+  const owner = await authenticatedUser("credential-owner");
+  const admin = await adminUser();
+  const nodeId = await enrollNode(owner);
+
+  const pending = await app.request(`/api/compute/nodes/${nodeId}/credentials`, {
+    method: "POST",
+    headers: owner.headers,
+    body: JSON.stringify({ reason: "not approved yet" }),
+  });
+  assert.equal(pending.status, 409);
+
+  assert.equal((await transitionNode(admin, nodeId, "approved", "credential lifecycle approval")).status, 200);
+
+  const first = await app.request(`/api/compute/nodes/${nodeId}/credentials`, {
+    method: "POST",
+    headers: owner.headers,
+    body: JSON.stringify({ reason: "initial issue" }),
+  });
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+  assert.equal(firstBody.rotated, false);
+  assert.match(firstBody.credential.token, TOKEN_PATTERN);
+  assert.equal(firstBody.credential.token.includes(firstBody.credential.tokenPrefix), true);
+
+  const metadata = await app.request(`/api/compute/nodes/${nodeId}/credentials`, { headers: owner.headers });
+  assert.equal(metadata.status, 200);
+  const metadataBody = await metadata.json();
+  assert.equal(metadataBody.credentials.length, 1);
+  assert.equal("token" in metadataBody.credentials[0], false);
+  assert.equal("tokenHash" in metadataBody.credentials[0], false);
+
+  const second = await app.request(`/api/compute/nodes/${nodeId}/credentials`, {
+    method: "POST",
+    headers: owner.headers,
+    body: JSON.stringify({ reason: "rotation" }),
+  });
+  assert.equal(second.status, 201);
+  const secondBody = await second.json();
+  assert.equal(secondBody.rotated, true);
+
+  const oldTokenHeartbeat = await app.request("/api/compute/worker/heartbeat", {
+    method: "POST",
+    headers: { authorization: `Bearer ${firstBody.credential.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ agentVersion: "0.1.0", availableVramMb: 1000, activeJobs: 0, loadPct: 1, state: "idle" }),
+  });
+  assert.equal(oldTokenHeartbeat.status, 401);
+
+  const heartbeat = await app.request("/api/compute/worker/heartbeat", {
+    method: "POST",
+    headers: { authorization: `Bearer ${secondBody.credential.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ agentVersion: "0.1.0", availableVramMb: 20000, activeJobs: 0, loadPct: 4, state: "idle" }),
+  });
+  assert.equal(heartbeat.status, 200);
+  const heartbeatBody = await heartbeat.json();
+  assert.equal(heartbeatBody.executionEnabled, false);
+
+  const capabilities = await app.request("/api/compute/worker/capabilities", {
+    method: "POST",
+    headers: { authorization: `Bearer ${secondBody.credential.token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      agentVersion: "0.1.0",
+      os: "linux",
+      arch: "x64",
+      cpuCores: 8,
+      ramMb: 16384,
+      gpuCount: 1,
+      vramTotalMb: 24576,
+      runtimes: ["llama.cpp"],
+      report: { gpus: [{ name: "Test GPU", vramMb: 24576 }] },
+    }),
+  });
+  assert.equal(capabilities.status, 200);
+  const capabilitiesBody = await capabilities.json();
+  assert.equal(capabilitiesBody.verification, "reported_unverified");
+
+  const summary = await app.request("/api/admin/compute/summary", { headers: admin.headers });
+  assert.equal(summary.status, 200);
+  const summaryBody = await summary.json();
+  assert.equal(summaryBody.nodes.approved, 1);
+  assert.equal(summaryBody.nodes.online, 1);
+  assert.equal(summaryBody.credentials.active, 1);
+  assert.equal(summaryBody.capabilities.reported, 1);
+
+  const nodes = await app.request("/api/admin/compute/nodes", { headers: admin.headers });
+  assert.equal(nodes.status, 200);
+  const nodesBody = await nodes.json();
+  const listed = nodesBody.nodes.find((node: any) => node.id === nodeId);
+  assert.equal(listed.online, true);
+  assert.equal(listed.capabilities.vramTotalMb, 24576);
+  assert.deepEqual(listed.capabilities.runtimes, ["llama.cpp"]);
+
+  const detail = await app.request(`/api/admin/compute/nodes/${nodeId}`, { headers: admin.headers });
+  assert.equal(detail.status, 200);
+  const detailBody = await detail.json();
+  assert.equal(detailBody.heartbeats.length, 1);
+  assert.equal(detailBody.credentials.length, 2);
+  assert.equal(detailBody.credentials.filter((credential: any) => credential.status === "active").length, 1);
+  assert.equal(detailBody.capabilities.report.gpus[0].name, "Test GPU");
+  assert.ok(detailBody.credentialEvents.some((event: any) => event.eventType === "rotated"));
+
+  const auditRows = state.sqlite.prepare(
+    "SELECT action FROM audit_log WHERE action='admin.request_started' AND target_id LIKE ?",
+  ).all(`%/admin/nodes/${nodeId}/status`) as Array<{ action: string }>;
+  assert.ok(auditRows.length >= 1, "administrative node transition must be durably audited");
+
+  // Keep later tests independent from this node's global counters.
+  assert.equal((await transitionNode(admin, nodeId, "revoked", "test cleanup")).status, 200);
+});
+
+test("suspension and revocation invalidate worker access and credentials", async () => {
+  const { admin, nodeId, token } = await approvedNode("suspend-owner");
+
+  assert.equal((await transitionNode(admin, nodeId, "suspended", "thermal instability")).status, 200);
+  const afterSuspend = await app.request("/api/compute/worker/heartbeat", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ agentVersion: "0.1.0", availableVramMb: 1000, activeJobs: 0, loadPct: 1, state: "idle" }),
+  });
+  assert.equal(afterSuspend.status, 401);
+
+  const summary = await app.request("/api/admin/compute/summary", { headers: admin.headers });
+  const summaryBody = await summary.json();
+  assert.equal(summaryBody.credentials.active, 0);
+
+  assert.equal((await transitionNode(admin, nodeId, "approved", "thermal issue resolved")).status, 200);
+  const reissued = await app.request(`/api/compute/nodes/${nodeId}/credentials`, {
+    method: "POST",
+    headers: (await authenticatedUser("unused")).headers,
+  });
+  assert.equal(reissued.status, 404);
+
+  assert.equal((await transitionNode(admin, nodeId, "revoked", "security incident")).status, 200);
+  assert.equal((await transitionNode(admin, nodeId, "approved", "resurrection attempt")).status, 409);
+  const afterRevoke = await app.request("/api/compute/worker/status", {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(afterRevoke.status, 401);
+});
+
+test("model registry is fail-closed and only approved licensed models reach the catalogue", async () => {
+  const admin = await adminUser();
+  const user = await authenticatedUser("catalogue-user");
+
+  const forbidden = await app.request("/api/admin/compute/models", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ id: "forbidden-model", name: "Forbidden", version: "1.0.0", license: "Apache-2.0" }),
+  });
+  assert.equal(forbidden.status, 403);
+
+  const created = await app.request("/api/admin/compute/models", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({
+      id: "test-model",
+      name: "Test Model",
+      version: "1.0.0",
+      license: "Apache-2.0",
+      licenseUrl: "https://example.com/license",
+      capabilities: ["chat"],
+      runtime: "llama.cpp",
+    }),
+  });
+  assert.equal(created.status, 201);
+  const createdBody = await created.json();
+  assert.equal(createdBody.model.status, "pending_review");
+  assert.equal(createdBody.model.licenseVerified, false);
+
+  const emptyCatalogue = await app.request("/api/compute/models", { headers: user.headers });
+  assert.equal(emptyCatalogue.status, 200);
+  assert.equal((await emptyCatalogue.json()).models.length, 0);
+
+  const incompleteApproval = await app.request("/api/admin/compute/models/test-model", {
+    method: "PATCH",
+    headers: admin.headers,
+    body: JSON.stringify({ status: "approved", reason: "try without evidence" }),
+  });
+  assert.equal(incompleteApproval.status, 400);
+
+  const approved = await app.request("/api/admin/compute/models/test-model", {
+    method: "PATCH",
+    headers: admin.headers,
+    body: JSON.stringify({
+      status: "approved",
+      licenseVerified: true,
+      licenseEvidence: "License text and redistribution terms reviewed for commercial use.",
+      artifactSha256: "a".repeat(64),
+      sizeBytes: 123456789,
+      contextLength: 4096,
+      minVramMb: 8192,
+      runtime: "llama.cpp",
+      capabilities: ["chat", "completion"],
+      reason: "license and artifact verified",
+    }),
+  });
+  assert.equal(approved.status, 200);
+  const approvedBody = await approved.json();
+  assert.equal(approvedBody.model.status, "approved");
+  assert.equal(approvedBody.model.licenseVerified, true);
+
+  const catalogue = await app.request("/api/compute/models", { headers: user.headers });
+  const catalogueBody = await catalogue.json();
+  assert.equal(catalogueBody.models.length, 1);
+  assert.equal(catalogueBody.models[0].id, "test-model");
+  assert.equal("licenseEvidence" in catalogueBody.models[0], false);
+  assert.equal("approvedByUserId" in catalogueBody.models[0], false);
+
+  const materialChange = await app.request("/api/admin/compute/models/test-model", {
+    method: "PATCH",
+    headers: admin.headers,
+    body: JSON.stringify({ artifactSha256: "b".repeat(64), reason: "artifact replaced" }),
+  });
+  assert.equal(materialChange.status, 200);
+  assert.equal((await materialChange.json()).model.status, "pending_review");
+  assert.equal((await (await app.request("/api/compute/models", { headers: user.headers })).json()).models.length, 0);
+
+  const reapproved = await app.request("/api/admin/compute/models/test-model", {
+    method: "PATCH",
+    headers: admin.headers,
+    body: JSON.stringify({ status: "approved", reason: "replacement artifact verified" }),
+  });
+  assert.equal(reapproved.status, 200);
+  assert.equal((await reapproved.json()).model.status, "approved");
+
+  const disabled = await app.request("/api/admin/compute/models/test-model", {
+    method: "PATCH",
+    headers: admin.headers,
+    body: JSON.stringify({ status: "disabled", reason: "license withdrawn" }),
+  });
+  assert.equal(disabled.status, 200);
+  assert.equal((await (await app.request("/api/compute/models", { headers: user.headers })).json()).models.length, 0);
+
+  const adminModels = await app.request("/api/admin/compute/models", { headers: admin.headers });
+  assert.equal(adminModels.status, 200);
+  const adminModelsBody = await adminModels.json();
+  const stored = adminModelsBody.models.find((model: any) => model.id === "test-model");
+  assert.equal(stored.status, "disabled");
+  assert.equal(stored.licenseEvidence, "License text and redistribution terms reviewed for commercial use.");
+});
+
+test("worker authentication rejects missing, malformed and unknown credentials", async () => {
+  const anonymous = await app.request("/api/compute/worker/heartbeat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ agentVersion: "0.1.0", availableVramMb: 1, activeJobs: 0, loadPct: 1, state: "idle" }),
+  });
+  assert.equal(anonymous.status, 401);
+
+  const malformed = await app.request("/api/compute/worker/status", {
+    headers: { authorization: "Bearer not-a-compute-token" },
+  });
+  assert.equal(malformed.status, 401);
+
+  const unknown = await app.request("/api/compute/worker/status", {
+    headers: { authorization: `Bearer axc_${"a".repeat(43)}` },
+  });
+  assert.equal(unknown.status, 401);
+
+  const user = await authenticatedUser("non-admin");
+  assert.equal((await app.request("/api/admin/compute/summary", { headers: user.headers })).status, 403);
+  assert.equal((await app.request("/api/admin/compute/nodes", { headers: user.headers })).status, 403);
+
+  process.env.AXYRON_COMPUTE_WORKER_API_ENABLED = "false";
+  try {
+    const disabled = await app.request("/api/compute/worker/status", {
+      headers: { authorization: `Bearer axc_${"a".repeat(43)}` },
+    });
+    assert.equal(disabled.status, 503);
+    assert.equal((await disabled.json()).error, "compute_worker_api_disabled");
+  } finally {
+    process.env.AXYRON_COMPUTE_WORKER_API_ENABLED = "true";
+  }
+
+  process.env.AXYRON_COMPUTE_MODEL_REGISTRY_ENABLED = "false";
+  try {
+    const disabled = await app.request("/api/compute/models", { headers: user.headers });
+    assert.equal(disabled.status, 503);
+    assert.equal((await disabled.json()).error, "compute_model_registry_disabled");
+  } finally {
+    process.env.AXYRON_COMPUTE_MODEL_REGISTRY_ENABLED = "true";
+  }
+});

@@ -4,6 +4,8 @@ import type { Authed } from "../middleware/auth.ts";
 import { requireAuth, requirePermission } from "../middleware/auth.ts";
 import { getPg, isPostgresRuntime, state } from "../lib/state.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
+import { revokeActiveCredentialsPg, revokeActiveCredentialsSqlite } from "../lib/compute-credentials.ts";
+import { auditAdminAccess } from "../middleware/admin-audit.ts";
 
 export const computeEnrollment = new Hono<Authed>();
 computeEnrollment.use("*", requireAuth);
@@ -246,18 +248,20 @@ computeEnrollment.post("/nodes/:id/revoke", async (c) => {
   if (!bodyResult.ok) return c.json({ ok: false, error: bodyResult.error }, 400);
   const revokeBody = bodyResult.data as { reason?: unknown } | null;
   const reason = typeof revokeBody?.reason === "string" ? revokeBody.reason.trim().slice(0, 500) : "owner_revoked";
+  const now = Date.now();
   if (isPostgresRuntime()) {
     const client = await getPg().connect();
     try {
       await client.query("BEGIN");
       const updated = await client.query(
         "UPDATE compute_nodes SET status='revoked',revoked_at_ms=$1,revoke_reason=$2,updated_at_ms=$1 WHERE id=$3 AND owner_user_id=$4 AND status<>'revoked' RETURNING id",
-        [Date.now(),reason,id,user.id],
+        [now,reason,id,user.id],
       );
       if (updated.rowCount !== 1) { await client.query("ROLLBACK"); return c.json({ ok: false, error: "compute_node_not_found_or_revoked" }, 404); }
+      await revokeActiveCredentialsPg(client, { nodeId: id, actorUserId: user.id, reason, now });
       await client.query(
         "INSERT INTO compute_node_events(id,node_id,actor_user_id,event_type,reason,created_at_ms) VALUES($1,$2,$3,'revoked',$4,$5)",
-        [randomUUID(),id,user.id,reason,Date.now()],
+        [randomUUID(),id,user.id,reason,now],
       );
       await client.query("COMMIT");
       return c.json({ ok: true, nodeId: id, status: "revoked" });
@@ -270,11 +274,12 @@ computeEnrollment.post("/nodes/:id/revoke", async (c) => {
     state.sqlite.transaction(() => {
       const updated = state.sqlite.prepare(
         "UPDATE compute_nodes SET status='revoked',revoked_at_ms=?,revoke_reason=?,updated_at_ms=? WHERE id=? AND owner_user_id=? AND status<>'revoked'",
-      ).run(Date.now(),reason,Date.now(),id,user.id);
+      ).run(now,reason,now,id,user.id);
       if (updated.changes !== 1) throw new Error("compute_node_not_found_or_revoked");
+      revokeActiveCredentialsSqlite({ nodeId: id, actorUserId: user.id, reason, now });
       state.sqlite.prepare(
         "INSERT INTO compute_node_events(id,node_id,actor_user_id,event_type,reason,created_at_ms) VALUES(?,?,?,'revoked',?,?)",
-      ).run(randomUUID(),id,user.id,reason,Date.now());
+      ).run(randomUUID(),id,user.id,reason,now);
     }).immediate();
     return c.json({ ok: true, nodeId: id, status: "revoked" });
   } catch (error: any) {
@@ -283,7 +288,7 @@ computeEnrollment.post("/nodes/:id/revoke", async (c) => {
   }
 });
 
-computeEnrollment.post("/admin/nodes/:id/status", requirePermission("admin:write"), async (c) => {
+computeEnrollment.post("/admin/nodes/:id/status", requirePermission("admin:write"), auditAdminAccess, async (c) => {
   const id = c.req.param("id");
   if (!UUID.test(id)) return c.json({ ok: false, error: "invalid_node_id" }, 400);
   const bodyResult = await readJsonBodySafe(c);
@@ -311,6 +316,9 @@ computeEnrollment.post("/admin/nodes/:id/status", requirePermission("admin:write
         "UPDATE compute_nodes SET status=$1,revoked_at_ms=$2,revoke_reason=$3,updated_at_ms=$4 WHERE id=$5 RETURNING id,status",
         [target,target === "revoked" ? now : null,target === "revoked" ? reason : null,now,id],
       );
+      if (target !== "approved") {
+        await revokeActiveCredentialsPg(client, { nodeId: id, actorUserId: actor.id, reason, now });
+      }
       await client.query(
         "INSERT INTO compute_node_events(id,node_id,actor_user_id,event_type,reason,metadata_json,created_at_ms) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)",
         [randomUUID(),id,actor.id,eventType,reason,JSON.stringify({ previousStatus: existing.status, source: "admin" }),now],
@@ -331,6 +339,9 @@ computeEnrollment.post("/admin/nodes/:id/status", requirePermission("admin:write
         "UPDATE compute_nodes SET status=?,revoked_at_ms=?,revoke_reason=?,updated_at_ms=? WHERE id=? AND status=?",
       ).run(target,target === "revoked" ? now : null,target === "revoked" ? reason : null,now,id,existing.status);
       if (updated.changes !== 1) throw Object.assign(new Error("compute_node_transition_conflict"), { code: "transition_conflict" });
+      if (target !== "approved") {
+        revokeActiveCredentialsSqlite({ nodeId: id, actorUserId: actor.id, reason, now });
+      }
       state.sqlite.prepare(
         "INSERT INTO compute_node_events(id,node_id,actor_user_id,event_type,reason,metadata_json,created_at_ms) VALUES(?,?,?,?,?,?,?)",
       ).run(randomUUID(),id,actor.id,eventType,reason,JSON.stringify({ previousStatus: existing.status, source: "admin" }),now);

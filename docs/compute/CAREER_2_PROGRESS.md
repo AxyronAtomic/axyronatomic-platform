@@ -2,6 +2,8 @@
 
 **Estado: implementación parcial; no apto para contribución remota ni producción.**
 
+> Actualización Carrera 3A: el Controller ya expone credenciales de worker, heartbeat y reporte de capacidades. El agente todavía no consume esos endpoints ni recibe trabajos. Ver `CAREER_3_PROGRESS.md`.
+
 ## Entregado en este corte
 
 - Workspace independiente @axyron/compute-node-agent, Node.js 20+, sin dependencias nuevas.

@@ -1320,6 +1320,117 @@ CREATE TABLE IF NOT EXISTS compute_node_events (
 CREATE INDEX IF NOT EXISTS compute_node_events_node_created_idx
   ON compute_node_events(node_id,created_at_ms DESC);
 `) },
+  { id: "0059_compute_node_runtime", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS compute_node_credentials (
+  id TEXT PRIMARY KEY,
+  node_id TEXT NOT NULL REFERENCES compute_nodes(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash)=64 AND token_hash NOT GLOB '*[^a-f0-9]*'),
+  token_prefix TEXT NOT NULL CHECK (length(token_prefix)=12 AND substr(token_prefix,1,4)='axc_' AND substr(token_prefix,5) NOT GLOB '*[^A-Za-z0-9_-]*'),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
+  expires_at_ms INTEGER NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  last_used_at_ms INTEGER,
+  revoked_at_ms INTEGER,
+  revoke_reason TEXT,
+  CHECK ((status = 'active' AND revoked_at_ms IS NULL) OR (status = 'revoked' AND revoked_at_ms IS NOT NULL)),
+  CHECK (expires_at_ms > created_at_ms)
+);
+CREATE INDEX IF NOT EXISTS compute_node_credentials_node_status_idx
+  ON compute_node_credentials(node_id, status, created_at_ms DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS compute_node_credentials_active_node_idx
+  ON compute_node_credentials(node_id) WHERE status = 'active';
+CREATE TABLE IF NOT EXISTS compute_node_credential_events (
+  id TEXT PRIMARY KEY,
+  node_id TEXT NOT NULL REFERENCES compute_nodes(id) ON DELETE CASCADE,
+  credential_id TEXT REFERENCES compute_node_credentials(id) ON DELETE SET NULL,
+  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL CHECK (event_type IN ('issued','rotated','revoked')),
+  reason TEXT,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS compute_node_credential_events_node_created_idx
+  ON compute_node_credential_events(node_id, created_at_ms DESC);
+CREATE TABLE IF NOT EXISTS compute_node_capabilities (
+  node_id TEXT PRIMARY KEY REFERENCES compute_nodes(id) ON DELETE CASCADE,
+  agent_version TEXT NOT NULL CHECK (length(trim(agent_version)) BETWEEN 1 AND 64),
+  os TEXT NOT NULL CHECK (length(trim(os)) BETWEEN 1 AND 64),
+  arch TEXT NOT NULL CHECK (length(trim(arch)) BETWEEN 1 AND 32),
+  cpu_cores INTEGER NOT NULL CHECK (cpu_cores >= 0 AND cpu_cores <= 1024),
+  ram_mb INTEGER NOT NULL CHECK (ram_mb >= 0 AND ram_mb <= 16777216),
+  gpu_count INTEGER NOT NULL CHECK (gpu_count >= 0 AND gpu_count <= 64),
+  vram_total_mb INTEGER NOT NULL CHECK (vram_total_mb >= 0 AND vram_total_mb <= 16777216),
+  runtimes_json TEXT NOT NULL DEFAULT '[]',
+  report_json TEXT NOT NULL,
+  observed_at_ms INTEGER NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS compute_node_heartbeats (
+  id TEXT PRIMARY KEY,
+  node_id TEXT NOT NULL REFERENCES compute_nodes(id) ON DELETE CASCADE,
+  agent_version TEXT NOT NULL CHECK (length(trim(agent_version)) BETWEEN 1 AND 64),
+  available_vram_mb INTEGER NOT NULL CHECK (available_vram_mb >= 0 AND available_vram_mb <= 16777216),
+  active_jobs INTEGER NOT NULL CHECK (active_jobs >= 0 AND active_jobs <= 1024),
+  load_pct INTEGER NOT NULL CHECK (load_pct >= 0 AND load_pct <= 100),
+  state TEXT NOT NULL CHECK (state IN ('idle','busy','degraded')),
+  observed_at_ms INTEGER NOT NULL,
+  created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS compute_node_heartbeats_node_observed_idx
+  ON compute_node_heartbeats(node_id, observed_at_ms DESC);
+`) },
+  { id: "0060_compute_model_registry", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS compute_models (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 2 AND 64 AND id NOT GLOB '*[^a-z0-9._-]*' AND substr(id,1,1) GLOB '[a-z0-9]'),
+  name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 120),
+  version TEXT NOT NULL CHECK (length(version) BETWEEN 1 AND 64 AND version NOT GLOB '*[^A-Za-z0-9._+-]*' AND substr(version,1,1) GLOB '[A-Za-z0-9]'),
+  license TEXT NOT NULL CHECK (length(trim(license)) BETWEEN 1 AND 64),
+  license_url TEXT CHECK (license_url IS NULL OR (substr(license_url,1,8)='https://' AND length(license_url) <= 500)),
+  license_verified INTEGER NOT NULL DEFAULT 0 CHECK (license_verified IN (0,1)),
+  license_evidence TEXT CHECK (license_evidence IS NULL OR length(license_evidence) <= 2000),
+  artifact_sha256 TEXT CHECK (artifact_sha256 IS NULL OR (length(artifact_sha256)=64 AND artifact_sha256 NOT GLOB '*[^a-f0-9]*')),
+  size_bytes INTEGER CHECK (size_bytes IS NULL OR (size_bytes > 0 AND size_bytes <= 1099511627776)),
+  context_length INTEGER CHECK (context_length IS NULL OR (context_length > 0 AND context_length <= 10000000)),
+  min_vram_mb INTEGER CHECK (min_vram_mb IS NULL OR (min_vram_mb > 0 AND min_vram_mb <= 1000000)),
+  runtime TEXT CHECK (runtime IS NULL OR runtime IN ('llama.cpp','vllm')),
+  capabilities_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'pending_review' CHECK (status IN ('pending_review','approved','disabled')),
+  created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  approved_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  approved_at_ms INTEGER,
+  disabled_reason TEXT,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  CHECK (
+    status <> 'approved' OR (
+      license_verified = 1
+      AND license_evidence IS NOT NULL
+      AND length(trim(license_evidence)) >= 3
+      AND artifact_sha256 IS NOT NULL
+      AND size_bytes IS NOT NULL
+      AND context_length IS NOT NULL
+      AND min_vram_mb IS NOT NULL
+      AND runtime IS NOT NULL
+      AND approved_by_user_id IS NOT NULL
+      AND approved_at_ms IS NOT NULL
+    )
+  )
+);
+CREATE INDEX IF NOT EXISTS compute_models_status_updated_idx
+  ON compute_models(status, updated_at_ms DESC);
+CREATE TABLE IF NOT EXISTS compute_model_events (
+  id TEXT PRIMARY KEY,
+  model_id TEXT NOT NULL REFERENCES compute_models(id) ON DELETE CASCADE,
+  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL CHECK (event_type IN ('registered','updated','approved','disabled')),
+  reason TEXT,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS compute_model_events_model_created_idx
+  ON compute_model_events(model_id, created_at_ms DESC);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

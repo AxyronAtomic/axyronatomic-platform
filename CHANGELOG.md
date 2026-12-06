@@ -11,6 +11,19 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Se conserva la política vigente de GPU.ai y las autorizaciones independientes de entrenamiento, evaluación y publicación.
 - La documentación técnica de inferencia refleja el fencing de claim token en las transacciones de settlement/release; la matriz end-to-end sigue pendiente de ejecución.
 
+## Carrera 3A/4A — Compute Controller credentials and Model Registry (corte parcial, 2026-12-06)
+
+- Se añadieron migraciones duales `0059_compute_node_runtime` y `0060_compute_model_registry` (PostgreSQL + espejo SQLite).
+- Se añadieron credenciales de worker por nodo con hash SHA-256 en reposo, prefijo identificable, expiración configurable, rotación y revocación. El token en claro se entrega una sola vez y solo para nodos aprobados.
+- La suspensión/revocación administrativa y la revocación del propietario invalidan credenciales activas. Un nodo suspendido o revocado no puede autenticarse aunque conserve un token antiguo.
+- Se añadieron endpoints de worker para estado, heartbeat y capacidades reportadas. El heartbeat actualiza `last_heartbeat_at_ms` de forma transaccional y nunca habilita ejecución (`executionEnabled: false`).
+- Se añadió read model administrativo real: resumen, listado de nodos y detalle con capacidades, heartbeats, credenciales y eventos. Las transiciones administrativas usan `auditAdminAccess`.
+- Se añadió el Model Registry con estados `pending_review`/`approved`/`disabled`. La aprobación exige licencia verificada, evidencia, SHA-256, tamaño, contexto, VRAM mínima y runtime; un cambio material revoca la aprobación.
+- El catálogo de usuario solo muestra modelos aprobados y con licencia verificada; no expone evidencia de licencia ni identificadores internos.
+- Se añadieron flags fail-closed `AXYRON_COMPUTE_ENABLED`, `AXYRON_COMPUTE_WORKER_API_ENABLED` y `AXYRON_COMPUTE_MODEL_REGISTRY_ENABLED`, todas desactivadas por defecto.
+- Verificación ejecutada en SQLite: typecheck de `@axyron/db` y `@axyron/api` OK; 4/4 pruebas nuevas y 4/4 pruebas de enrolamiento existentes. PostgreSQL no se ejecutó en este entorno. No hay scheduler, cola, ejecución de modelos, distribución de artefactos, cuotas Free conectadas, frontend Compute ni despliegue.
+- Ver `docs/compute/CAREER_3_PROGRESS.md` y `docs/compute/CAREER_4_PROGRESS.md`.
+
 ## Carrera 2 — AXYRON Compute Node Agent (corte parcial, 2026-12-05)
 
 - Se añadió el workspace local de perfilado y política opt-in en \`workers/compute-node-agent\`.
