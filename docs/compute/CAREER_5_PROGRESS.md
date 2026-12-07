@@ -1,6 +1,6 @@
 # Carrera 5 — Cuotas Free diarias y mensuales
 
-Estado: **implementada y verificada localmente; pendiente de despliegue y activación comercial.**
+Estado: **implementada, verificada y desplegada; activación comercial pendiente.** Las flags permanecen apagadas en producción.
 
 ## Objetivo
 
@@ -63,6 +63,30 @@ Conectar el enqueue de trabajos Compute con las cuotas del plan Free existente, 
   - Restricciones y claves foráneas confirmadas.
   - `to_regclass` vuelve a `null` tras el rollback.
 - El proxy TCP temporal usado para la validación fue eliminado; `railway tcp-proxy list --service Postgres` devuelve lista vacía.
+- Commit `ad6cc7db` publicado en `main`.
+- Despliegues automáticos de Railway en `SUCCESS`:
+  - `@axyron/api`: `3fde0b0d-bdc9-4962-a909-6ab5d63ba6f6`.
+  - `@axyron/web`: `bfa34a8b-7b2f-41c5-aba8-1e0d2d847071`.
+  - `@axyron/admin`: `003a0919-826d-4055-b38f-bb8346e39c5d`.
+- Variables configuradas en el servicio de API:
+  - `AXYRON_COMPUTE_USER_JOBS_ENABLED=false`
+  - `AXYRON_COMPUTE_FREE_QUOTA_ENABLED=false`
+- Verificación de producción:
+  - `GET /api/system/live`: 200.
+  - `GET /api/system/ready`: 200.
+  - Web y panel admin: 200.
+  - Login admin: 200.
+  - `GET /api/admin/compute/summary`: 200.
+  - `jobsEnabled=false`, `artifactsEnabled=false`, `quota.enabled=false`.
+  - `quota.policyConfigured=false` y reservas en cero.
+  - `GET /api/compute/jobs/quota`: 200, plan `free`, cuota apagada.
+  - `POST /api/compute/jobs`: 503 `compute_jobs_disabled`.
+- Logs de despliegue revisados en la ventana de arranque:
+  - La API arrancó y respondió el healthcheck.
+  - No aparece `postgres_migration_failed`.
+  - El único evento con severidad `error` fue un aviso de npm (`npm warn config production`), no un fallo de la API.
+  - Los 5xx posteriores al despliegue corresponden al 503 esperado de la compuerta apagada.
+  - El resumen admin consulta las tablas de cuota y responde 200, lo que confirma que `0063` se aplicó en producción.
 
 ## Límites y pendientes
 

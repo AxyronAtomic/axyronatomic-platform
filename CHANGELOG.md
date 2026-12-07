@@ -24,6 +24,8 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - El enqueue administrativo no consume cuotas Free.
 - El resumen administrativo y los paneles Compute muestran el estado de las cuotas y conteos reales de reservas.
 - Verificación ejecutada: typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web` OK; build web OK; suite completa de API 213 pasan, 0 fallan, 2 omitidas; prueba nueva de cuotas Free OK; migración `0063` validada en PostgreSQL real dentro de una transacción con `ROLLBACK`. El proxy TCP temporal se eliminó. No hay frontend de usuario, Compute Credits, política de planes pagados ni ejecución real.
+- Commit `ad6cc7db` desplegado en Railway: API `3fde0b0d-bdc9-4962-a909-6ab5d63ba6f6`, web `bfa34a8b-7b2f-41c5-aba8-1e0d2d847071` y admin `003a0919-826d-4055-b38f-bb8346e39c5d`, todos `SUCCESS`.
+- `AXYRON_COMPUTE_USER_JOBS_ENABLED=false` y `AXYRON_COMPUTE_FREE_QUOTA_ENABLED=false` configuradas en producción. El resumen admin responde con cuota apagada; el enqueue de usuario responde `503 compute_jobs_disabled`; no hay `postgres_migration_failed` en la ventana de arranque.
 
 ## Carrera 4B — Manifiestos de artefacto y compuerta de scheduler (corte parcial, 2026-12-07)
 

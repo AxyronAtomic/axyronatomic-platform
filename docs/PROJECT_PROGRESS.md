@@ -1494,4 +1494,5 @@ Estado de esta unidad: **inspección estática de los esquemas aprobada; estado 
 - Se añadieron `POST /api/compute/jobs`, `GET /api/compute/jobs/quota` y `GET /api/compute/jobs/:id` detrás de flags, sin duplicar auth ni suscripciones.
 - Los planes no Free se rechazan explícitamente hasta definir la política comercial y Compute Credits.
 - Verificación: typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web`; build web; suite API 213 pasan, 0 fallan, 2 omitidas; migración validada en PostgreSQL real con `ROLLBACK`.
-- **Limitación:** no hay frontend de usuario, Compute Credits, cancelación de usuario ni ejecución real. El despliegue y la activación comercial quedan pendientes.
+- Commit `ad6cc7db` desplegado en Railway con API, web y admin en `SUCCESS`. Las flags `AXYRON_COMPUTE_USER_JOBS_ENABLED` y `AXYRON_COMPUTE_FREE_QUOTA_ENABLED` permanecen en `false`; el resumen admin confirma las tablas y el enqueue de usuario responde `503`.
+- **Limitación:** no hay frontend de usuario, Compute Credits, cancelación de usuario ni ejecución real. La activación comercial sigue pendiente.
