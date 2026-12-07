@@ -64,6 +64,10 @@ function gpuName(hardwareJson: unknown): string {
 export function Admin() {
   const [data, setData] = useState<any>(null);
   const [bridge, setBridge] = useState<any>(null);
+  const [computeSummary, setComputeSummary] = useState<any>(null);
+  const [computeNodes, setComputeNodes] = useState<any[]>([]);
+  const [computeModels, setComputeModels] = useState<any[]>([]);
+  const [computeJobs, setComputeJobs] = useState<any[]>([]);
   const [aeeData, setAeeData] = useState<any>(null);
   const [aeeMemory, setAeeMemory] = useState<any>(null);
   const [aeeMemoryCursor, setAeeMemoryCursor] = useState<string | null>(null);
@@ -142,7 +146,7 @@ export function Admin() {
   async function load() {
     setRefreshing(true);
     try {
-      const [summary, gpuBridge, aee, aeeHealth, aeeMetrics, aeeWorkers, inference, reconciliation] = await Promise.all([
+      const [summary, gpuBridge, aee, aeeHealth, aeeMetrics, aeeWorkers, inference, reconciliation, compute, computeNodeResult, computeModelResult, computeJobResult] = await Promise.all([
         api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/admin/gpu-bridge/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/aee/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
@@ -151,9 +155,17 @@ export function Admin() {
         api("/api/aee/orchestration/workers?limit=100", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/admin/inference/overview?limit=100", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
         api("/api/admin/credits/inference-reconciliation", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/admin/compute/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/admin/compute/nodes", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/admin/compute/models", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/admin/compute/jobs?limit=50", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
       ]);
       setData(summary);
       setBridge(gpuBridge);
+      setComputeSummary(compute);
+      setComputeNodes(asArray(computeNodeResult?.nodes));
+      setComputeModels(asArray(computeModelResult?.models));
+      setComputeJobs(asArray(computeJobResult?.jobs));
       setInferenceOverview(inference);
       setCreditReconciliation(reconciliation);
       setAeeData(aee);
@@ -431,6 +443,7 @@ export function Admin() {
         <a href="#inference">Inferencia</a>
         <a href="#aee">AEE</a>
         <a href="#gpu-bridge">GPU Bridge</a>
+        <a href="#compute">Compute</a>
         <a href="#railway">Railway Cloud</a>
         <a href="#diagnostics">Diagnóstico</a>
       </nav>
@@ -605,8 +618,33 @@ export function Admin() {
           <div className="admin-worker-list">{asArray(bridge?.workers).map((w:any)=><div key={w.id}><strong>{w.label}</strong><span>{w.provider} · {w.status}</span><small>{badge(w.readiness)} · GPU {gpuName(w.hardwareJson)}</small></div>)}</div>
         </article>
 
+        <article id="compute" className="admin-card admin-card-wide">
+          <div className="admin-card-head"><div><span className="admin-kicker">07 · COMPUTE NETWORK</span><h2>Nodos, modelos y jobs</h2></div><span className="admin-status">{computeSummary?.ok ? (computeSummary.jobs?.jobsEnabled ? "JOBS HABILITADOS" : "FAIL-CLOSED") : "SIN DATOS"}</span></div>
+          <p className="muted">Datos reales del Controller de Compute. La ejecución de modelos sigue deshabilitada hasta completar el runtime aislado; esta pantalla es solo lectura.</p>
+          {computeSummary?.ok ? <>
+            <div className="admin-metrics">
+              <article><span>NODOS ONLINE</span><strong>{computeSummary.nodes?.online ?? 0}</strong><small>{computeSummary.nodes?.total ?? 0} nodos registrados</small></article>
+              <article><span>MODELOS APROBADOS</span><strong>{computeSummary.models?.approved ?? 0}</strong><small>{computeSummary.models?.total ?? 0} en catálogo</small></article>
+              <article><span>JOBS EN COLA</span><strong>{computeSummary.jobs?.queued ?? 0}</strong><small>{computeSummary.jobs?.total ?? 0} jobs registrados</small></article>
+              <article><span>LEASES ACTIVOS</span><strong>{(computeSummary.jobs?.leased ?? 0) + (computeSummary.jobs?.running ?? 0)}</strong><small>{computeSummary.credentials?.active ?? 0} credenciales activas</small></article>
+            </div>
+            <details open>
+              <summary>Nodos ({computeNodes.length})</summary>
+              {computeNodes.length ? <div className="admin-worker-list">{computeNodes.map((node:any) => <div key={node.id}><strong>{node.ownerEmail || node.id}</strong><span>{node.status} · {node.online ? "ONLINE" : "OFFLINE"}</span><small>{node.capabilities ? `${node.capabilities.runtimes?.join(", ") || "sin runtime"} · ${node.capabilities.vramTotalMb ?? 0} MB VRAM` : "sin capacidades reportadas"} · heartbeat {formatAdminDate(node.lastHeartbeatAtMs)}</small></div>)}</div> : <p className="muted">No hay nodos registrados.</p>}
+            </details>
+            <details>
+              <summary>Modelos ({computeModels.length})</summary>
+              {computeModels.length ? <div className="admin-worker-list">{computeModels.map((model:any) => <div key={model.id}><strong>{model.name} · {model.version}</strong><span>{model.status} · {model.runtime || "runtime no definido"}</span><small>licencia {model.licenseVerified ? "verificada" : "pendiente"} · VRAM mínima {model.minVramMb ?? "—"} MB · {model.id}</small></div>)}</div> : <p className="muted">El catálogo está vacío.</p>}
+            </details>
+            <details>
+              <summary>Jobs ({computeJobs.length})</summary>
+              {computeJobs.length ? <div className="admin-worker-list">{computeJobs.map((job:any) => <div key={job.id}><strong>{job.modelName || job.modelId} · {job.status}</strong><span>{job.attempts}/{job.maxAttempts} intentos · {job.assignedNodeId ? `nodo ${String(job.assignedNodeId).slice(0, 8)}` : "sin nodo"}</span><small>{job.errorCode ? `${job.errorCode}: ${job.errorMessage || "sin detalle"}` : "sin error"} · {formatAdminDate(job.createdAtMs)} · {job.id}</small></div>)}</div> : <p className="muted">No hay jobs registrados.</p>}
+            </details>
+          </> : <pre className="admin-error">{JSON.stringify({ error: computeSummary?.error || "compute_summary_unavailable", requestId: computeSummary?.requestId }, null, 2)}</pre>}
+        </article>
+
         <article id="railway" className="admin-card admin-card-wide">
-          <div className="admin-card-head"><div><span className="admin-kicker">07 · CLOUD INFRASTRUCTURE</span><h2>Railway Cloud</h2></div><span className="admin-status">SOLO LECTURA</span></div>
+          <div className="admin-card-head"><div><span className="admin-kicker">08 · CLOUD INFRASTRUCTURE</span><h2>Railway Cloud</h2></div><span className="admin-status">SOLO LECTURA</span></div>
           <p className="muted">Consulta el proyecto Railway, sus servicios, entornos y despliegues mediante la API del backend. La credencial permanece en el servidor. Esta pantalla no ejecuta despliegues ni modifica recursos.</p>
           <div className="admin-actions">
             <label>Consulta<select value={railwayAction} onChange={event => setRailwayAction(event.target.value as "describe" | "status")}><option value="describe">Proyecto, servicios y entornos</option><option value="status">Estado de despliegues</option></select></label>
@@ -631,7 +669,7 @@ export function Admin() {
       <section id="diagnostics" className="admin-diagnostics">
         <div className="admin-diagnostics-head">
           <div>
-            <span className="admin-kicker">07 · OBSERVABILITY</span>
+            <span className="admin-kicker">09 · OBSERVABILITY</span>
             <h2>Diagnóstico técnico</h2>
             <p>Vista operativa del estado de la plataforma. Los datos sensibles y respuestas completas quedan ocultos hasta abrir el detalle.</p>
           </div>
@@ -651,6 +689,12 @@ export function Admin() {
             <div className="diagnostic-meta"><span>Proveedor</span><b>GPU.ai</b></div>
           </article>
           <article className="diagnostic-card">
+            <div className="diagnostic-card-top"><span>COMPUTE</span><strong className={statusClass(computeSummary)}><i />{statusLabel(computeSummary)}</strong></div>
+            <div className="diagnostic-value">{computeSummary?.nodes?.online ?? "—"}</div>
+            <small>nodos online</small>
+            <div className="diagnostic-meta"><span>Jobs</span><b>{computeSummary?.jobs?.total ?? 0} registrados</b></div>
+          </article>
+          <article className="diagnostic-card">
             <div className="diagnostic-card-top"><span>AEE · CORE</span><strong className={statusClass(aeeData?.core)}><i />{aeeData?.core?.status ? String(aeeData.core.status).toUpperCase() : "REVISAR"}</strong></div>
             <div className="diagnostic-value">{aeeData?.core?.mode || "—"}</div>
             <small>modo de ejecución</small>
@@ -666,14 +710,16 @@ export function Admin() {
         <div className="diagnostic-statusbar">
           <span><i className="ok" /> API {statusLabel(data)}</span>
           <span><i className={statusClass(bridge)} /> GPU Bridge {statusLabel(bridge)}</span>
+          <span><i className={statusClass(computeSummary)} /> Compute {statusLabel(computeSummary)}</span>
           <span><i className={statusClass(aeeData?.core)} /> AEE {aeeData?.core?.status || "NO DISPONIBLE"}</span>
           <span><i className="ok" /> SEGURIDAD DE TOKENS CONTROLADA</span>
         </div>
         <details className="diagnostic-details">
-          <summary><span>Datos técnicos completos</span><small>API · GPU Bridge · AEE</small></summary>
+          <summary><span>Datos técnicos completos</span><small>API · GPU Bridge · Compute · AEE</small></summary>
           <div className="diagnostic-json">
             <div><h3>API / resumen administrativo</h3><pre>{JSON.stringify(data, null, 2)}</pre></div>
             <div><h3>GPU Bridge / control plane</h3><pre>{JSON.stringify(bridge, null, 2)}</pre></div>
+            <div><h3>Compute / resumen, nodos, modelos y jobs</h3><pre>{JSON.stringify({ summary: computeSummary, nodes: computeNodes, models: computeModels, jobs: computeJobs }, null, 2)}</pre></div>
             <div><h3>AEE / estado del núcleo</h3><pre>{JSON.stringify(aeeData, null, 2)}</pre></div>
           </div>
         </details>

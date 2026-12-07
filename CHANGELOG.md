@@ -24,6 +24,14 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Verificación ejecutada en SQLite: typecheck de `@axyron/db` y `@axyron/api` OK; 4/4 pruebas nuevas y 4/4 pruebas de enrolamiento existentes. PostgreSQL no se ejecutó en este entorno. No hay scheduler, cola, ejecución de modelos, distribución de artefactos, cuotas Free conectadas, frontend Compute ni despliegue.
 - Ver `docs/compute/CAREER_3_PROGRESS.md` y `docs/compute/CAREER_4_PROGRESS.md`.
 
+## Carrera 8A — Observabilidad administrativa de Compute (corte 2026-12-06)
+
+- Se añadió al panel administrativo canónico `apps/web/src/pages/Admin.tsx` una sección **Compute Network** de solo lectura.
+- La sección consume datos reales de `/api/admin/compute/summary`, `/nodes`, `/models` y `/jobs?limit=50`.
+- Muestra nodos online/total, modelos aprobados/total, jobs en cola/total, leases activos, credenciales activas, estado fail-closed de jobs, nodos con runtime/VRAM/heartbeat, catálogo de modelos y jobs con intentos, nodo asignado y error.
+- No crea una segunda interfaz, no modifica datos, no encola jobs y no activa ejecución de modelos.
+- Verificación ejecutada: typecheck de `apps/web` OK.
+
 ## Carrera 3B — Compute jobs, scheduler, leases and fencing (corte 2026-12-06)
 
 - Se añadió la migración dual `0061_compute_jobs` (PostgreSQL + espejo SQLite) con `compute_jobs` y `compute_job_events`.
