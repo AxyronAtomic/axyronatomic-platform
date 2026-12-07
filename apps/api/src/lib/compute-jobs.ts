@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { getPg, isPostgresRuntime, state } from "./state.ts";
-import { computeHeartbeatOnlineWindowMs, computeLeaseTtlMs } from "./compute-flags.ts";
+import { computeArtifactsEnabled, computeHeartbeatOnlineWindowMs, computeLeaseTtlMs } from "./compute-flags.ts";
 import { parseJson } from "./compute-models.ts";
 
 export const COMPUTE_JOB_STATUSES = new Set([
@@ -132,14 +132,26 @@ export function workerComputeJob(row: any) {
     maxAttempts: Number(row.max_attempts ?? row.maxAttempts),
     leaseExpiresAtMs: numberOrNull(row.lease_expires_at_ms ?? row.leaseExpiresAtMs),
     createdAtMs: Number(row.created_at_ms ?? row.createdAtMs),
+    artifact: row.artifact_id
+      ? {
+          id: String(row.artifact_id),
+          sha256: String(row.artifact_sha256),
+          sizeBytes: Number(row.artifact_size_bytes),
+          storageKey: String(row.artifact_storage_key),
+        }
+      : null,
   };
 }
 
 const JOB_SELECT = `SELECT j.*,
   m.name AS model_name, m.version AS model_version, m.runtime AS model_runtime,
-  m.min_vram_mb AS model_min_vram_mb
+  m.min_vram_mb AS model_min_vram_mb,
+  a.id AS artifact_id, a.artifact_sha256 AS artifact_sha256,
+  a.size_bytes AS artifact_size_bytes, a.storage_key AS artifact_storage_key
 FROM compute_jobs j
-JOIN compute_models m ON m.id = j.model_id`;
+JOIN compute_models m ON m.id = j.model_id
+LEFT JOIN compute_artifacts a ON a.model_id = m.id
+  AND a.status = 'verified' AND a.artifact_sha256 = m.artifact_sha256`;
 
 interface JobEventInput {
   jobId: string;
@@ -421,6 +433,7 @@ export type PollJobResult =
 
 export async function pollComputeJobForNode(input: { nodeId: string; credentialId: string }): Promise<PollJobResult> {
   await reapExpiredComputeJobs(nowMs()).catch(() => 0);
+  if (!computeArtifactsEnabled()) return { ok: true, job: null };
   const now = nowMs();
   const onlineSince = now - computeHeartbeatOnlineWindowMs();
   const ttl = computeLeaseTtlMs();
@@ -454,6 +467,7 @@ export async function pollComputeJobForNode(input: { nodeId: string; credentialI
         const candidates = await client.query(
           `${JOB_SELECT}
            WHERE j.status='queued' AND m.status='approved' AND m.license_verified=1 AND m.runtime IS NOT NULL
+             AND a.id IS NOT NULL
            ORDER BY j.priority DESC, j.created_at_ms ASC
            LIMIT 25 FOR UPDATE OF j SKIP LOCKED`,
         );
@@ -505,6 +519,7 @@ export async function pollComputeJobForNode(input: { nodeId: string; credentialI
       const candidates = state.sqlite.prepare(
         `${JOB_SELECT}
          WHERE j.status='queued' AND m.status='approved' AND m.license_verified=1 AND m.runtime IS NOT NULL
+           AND a.id IS NOT NULL
          ORDER BY j.priority DESC, j.created_at_ms ASC
          LIMIT 25`,
       ).all() as any[];

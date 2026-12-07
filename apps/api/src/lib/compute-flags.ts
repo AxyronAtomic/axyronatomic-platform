@@ -30,6 +30,15 @@ export function computeJobsEnabled(): boolean {
   return computeEnabled() && truthy(process.env.AXYRON_COMPUTE_JOBS_ENABLED);
 }
 
+/**
+ * Verified artifact manifests. Disabled by default. The scheduler will not
+ * assign a job unless this flag is on and the model has a verified artifact
+ * matching its declared SHA-256 and size.
+ */
+export function computeArtifactsEnabled(): boolean {
+  return computeEnabled() && truthy(process.env.AXYRON_COMPUTE_ARTIFACTS_ENABLED);
+}
+
 export function computeHeartbeatOnlineWindowMs(): number {
   return 2 * 60_000;
 }

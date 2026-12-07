@@ -627,6 +627,7 @@ export function Admin() {
               <article><span>MODELOS APROBADOS</span><strong>{computeSummary.models?.approved ?? 0}</strong><small>{computeSummary.models?.total ?? 0} en catálogo</small></article>
               <article><span>JOBS EN COLA</span><strong>{computeSummary.jobs?.queued ?? 0}</strong><small>{computeSummary.jobs?.total ?? 0} jobs registrados</small></article>
               <article><span>LEASES ACTIVOS</span><strong>{(computeSummary.jobs?.leased ?? 0) + (computeSummary.jobs?.running ?? 0)}</strong><small>{computeSummary.credentials?.active ?? 0} credenciales activas</small></article>
+              <article><span>ARTEFACTOS VERIFICADOS</span><strong>{computeSummary.artifacts?.verified ?? 0}</strong><small>{computeSummary.artifacts?.total ?? 0} manifiestos · {computeSummary.artifacts?.artifactsEnabled ? "habilitado" : "fail-closed"}</small></article>
             </div>
             <details open>
               <summary>Nodos ({computeNodes.length})</summary>

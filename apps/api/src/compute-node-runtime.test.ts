@@ -28,6 +28,7 @@ process.env.AXYRON_COMPUTE_ENABLED = "true";
 process.env.AXYRON_COMPUTE_WORKER_API_ENABLED = "true";
 process.env.AXYRON_COMPUTE_MODEL_REGISTRY_ENABLED = "true";
 process.env.AXYRON_COMPUTE_JOBS_ENABLED = "true";
+process.env.AXYRON_COMPUTE_ARTIFACTS_ENABLED = "true";
 process.env.AXYRON_COMPUTE_CREDENTIAL_TTL_DAYS = "30";
 process.env.AXYRON_COMPUTE_LEASE_TTL_SECONDS = "30";
 
@@ -505,12 +506,41 @@ test("job scheduler leases with fencing, requeues expired leases and cancels saf
   assert.equal("request" in firstBody.job, false);
   assert.equal("result" in firstBody.job, false);
 
+  // The scheduler must not assign work until the exact model artifact has a
+  // verified manifest. The queued job stays queued, not failed.
+  const blocked = await poll();
+  assert.equal(blocked.status, 200);
+  assert.equal((await blocked.json()).job, null);
+
+  const artifactResponse = await app.request(`/api/admin/compute/models/${modelId}/artifacts`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({
+      artifactSha256: "c".repeat(64),
+      sizeBytes: 1_000_000,
+      storageKey: "s3://axyron-models/job-model-1.0.0.gguf",
+      metadata: { format: "gguf" },
+    }),
+  });
+  assert.equal(artifactResponse.status, 201);
+  const artifactBody = await artifactResponse.json();
+  assert.equal(artifactBody.artifact.status, "pending_review");
+  const verifyResponse = await app.request(`/api/admin/compute/artifacts/${artifactBody.artifact.id}/verify`, {
+    method: "POST",
+    headers: admin.headers,
+  });
+  assert.equal(verifyResponse.status, 200);
+  assert.equal((await verifyResponse.json()).artifact.status, "verified");
+
   const lease = await poll();
   assert.equal(lease.status, 200);
   const leaseBody = await lease.json();
   assert.equal(leaseBody.job.id, firstBody.job.id);
   assert.equal(leaseBody.job.status, "leased");
   assert.equal(leaseBody.job.request.prompt, "hello");
+  assert.equal(leaseBody.job.artifact.sha256, "c".repeat(64));
+  assert.equal(leaseBody.job.artifact.sizeBytes, 1_000_000);
+  assert.equal(leaseBody.job.artifact.storageKey, "s3://axyron-models/job-model-1.0.0.gguf");
   const leaseToken = leaseBody.leaseToken as string;
   const fencingToken = leaseBody.fencingToken as number;
   assert.ok(COMPUTE_LEASE_TOKEN_PATTERN.test(leaseToken));
@@ -623,7 +653,19 @@ test("job scheduler leases with fencing, requeues expired leases and cancels saf
 
   const summary = await app.request("/api/admin/compute/summary", { headers: admin.headers });
   assert.equal(summary.status, 200);
-  assert.ok((await summary.json()).jobs.total >= 4);
+  const summaryBody = await summary.json();
+  assert.ok(summaryBody.jobs.total >= 4);
+  assert.equal(summaryBody.artifacts.verified, 1);
+  assert.equal(summaryBody.artifacts.artifactsEnabled, true);
+
+  process.env.AXYRON_COMPUTE_ARTIFACTS_ENABLED = "false";
+  try {
+    const disabledArtifacts = await app.request("/api/admin/compute/artifacts", { headers: admin.headers });
+    assert.equal(disabledArtifacts.status, 503);
+    assert.equal((await disabledArtifacts.json()).error, "compute_artifacts_disabled");
+  } finally {
+    process.env.AXYRON_COMPUTE_ARTIFACTS_ENABLED = "true";
+  }
 
   process.env.AXYRON_COMPUTE_JOBS_ENABLED = "false";
   try {

@@ -6,7 +6,7 @@
 - **Rama de referencia:** `main`
 - **Producción:** este ADR no autoriza despliegues, cambios de infraestructura ni gasto de cómputo.
 
-> Corte 3A/4A (2026-12-06): existen credenciales de worker, heartbeat/capacidades, read model administrativo y Model Registry fail-closed. Corte 3B (2026-12-06): existe cola `compute_jobs`, scheduler con leases/fencing, polling de worker, resultado/fallo, cancelación y reaper de leases expirados. No existen ejecución de modelos, distribución de artefactos, cuotas Free conectadas ni frontend Compute. Ver `docs/compute/CAREER_3_PROGRESS.md` y `docs/compute/CAREER_4_PROGRESS.md`.
+> Corte 3A/4A (2026-12-06): existen credenciales de worker, heartbeat/capacidades, read model administrativo y Model Registry fail-closed. Corte 3B (2026-12-06): existe cola `compute_jobs`, scheduler con leases/fencing, polling de worker, resultado/fallo, cancelación y reaper de leases expirados. Corte 4B (2026-12-07): existen manifiestos de artefacto verificados; el scheduler no asigna jobs sin un manifiesto verificado que coincida con el hash y tamaño del modelo, y el worker recibe ese manifiesto al reclamar. No existen firma criptográfica de artefactos, descarga/verificación en el agente, ejecución de modelos, distribución automática, cuotas Free conectadas ni frontend de usuario Compute. Ver `docs/compute/CAREER_3_PROGRESS.md` y `docs/compute/CAREER_4_PROGRESS.md`.
 
 ## Contexto y objetivo
 

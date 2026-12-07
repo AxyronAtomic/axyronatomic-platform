@@ -1499,6 +1499,35 @@ CREATE TABLE IF NOT EXISTS compute_job_events (
 CREATE INDEX IF NOT EXISTS compute_job_events_job_created_idx
   ON compute_job_events(job_id, created_at_ms DESC);
 `) },
+  { id: "0062_compute_artifacts", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS compute_artifacts (
+  id TEXT PRIMARY KEY,
+  model_id TEXT NOT NULL REFERENCES compute_models(id) ON DELETE CASCADE,
+  artifact_sha256 TEXT NOT NULL CHECK (length(artifact_sha256)=64 AND artifact_sha256 NOT GLOB '*[^a-f0-9]*'),
+  size_bytes INTEGER NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 1099511627776),
+  storage_key TEXT NOT NULL CHECK (length(storage_key) BETWEEN 1 AND 512),
+  status TEXT NOT NULL DEFAULT 'pending_review' CHECK (status IN (
+    'pending_review','verified','rejected','revoked'
+  )),
+  verified_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  verified_at_ms INTEGER,
+  rejection_reason TEXT CHECK (rejection_reason IS NULL OR length(rejection_reason) <= 500),
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  CHECK (
+    status <> 'verified'
+    OR (verified_by_user_id IS NOT NULL AND verified_at_ms IS NOT NULL)
+  )
+);
+CREATE UNIQUE INDEX IF NOT EXISTS compute_artifacts_model_sha_idx
+  ON compute_artifacts(model_id, artifact_sha256);
+CREATE INDEX IF NOT EXISTS compute_artifacts_model_status_idx
+  ON compute_artifacts(model_id, status, updated_at_ms DESC);
+CREATE INDEX IF NOT EXISTS compute_artifacts_status_idx
+  ON compute_artifacts(status, updated_at_ms DESC);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

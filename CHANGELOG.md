@@ -11,6 +11,17 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Se conserva la política vigente de GPU.ai y las autorizaciones independientes de entrenamiento, evaluación y publicación.
 - La documentación técnica de inferencia refleja el fencing de claim token en las transacciones de settlement/release; la matriz end-to-end sigue pendiente de ejecución.
 
+## Carrera 4B — Manifiestos de artefacto y compuerta de scheduler (corte parcial, 2026-12-07)
+
+- Se añadió la migración dual `0062_compute_artifacts` (PostgreSQL + espejo SQLite) con `compute_artifacts`.
+- Un manifiesto registra modelo, SHA-256, tamaño, `storageKey`, estado, verificador, fecha, motivo de revocación y metadatos. El índice único `(model_id, artifact_sha256)` evita duplicados.
+- Un manifiesto solo se registra si su SHA-256 coincide con el declarado por el modelo y su tamaño coincide cuando el modelo lo declara. La verificación y la revocación son actos administrativos auditados.
+- Se añadieron `GET /api/admin/compute/artifacts`, `POST /api/admin/compute/models/:id/artifacts`, `POST /api/admin/compute/artifacts/:id/verify` y `POST /api/admin/compute/artifacts/:id/revoke`.
+- Se añadió la flag fail-closed `AXYRON_COMPUTE_ARTIFACTS_ENABLED`, desactivada por defecto. El scheduler no asigna jobs si está apagada y, cuando está encendida, exige un manifiesto `verified` cuyo SHA-256 coincide con el modelo.
+- El worker recibe `artifact: { id, sha256, sizeBytes, storageKey }` solo al reclamar el job. No se descarga ni se ejecuta el artefacto.
+- El resumen administrativo y los paneles Compute muestran conteos de artefactos y el estado de la flag.
+- Verificación ejecutada: typecheck de `@axyron/api` OK; 5/5 pruebas de Compute; migración `0062` validada en PostgreSQL real dentro de una transacción con `ROLLBACK` (tabla e índices confirmados) y en SQLite. El proxy TCP temporal se eliminó. No hay firma criptográfica, descarga, runtime aislado, ejecución real ni cuotas Free conectadas.
+
 ## Carrera 3A/4A — Compute Controller credentials and Model Registry (corte parcial, 2026-12-06)
 
 - Se añadieron migraciones duales `0059_compute_node_runtime` y `0060_compute_model_registry` (PostgreSQL + espejo SQLite).

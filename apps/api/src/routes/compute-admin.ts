@@ -4,7 +4,7 @@ import { requireAuth, requireAdmin, requirePermission, type Authed } from "../mi
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { getPg, isPostgresRuntime, state } from "../lib/state.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
-import { computeHeartbeatOnlineWindowMs, computeJobsEnabled } from "../lib/compute-flags.ts";
+import { computeArtifactsEnabled, computeHeartbeatOnlineWindowMs, computeJobsEnabled } from "../lib/compute-flags.ts";
 import {
   COMPUTE_JOB_STATUSES,
   cancelComputeJob,
@@ -20,6 +20,13 @@ import {
   mapComputeModelRow,
   parseJson,
 } from "../lib/compute-models.ts";
+import {
+  COMPUTE_ARTIFACT_STATUSES,
+  createComputeArtifact,
+  listComputeArtifacts,
+  revokeComputeArtifact,
+  verifyComputeArtifact,
+} from "../lib/compute-artifacts.ts";
 
 export const computeAdmin = new Hono<Authed>();
 computeAdmin.use("*", requireAuth, requireAdmin, auditAdminAccess);
@@ -206,6 +213,9 @@ computeAdmin.get("/summary", async (c) => {
     const jobRows = isPostgresRuntime()
       ? (await getPg().query("SELECT status, COUNT(*) AS count FROM compute_jobs GROUP BY status")).rows
       : state.sqlite.prepare("SELECT status, COUNT(*) AS count FROM compute_jobs GROUP BY status").all();
+    const artifactRows = isPostgresRuntime()
+      ? (await getPg().query("SELECT status, COUNT(*) AS count FROM compute_artifacts GROUP BY status")).rows
+      : state.sqlite.prepare("SELECT status, COUNT(*) AS count FROM compute_artifacts GROUP BY status").all();
     const activeCredentials = isPostgresRuntime()
       ? Number((await getPg().query(
           "SELECT COUNT(*) AS count FROM compute_node_credentials WHERE status='active' AND expires_at_ms>$1",
@@ -244,6 +254,11 @@ computeAdmin.get("/summary", async (c) => {
       jobs[String(row.status)] = Number(row.count);
       jobs.total += Number(row.count);
     }
+    const artifacts: Record<string, number> = { pending_review: 0, verified: 0, rejected: 0, revoked: 0, total: 0 };
+    for (const row of artifactRows as any[]) {
+      artifacts[String(row.status)] = Number(row.count);
+      artifacts.total += Number(row.count);
+    }
     return c.json({
       ok: true,
       generatedAtMs: now,
@@ -252,6 +267,7 @@ computeAdmin.get("/summary", async (c) => {
       capabilities: { reported: reportedCapabilities },
       models,
       jobs: { ...jobs, jobsEnabled: computeJobsEnabled() },
+      artifacts: { ...artifacts, artifactsEnabled: computeArtifactsEnabled() },
     });
   } catch {
     return error(c, 503, "compute_admin_summary_unavailable");
@@ -784,6 +800,94 @@ computeAdmin.patch("/models/:id", requirePermission("admin:write"), async (c) =>
     if (err?.code === "not_found") return error(c, 404, "compute_model_not_found");
     return error(c, 503, "compute_admin_model_update_unavailable");
   }
+});
+
+computeAdmin.get("/artifacts", async (c) => {
+  if (!computeArtifactsEnabled()) return error(c, 503, "compute_artifacts_disabled");
+  const modelId = c.req.query("modelId")?.trim() || null;
+  if (modelId && !MODEL_ID.test(modelId)) return error(c, 400, "invalid_artifact_model_id");
+  const statusRaw = c.req.query("status")?.trim() || null;
+  if (statusRaw && !COMPUTE_ARTIFACT_STATUSES.has(statusRaw)) return error(c, 400, "invalid_artifact_status");
+  const limit = Number(c.req.query("limit") ?? 50);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) return error(c, 400, "invalid_artifact_limit");
+  try {
+    return c.json({ ok: true, artifacts: await listComputeArtifacts({ modelId, status: statusRaw, limit }) });
+  } catch {
+    return error(c, 503, "compute_admin_artifacts_unavailable");
+  }
+});
+
+computeAdmin.post("/models/:id/artifacts", requirePermission("admin:write"), async (c) => {
+  if (!computeArtifactsEnabled()) return error(c, 503, "compute_artifacts_disabled");
+  const modelId = c.req.param("id");
+  if (!MODEL_ID.test(modelId)) return error(c, 400, "invalid_artifact_model_id");
+  const parsed = await readJsonBodySafe(c);
+  if (!parsed.ok) return error(c, 400, parsed.error);
+  const body = object(parsed.data);
+  if (!body) return error(c, 400, "invalid_artifact_payload");
+
+  const artifactSha256 = text(body.artifactSha256, 64, 64);
+  if (!artifactSha256 || !SHA256.test(artifactSha256)) return error(c, 400, "invalid_artifact_sha256");
+  const sizeBytes = integer(body.sizeBytes, 1, 1_099_511_627_776);
+  if (sizeBytes === null) return error(c, 400, "invalid_artifact_size_bytes");
+  const storageKey = text(body.storageKey, 1, 512);
+  if (!storageKey) return error(c, 400, "invalid_artifact_storage_key");
+  let metadata: Record<string, unknown> | null = null;
+  if (has(body, "metadata")) {
+    metadata = object(body.metadata);
+    if (!metadata) return error(c, 400, "invalid_artifact_metadata");
+    if (Buffer.byteLength(JSON.stringify(metadata), "utf8") > 8_192) return error(c, 400, "invalid_artifact_metadata");
+  }
+
+  const user = c.get("user");
+  const created = await createComputeArtifact({
+    modelId,
+    artifactSha256,
+    sizeBytes,
+    storageKey,
+    metadata,
+    actorUserId: user.id,
+  });
+  if (!created.ok) {
+    if (created.error === "model_not_found") return error(c, 404, "compute_artifact_model_not_found");
+    if (created.error === "artifact_mismatch") return error(c, 409, "compute_artifact_mismatch");
+    if (created.error === "conflict") return error(c, 409, "compute_artifact_conflict");
+    return error(c, 503, "compute_artifact_create_unavailable");
+  }
+  return c.json({ ok: true, artifact: created.artifact, idempotent: created.idempotent }, created.idempotent ? 200 : 201);
+});
+
+computeAdmin.post("/artifacts/:id/verify", requirePermission("admin:write"), async (c) => {
+  if (!computeArtifactsEnabled()) return error(c, 503, "compute_artifacts_disabled");
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return error(c, 400, "invalid_artifact_id");
+  const user = c.get("user");
+  const verified = await verifyComputeArtifact({ artifactId: id, actorUserId: user.id });
+  if (!verified.ok) {
+    if (verified.error === "not_found") return error(c, 404, "compute_artifact_not_found");
+    if (verified.error === "artifact_mismatch") return error(c, 409, "compute_artifact_mismatch");
+    if (verified.error === "not_pending") return error(c, 409, "compute_artifact_not_pending");
+    return error(c, 503, "compute_artifact_verify_unavailable");
+  }
+  return c.json({ ok: true, artifact: verified.artifact, idempotent: verified.idempotent });
+});
+
+computeAdmin.post("/artifacts/:id/revoke", requirePermission("admin:write"), async (c) => {
+  if (!computeArtifactsEnabled()) return error(c, 503, "compute_artifacts_disabled");
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return error(c, 400, "invalid_artifact_id");
+  const parsed = await readJsonBodySafe(c);
+  if (!parsed.ok) return error(c, 400, parsed.error);
+  const body = object(parsed.data) ?? {};
+  const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : null;
+  const user = c.get("user");
+  const revoked = await revokeComputeArtifact({ artifactId: id, actorUserId: user.id, reason });
+  if (!revoked.ok) {
+    if (revoked.error === "not_found") return error(c, 404, "compute_artifact_not_found");
+    if (revoked.error === "not_verified") return error(c, 409, "compute_artifact_not_verified");
+    return error(c, 503, "compute_artifact_revoke_unavailable");
+  }
+  return c.json({ ok: true, artifact: revoked.artifact, idempotent: revoked.idempotent });
 });
 
 computeAdmin.get("/jobs", async (c) => {
