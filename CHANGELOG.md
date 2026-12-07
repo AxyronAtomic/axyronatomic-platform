@@ -27,10 +27,11 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 ## Carrera 8A — Observabilidad administrativa de Compute (corte 2026-12-06)
 
 - Se añadió al panel administrativo canónico `apps/web/src/pages/Admin.tsx` una sección **Compute Network** de solo lectura.
-- La sección consume datos reales de `/api/admin/compute/summary`, `/nodes`, `/models` y `/jobs?limit=50`.
-- Muestra nodos online/total, modelos aprobados/total, jobs en cola/total, leases activos, credenciales activas, estado fail-closed de jobs, nodos con runtime/VRAM/heartbeat, catálogo de modelos y jobs con intentos, nodo asignado y error.
-- No crea una segunda interfaz, no modifica datos, no encola jobs y no activa ejecución de modelos.
-- Verificación ejecutada: typecheck de `apps/web` OK.
+- Se añadió la misma sección al panel legacy que sirve producción en `admin.axyronatomic.com/admin` (`apps/web/admin.js` + `apps/web/admin-data.js`), para que la observabilidad esté disponible sin migrar el panel completo en este corte.
+- Ambas secciones consumen datos reales de `/api/admin/compute/summary`, `/nodes`, `/models` y `/jobs?limit=50`.
+- Muestran nodos online/total, modelos aprobados/total, jobs en cola/total, leases activos, credenciales activas, estado fail-closed de jobs, nodos con runtime/VRAM/heartbeat, catálogo de modelos y jobs con intentos, nodo asignado y error.
+- No crean una segunda aplicación, no modifican datos, no encolan jobs y no activan ejecución de modelos.
+- Verificación ejecutada: typecheck de `apps/web` OK, sintaxis de `admin.js`/`admin-data.js` OK y build de producción de `@axyron/web` OK; el bundle `admin-*.js` contiene la vista y el endpoint `compute/summary`.
 
 ## Carrera 3B — Compute jobs, scheduler, leases and fencing (corte 2026-12-06)
 

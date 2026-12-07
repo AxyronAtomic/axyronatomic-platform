@@ -481,6 +481,20 @@ async function api(key, o = {}) {
     }));
     return { ...r, workers: rows };
   }
+  if (key === 'compute' && method === 'GET') {
+    const [summaryResult, nodeResult, modelResult, jobResult] = await Promise.all([
+      request('/admin/compute/summary'),
+      request('/admin/compute/nodes'),
+      request('/admin/compute/models'),
+      request('/admin/compute/jobs?limit=50')
+    ]);
+    return {
+      summary: summaryResult,
+      nodes: Array.isArray(nodeResult.nodes) ? nodeResult.nodes : [],
+      models: Array.isArray(modelResult.models) ? modelResult.models : [],
+      jobs: Array.isArray(jobResult.jobs) ? jobResult.jobs : []
+    };
+  }
   if (key === 'gpuBridge' && method === 'POST' && path === '/experiments') {
     const name = String(o.body?.name || '').trim();
     const notes = String(o.body?.notes || '').trim();

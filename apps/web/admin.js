@@ -6,7 +6,7 @@ const money = (v, c = 'USD') => v == null || !Number.isFinite(Number(v)) ? '—'
 const fd = d => { const t = new Date(d); return isNaN(t) ? e(d) : t.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' }); };
 const IC = { users: 'M16 11a3 3 0 1 0 0-6M2 21a6 6 0 0 1 12 0M8 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6', pulse: 'M3 12h4l3-8 4 16 3-8h4', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', home: 'M3 11 12 3l9 8v10h-6v-6H9v6H3z', spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', cube: 'm12 2 9 5v10l-9 5-9-5V7zM12 12l9-5M12 12 3 7M12 12v10', coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v10M9 9.500h4.500a1.700 1.700 0 0 1 0 3.500h-3a1.700 1.700 0 0 0 0 3.500H15', card: 'M3 6h18v12H3zM3 10h18', receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', cpu: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', device: 'M4 5h16v11H4zM8 20h8M12 16v4', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', shield: 'M12 2 4 5v6c0 5 3.500 9 8 11 4.500-2 8-6 8-11V5z', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.4-1 1-1 1.700M12 17h.01', bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', logout: 'M9 4H4v16h5M16 8l5 4-5 4M21 12H9', menu: 'M3 6h18M3 12h18M3 18h18', copy: 'M9 9h11v11H9zM5 15V4h11', send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z', download: 'M12 3v12m0 0-4-4m4 4 4-4M4 21h16' };
 const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-const NAV = [['GENERAL', [['resumen', 'Resumen', 'home'], ['sistema', 'Estado del sistema', 'pulse']]], ['USUARIOS Y FINANZAS', [['usuarios', 'Usuarios', 'users'], ['suscripciones', 'Suscripciones', 'card'], ['pagos', 'Pagos', 'receipt'], ['consumo-gpu', 'Consumo GPU.ai', 'pulse'], ['creditos', 'Créditos', 'coin']]], ['IA E INFRAESTRUCTURA', [['modelos', 'Modelos', 'cube'], ['inferencias', 'Inferencias', 'spark'], ['gpu', 'GPU Bridge', 'device'], ['aee', 'AEE', 'spark'], ['aee-gobernanza', 'Gobernanza AEE', 'shield'], ['core', 'Core y licencias', 'cpu']]], ['OPERACIONES', [['soporte', 'Soporte', 'help'], ['auditoria', 'Auditoría', 'list'], ['seguridad', 'Seguridad', 'shield'], ['ajustes', 'Ajustes', 'gear']]]];
+const NAV = [['GENERAL', [['resumen', 'Resumen', 'home'], ['sistema', 'Estado del sistema', 'pulse']]], ['USUARIOS Y FINANZAS', [['usuarios', 'Usuarios', 'users'], ['suscripciones', 'Suscripciones', 'card'], ['pagos', 'Pagos', 'receipt'], ['consumo-gpu', 'Consumo GPU.ai', 'pulse'], ['creditos', 'Créditos', 'coin']]], ['IA E INFRAESTRUCTURA', [['modelos', 'Modelos', 'cube'], ['inferencias', 'Inferencias', 'spark'], ['gpu', 'GPU Bridge', 'device'], ['compute', 'Compute', 'cube'], ['aee', 'AEE', 'spark'], ['aee-gobernanza', 'Gobernanza AEE', 'shield'], ['core', 'Core y licencias', 'cpu']]], ['OPERACIONES', [['soporte', 'Soporte', 'help'], ['auditoria', 'Auditoría', 'list'], ['seguridad', 'Seguridad', 'shield'], ['ajustes', 'Ajustes', 'gear']]]];
 const BOTTOM = ['resumen', 'usuarios', 'pagos', 'modelos', 'soporte'];
 let main = $('#view'); const S = { days: 30, model: null, q: '', hist: [], page: 1, type: '', outboxStatus: '', outboxOffset: 0 };
 const ART = '<svg viewBox="0 0 120 90" class="art" aria-hidden="true"><circle cx="60" cy="45" r="30" fill="none" stroke="url(#gA)" stroke-width="2"/><ellipse cx="60" cy="45" rx="46" ry="14" fill="none" stroke="#a855f7" stroke-width="1.500" transform="rotate(-20 60 45)"/><circle cx="60" cy="45" r="5" fill="#22e0f5"/></svg>';
@@ -387,6 +387,40 @@ V.gpu = async el => {
       <button class="btn btn-primary" ${experiments.length ? '' : 'disabled'}>Encolar trabajo</button></form></section>
     <section class="panel"><h3>Trabajos de entrenamiento</h3>${table(['Trabajo', 'Experimento', 'Estado', 'Worker asignado', 'Creado', 'Acción'], jobRows)}<p class="muted">La autorización solo se concede a workers registrados con token vigente y revoca autorizaciones anteriores cuando corresponde.</p></section>
     <section class="panel"><h3>Estado de integración</h3><p>${badge(statusText, 'warn')} El backend informa ${e(d.status || 'estado no disponible')}. La gestión administrativa no demuestra que exista una GPU externa conectada ni que la inferencia GPU esté operativa.</p></section>`;
+};
+V.compute = async el => {
+  const d = await api('compute');
+  const s = d.summary || {}, jobs = d.jobs || [], nodes = d.nodes || [], models = d.models || [];
+  const nodeRows = nodes.map(x => [
+    `<b>${e(x.ownerEmail || x.id)}</b><br><small>${e(x.id)}</small>`,
+    B(x.status) + ' ' + (x.online ? B('Online', 'ok') : B('Offline', 'warn')),
+    x.capabilities ? `${e((x.capabilities.runtimes || []).join(', ') || 'sin runtime')}<br><small>${n(x.capabilities.vramTotalMb)} MB VRAM · ${n(x.capabilities.gpuCount)} GPU</small>` : '—',
+    x.lastHeartbeatAtMs == null ? '—' : fd(x.lastHeartbeatAtMs)
+  ]);
+  const modelRows = models.map(x => [
+    `<b>${e(x.name)}</b><br><small>${e(x.version)} · ${e(x.id)}</small>`,
+    B(x.status),
+    e(x.runtime || '—'),
+    x.minVramMb == null ? '—' : n(x.minVramMb) + ' MB',
+    x.licenseVerified ? B('Verificada', 'ok') : B('Pendiente', 'warn')
+  ]);
+  const jobRows = jobs.map(x => [
+    `<b>${e(x.id)}</b>`,
+    e(x.modelName || x.modelId),
+    B(x.status),
+    `${n(x.attempts)} / ${n(x.maxAttempts)}`,
+    x.assignedNodeId ? e(String(x.assignedNodeId).slice(0, 8)) : '—',
+    x.errorCode ? e(x.errorCode) + (x.errorMessage ? '<br><small>' + e(x.errorMessage) + '</small>' : '') : '—',
+    x.createdAtMs == null ? '—' : fd(x.createdAtMs)
+  ]);
+  const jobsEnabled = !!(s.jobs && s.jobs.jobsEnabled);
+  const activeLeases = ((s.jobs && s.jobs.leased) || 0) + ((s.jobs && s.jobs.running) || 0);
+  el.innerHTML = head('Compute Network', 'Nodos, modelos y jobs reales del Controller. Solo lectura; la ejecución de modelos sigue deshabilitada.', '<button class="btn btn-outline" data-retry>Actualizar</button>') +
+    `<section class="grid kpis">${kpi('Nodos online', n(s.nodes && s.nodes.online), 'device', `${n(s.nodes && s.nodes.total)} registrados`)}${kpi('Modelos aprobados', n(s.models && s.models.approved), 'cube', `${n(s.models && s.models.total)} en catálogo`)}${kpi('Jobs en cola', n(s.jobs && s.jobs.queued), 'pulse', `${n(s.jobs && s.jobs.total)} registrados`)}${kpi('Leases activos', n(activeLeases), 'shield', `${n(s.credentials && s.credentials.active)} credenciales`)}</section>
+    <section class="panel"><h3>Estado de la cola</h3><p>${jobsEnabled ? B('Jobs habilitados', 'ok') : B('Fail-closed', 'warn')} ${s.ok ? B('Resumen disponible', 'ok') : B('Resumen no disponible', 'warn')}</p><p class="muted">Los jobs solo se asignan a nodos aprobados, online, con runtime compatible y VRAM suficiente. La lista administrativa no expone prompts ni resultados.</p></section>
+    <section class="panel"><h3>Nodos</h3>${table(['Nodo / ID', 'Estado', 'Runtime / VRAM', 'Último heartbeat'], nodeRows)}</section>
+    <section class="panel"><h3>Modelos</h3>${table(['Modelo', 'Estado', 'Runtime', 'VRAM mínima', 'Licencia'], modelRows)}</section>
+    <section class="panel"><h3>Jobs</h3>${table(['Job', 'Modelo', 'Estado', 'Intentos', 'Nodo', 'Error', 'Creado'], jobRows)}</section>`;
 };
 V.modelos = async el => {
   const d = await api('models');
