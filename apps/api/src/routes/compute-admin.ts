@@ -4,7 +4,13 @@ import { requireAuth, requireAdmin, requirePermission, type Authed } from "../mi
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { getPg, isPostgresRuntime, state } from "../lib/state.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
-import { computeArtifactsEnabled, computeHeartbeatOnlineWindowMs, computeJobsEnabled } from "../lib/compute-flags.ts";
+import {
+  computeArtifactsEnabled,
+  computeFreeQuotaEnabled,
+  computeHeartbeatOnlineWindowMs,
+  computeJobsEnabled,
+} from "../lib/compute-flags.ts";
+import { computeFreeQuotaPolicy } from "../lib/compute-free-quotas.ts";
 import {
   COMPUTE_JOB_STATUSES,
   cancelComputeJob,
@@ -216,6 +222,12 @@ computeAdmin.get("/summary", async (c) => {
     const artifactRows = isPostgresRuntime()
       ? (await getPg().query("SELECT status, COUNT(*) AS count FROM compute_artifacts GROUP BY status")).rows
       : state.sqlite.prepare("SELECT status, COUNT(*) AS count FROM compute_artifacts GROUP BY status").all();
+    const quotaReservationRows = isPostgresRuntime()
+      ? (await getPg().query("SELECT status, COUNT(*) AS count FROM compute_free_quota_reservations GROUP BY status")).rows
+      : state.sqlite.prepare("SELECT status, COUNT(*) AS count FROM compute_free_quota_reservations GROUP BY status").all();
+    const quotaBucketRows = isPostgresRuntime()
+      ? (await getPg().query("SELECT window_kind, COUNT(*) AS count FROM compute_free_quota_buckets GROUP BY window_kind")).rows
+      : state.sqlite.prepare("SELECT window_kind, COUNT(*) AS count FROM compute_free_quota_buckets GROUP BY window_kind").all();
     const activeCredentials = isPostgresRuntime()
       ? Number((await getPg().query(
           "SELECT COUNT(*) AS count FROM compute_node_credentials WHERE status='active' AND expires_at_ms>$1",
@@ -259,6 +271,19 @@ computeAdmin.get("/summary", async (c) => {
       artifacts[String(row.status)] = Number(row.count);
       artifacts.total += Number(row.count);
     }
+    const quotaReservations: Record<string, number> = {
+      reserved: 0, settled: 0, released: 0, outcome_unknown: 0, total: 0,
+    };
+    for (const row of quotaReservationRows as any[]) {
+      quotaReservations[String(row.status)] = Number(row.count);
+      quotaReservations.total += Number(row.count);
+    }
+    const quotaBuckets: Record<string, number> = { daily: 0, monthly: 0, total: 0 };
+    for (const row of quotaBucketRows as any[]) {
+      quotaBuckets[String(row.window_kind)] = Number(row.count);
+      quotaBuckets.total += Number(row.count);
+    }
+    const quotaPolicy = computeFreeQuotaPolicy();
     return c.json({
       ok: true,
       generatedAtMs: now,
@@ -268,6 +293,14 @@ computeAdmin.get("/summary", async (c) => {
       models,
       jobs: { ...jobs, jobsEnabled: computeJobsEnabled() },
       artifacts: { ...artifacts, artifactsEnabled: computeArtifactsEnabled() },
+      quota: {
+        enabled: computeFreeQuotaEnabled(),
+        policyConfigured: quotaPolicy !== null,
+        dailyJobs: quotaPolicy?.dailyJobs ?? null,
+        monthlyJobs: quotaPolicy?.monthlyJobs ?? null,
+        reservations: quotaReservations,
+        buckets: quotaBuckets,
+      },
     });
   } catch {
     return error(c, 503, "compute_admin_summary_unavailable");

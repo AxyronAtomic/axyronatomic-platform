@@ -1528,6 +1528,49 @@ CREATE INDEX IF NOT EXISTS compute_artifacts_model_status_idx
 CREATE INDEX IF NOT EXISTS compute_artifacts_status_idx
   ON compute_artifacts(status, updated_at_ms DESC);
 `) },
+  { id: "0063_compute_free_quota", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS compute_free_quota_buckets (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  window_kind TEXT NOT NULL CHECK (window_kind IN ('daily','monthly')),
+  window_start_ms INTEGER NOT NULL,
+  window_end_ms INTEGER NOT NULL,
+  max_jobs INTEGER NOT NULL CHECK (max_jobs > 0),
+  used_jobs INTEGER NOT NULL DEFAULT 0 CHECK (used_jobs >= 0),
+  reserved_jobs INTEGER NOT NULL DEFAULT 0 CHECK (reserved_jobs >= 0),
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  UNIQUE (user_id, window_kind, window_start_ms),
+  CHECK (window_end_ms > window_start_ms),
+  CHECK (used_jobs + reserved_jobs <= max_jobs)
+);
+CREATE INDEX IF NOT EXISTS compute_free_quota_buckets_user_window_idx
+  ON compute_free_quota_buckets(user_id, window_kind, window_start_ms DESC);
+CREATE INDEX IF NOT EXISTS compute_free_quota_buckets_window_idx
+  ON compute_free_quota_buckets(window_kind, window_start_ms DESC);
+CREATE TABLE IF NOT EXISTS compute_free_quota_reservations (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  job_id TEXT NOT NULL UNIQUE REFERENCES compute_jobs(id) ON DELETE CASCADE,
+  idempotency_key TEXT,
+  status TEXT NOT NULL CHECK (status IN ('reserved','settled','released','outcome_unknown')),
+  expires_at_ms INTEGER NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  UNIQUE (user_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS compute_free_quota_reservations_user_status_idx
+  ON compute_free_quota_reservations(user_id, status, expires_at_ms);
+CREATE INDEX IF NOT EXISTS compute_free_quota_reservations_status_idx
+  ON compute_free_quota_reservations(status, expires_at_ms);
+CREATE TABLE IF NOT EXISTS compute_free_quota_reservation_buckets (
+  reservation_id TEXT NOT NULL REFERENCES compute_free_quota_reservations(id) ON DELETE CASCADE,
+  bucket_id TEXT NOT NULL REFERENCES compute_free_quota_buckets(id) ON DELETE RESTRICT,
+  PRIMARY KEY (reservation_id, bucket_id)
+);
+CREATE INDEX IF NOT EXISTS compute_free_quota_reservation_buckets_bucket_idx
+  ON compute_free_quota_reservation_buckets(bucket_id);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

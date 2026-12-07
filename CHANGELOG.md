@@ -11,6 +11,20 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Se conserva la política vigente de GPU.ai y las autorizaciones independientes de entrenamiento, evaluación y publicación.
 - La documentación técnica de inferencia refleja el fencing de claim token en las transacciones de settlement/release; la matriz end-to-end sigue pendiente de ejecución.
 
+## Carrera 5 — Cuotas Free diarias y mensuales (corte parcial, 2026-12-07)
+
+- Se añadió la migración dual `0063_compute_free_quota` (PostgreSQL + espejo SQLite) con buckets por usuario/ventana, reservas por job y relación reserva–bucket.
+- La cuota Free se reserva en la misma transacción que crea el job. Si la reserva falla, el job no se crea.
+- Se aplican ventanas UTC diaria y mensual y se consume la que se agote primero.
+- La reserva se libera en fallo terminal, cancelación o expiración; se liquida solo cuando el job termina `succeeded`.
+- La idempotencia del enqueue no consume una segunda reserva.
+- Los límites se leen solo de `AXYRON_COMPUTE_FREE_DAILY_JOBS` y `AXYRON_COMPUTE_FREE_MONTHLY_JOBS`. Si faltan o son inválidos, el enqueue falla cerrado; no hay cifras por defecto.
+- Se añadieron `POST /api/compute/jobs`, `GET /api/compute/jobs/quota` y `GET /api/compute/jobs/:id` para usuarios autenticados, detrás de `AXYRON_COMPUTE_USER_JOBS_ENABLED` y `AXYRON_COMPUTE_FREE_QUOTA_ENABLED`.
+- El plan se resuelve desde `subscriptions`; no se creó un segundo modelo de suscripción, facturación o créditos. Los planes no Free se rechazan explícitamente hasta definir la política comercial.
+- El enqueue administrativo no consume cuotas Free.
+- El resumen administrativo y los paneles Compute muestran el estado de las cuotas y conteos reales de reservas.
+- Verificación ejecutada: typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web` OK; build web OK; suite completa de API 213 pasan, 0 fallan, 2 omitidas; prueba nueva de cuotas Free OK; migración `0063` validada en PostgreSQL real dentro de una transacción con `ROLLBACK`. El proxy TCP temporal se eliminó. No hay frontend de usuario, Compute Credits, política de planes pagados ni ejecución real.
+
 ## Carrera 4B — Manifiestos de artefacto y compuerta de scheduler (corte parcial, 2026-12-07)
 
 - Se añadió la migración dual `0062_compute_artifacts` (PostgreSQL + espejo SQLite) con `compute_artifacts`.

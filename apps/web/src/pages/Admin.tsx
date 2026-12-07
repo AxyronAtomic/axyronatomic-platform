@@ -629,6 +629,7 @@ export function Admin() {
               <article><span>LEASES ACTIVOS</span><strong>{(computeSummary.jobs?.leased ?? 0) + (computeSummary.jobs?.running ?? 0)}</strong><small>{computeSummary.credentials?.active ?? 0} credenciales activas</small></article>
               <article><span>ARTEFACTOS VERIFICADOS</span><strong>{computeSummary.artifacts?.verified ?? 0}</strong><small>{computeSummary.artifacts?.total ?? 0} manifiestos · {computeSummary.artifacts?.artifactsEnabled ? "habilitado" : "fail-closed"}</small></article>
             </div>
+            <p className="muted">Cuotas Free: {computeSummary.quota?.enabled ? "habilitadas" : "fail-closed"} · {computeSummary.quota?.reservations?.reserved ?? 0} reservas activas · {computeSummary.quota?.reservations?.settled ?? 0} liquidadas · {computeSummary.quota?.reservations?.released ?? 0} liberadas.</p>
             <details open>
               <summary>Nodos ({computeNodes.length})</summary>
               {computeNodes.length ? <div className="admin-worker-list">{computeNodes.map((node:any) => <div key={node.id}><strong>{node.ownerEmail || node.id}</strong><span>{node.status} · {node.online ? "ONLINE" : "OFFLINE"}</span><small>{node.capabilities ? `${node.capabilities.runtimes?.join(", ") || "sin runtime"} · ${node.capabilities.vramTotalMb ?? 0} MB VRAM` : "sin capacidades reportadas"} · heartbeat {formatAdminDate(node.lastHeartbeatAtMs)}</small></div>)}</div> : <p className="muted">No hay nodos registrados.</p>}

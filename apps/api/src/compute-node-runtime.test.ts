@@ -29,6 +29,10 @@ process.env.AXYRON_COMPUTE_WORKER_API_ENABLED = "true";
 process.env.AXYRON_COMPUTE_MODEL_REGISTRY_ENABLED = "true";
 process.env.AXYRON_COMPUTE_JOBS_ENABLED = "true";
 process.env.AXYRON_COMPUTE_ARTIFACTS_ENABLED = "true";
+process.env.AXYRON_COMPUTE_USER_JOBS_ENABLED = "true";
+process.env.AXYRON_COMPUTE_FREE_QUOTA_ENABLED = "true";
+process.env.AXYRON_COMPUTE_FREE_DAILY_JOBS = "2";
+process.env.AXYRON_COMPUTE_FREE_MONTHLY_JOBS = "3";
 process.env.AXYRON_COMPUTE_CREDENTIAL_TTL_DAYS = "30";
 process.env.AXYRON_COMPUTE_LEASE_TTL_SECONDS = "30";
 
@@ -677,4 +681,169 @@ test("job scheduler leases with fencing, requeues expired leases and cancels saf
   } finally {
     process.env.AXYRON_COMPUTE_JOBS_ENABLED = "true";
   }
+});
+
+test("free plan quotas gate user enqueue and release on cancellation", async () => {
+  const admin = await adminUser();
+  const user = await authenticatedUser("quota");
+  const modelId = "quota-model";
+
+  const createdModel = await app.request("/api/admin/compute/models", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({
+      id: modelId,
+      name: "Quota Model",
+      version: "1.0.0",
+      license: "Apache-2.0",
+      licenseUrl: "https://example.com/license",
+      capabilities: ["chat"],
+      runtime: "llama.cpp",
+    }),
+  });
+  assert.equal(createdModel.status, 201);
+  const approvedModel = await app.request(`/api/admin/compute/models/${modelId}`, {
+    method: "PATCH",
+    headers: admin.headers,
+    body: JSON.stringify({
+      status: "approved",
+      licenseVerified: true,
+      licenseEvidence: "Reviewed license for Free quota test.",
+      artifactSha256: "e".repeat(64),
+      sizeBytes: 2_000_000,
+      contextLength: 4096,
+      minVramMb: 1024,
+      runtime: "llama.cpp",
+      capabilities: ["chat"],
+      reason: "approved for quota test",
+    }),
+  });
+  assert.equal(approvedModel.status, 200);
+  const artifactResponse = await app.request(`/api/admin/compute/models/${modelId}/artifacts`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({
+      artifactSha256: "e".repeat(64),
+      sizeBytes: 2_000_000,
+      storageKey: "s3://axyron-models/quota-model-1.0.0.gguf",
+    }),
+  });
+  assert.equal(artifactResponse.status, 201);
+  const artifactBody = await artifactResponse.json();
+  const verifyResponse = await app.request(`/api/admin/compute/artifacts/${artifactBody.artifact.id}/verify`, {
+    method: "POST",
+    headers: admin.headers,
+  });
+  assert.equal(verifyResponse.status, 200);
+
+  const quota = (who: { headers: Record<string, string> }) =>
+    app.request("/api/compute/jobs/quota", { headers: who.headers });
+  const enqueueAs = (who: { headers: Record<string, string> }, body: Record<string, unknown>) =>
+    app.request("/api/compute/jobs", {
+      method: "POST",
+      headers: who.headers,
+      body: JSON.stringify(body),
+    });
+
+  const initial = await quota(user);
+  assert.equal(initial.status, 200);
+  const initialBody = await initial.json();
+  assert.equal(initialBody.plan, "free");
+  assert.equal(initialBody.quota.enabled, true);
+  assert.equal(initialBody.quota.daily.limit, 2);
+  assert.equal(initialBody.quota.monthly.limit, 3);
+  assert.equal(initialBody.quota.daily.remaining, 2);
+  assert.equal(initialBody.quota.monthly.remaining, 3);
+
+  const idempotentBody = { modelId, request: { prompt: "quota" }, idempotencyKey: "quota-idem" };
+  const first = await enqueueAs(user, idempotentBody);
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+  const replay = await enqueueAs(user, idempotentBody);
+  assert.equal(replay.status, 200);
+  const replayBody = await replay.json();
+  assert.equal(replayBody.idempotent, true);
+  assert.equal(replayBody.job.id, firstBody.job.id);
+
+  const second = await enqueueAs(user, { modelId, request: { prompt: "quota-2" } });
+  assert.equal(second.status, 201);
+  const secondBody = await second.json();
+
+  const blocked = await enqueueAs(user, { modelId, request: { prompt: "quota-3" } });
+  assert.equal(blocked.status, 429);
+  const blockedBody = await blocked.json();
+  assert.equal(blockedBody.error, "compute_free_quota_exceeded");
+  assert.equal(blockedBody.window, "daily");
+
+  const exhausted = await quota(user);
+  const exhaustedBody = await exhausted.json();
+  assert.equal(exhaustedBody.quota.exhausted, true);
+  assert.equal(exhaustedBody.quota.exhaustedWindow, "daily");
+  assert.equal(exhaustedBody.quota.daily.reserved, 2);
+  assert.equal(exhaustedBody.quota.daily.remaining, 0);
+  assert.equal(exhaustedBody.quota.monthly.reserved, 2);
+  assert.equal(exhaustedBody.quota.monthly.remaining, 1);
+
+  const cancelled = await app.request(`/api/admin/compute/jobs/${firstBody.job.id}/cancel`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ reason: "quota release test" }),
+  });
+  assert.equal(cancelled.status, 200);
+
+  const afterRelease = await quota(user);
+  const afterReleaseBody = await afterRelease.json();
+  assert.equal(afterReleaseBody.quota.daily.reserved, 1);
+  assert.equal(afterReleaseBody.quota.daily.remaining, 1);
+  assert.equal(afterReleaseBody.quota.exhausted, false);
+
+  const third = await enqueueAs(user, { modelId, request: { prompt: "quota-3" } });
+  assert.equal(third.status, 201);
+  const thirdBody = await third.json();
+
+  process.env.AXYRON_COMPUTE_FREE_DAILY_JOBS = "5";
+  process.env.AXYRON_COMPUTE_FREE_MONTHLY_JOBS = "2";
+  try {
+    const monthlyUser = await authenticatedUser("quota-monthly");
+    const monthlyFirst = await enqueueAs(monthlyUser, { modelId, request: { prompt: "monthly-1" } });
+    assert.equal(monthlyFirst.status, 201);
+    const monthlySecond = await enqueueAs(monthlyUser, { modelId, request: { prompt: "monthly-2" } });
+    assert.equal(monthlySecond.status, 201);
+    const monthlyBlocked = await enqueueAs(monthlyUser, { modelId, request: { prompt: "monthly-3" } });
+    assert.equal(monthlyBlocked.status, 429);
+    const monthlyBlockedBody = await monthlyBlocked.json();
+    assert.equal(monthlyBlockedBody.error, "compute_free_quota_exceeded");
+    assert.equal(monthlyBlockedBody.window, "monthly");
+    const monthlyStatus = await (await quota(monthlyUser)).json();
+    assert.equal(monthlyStatus.quota.daily.reserved, 2);
+    assert.equal(monthlyStatus.quota.monthly.reserved, 2);
+    assert.equal(monthlyStatus.quota.exhaustedWindow, "monthly");
+  } finally {
+    process.env.AXYRON_COMPUTE_FREE_DAILY_JOBS = "2";
+    process.env.AXYRON_COMPUTE_FREE_MONTHLY_JOBS = "3";
+  }
+
+  process.env.AXYRON_COMPUTE_FREE_QUOTA_ENABLED = "false";
+  try {
+    const disabledUser = await authenticatedUser("quota-disabled");
+    const disabledStatus = await (await quota(disabledUser)).json();
+    assert.equal(disabledStatus.quota.enabled, false);
+    assert.equal(disabledStatus.quota.daily, null);
+    const disabledEnqueue = await enqueueAs(disabledUser, { modelId, request: { prompt: "disabled" } });
+    assert.equal(disabledEnqueue.status, 503);
+    assert.equal((await disabledEnqueue.json()).error, "compute_free_quota_disabled");
+  } finally {
+    process.env.AXYRON_COMPUTE_FREE_QUOTA_ENABLED = "true";
+  }
+
+  const ownJob = await app.request(`/api/compute/jobs/${secondBody.job.id}`, { headers: user.headers });
+  assert.equal(ownJob.status, 200);
+  const ownJobBody = await ownJob.json();
+  assert.equal(ownJobBody.job.userId, user.userId);
+  assert.equal("request" in ownJobBody.job, false);
+  assert.equal("result" in ownJobBody.job, false);
+
+  const otherUser = await authenticatedUser("quota-other");
+  const foreignJob = await app.request(`/api/compute/jobs/${thirdBody.job.id}`, { headers: otherUser.headers });
+  assert.equal(foreignJob.status, 404);
 });

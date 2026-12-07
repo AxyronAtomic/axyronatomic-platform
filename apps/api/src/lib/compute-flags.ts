@@ -39,6 +39,24 @@ export function computeArtifactsEnabled(): boolean {
   return computeEnabled() && truthy(process.env.AXYRON_COMPUTE_ARTIFACTS_ENABLED);
 }
 
+/**
+ * User-facing job enqueue. Disabled by default and separate from the admin
+ * enqueue path. A user job is only accepted when the Free quota policy is
+ * configured; there is no implicit fallback to paid execution.
+ */
+export function computeUserJobsEnabled(): boolean {
+  return computeEnabled() && truthy(process.env.AXYRON_COMPUTE_USER_JOBS_ENABLED);
+}
+
+/**
+ * Free-plan daily/monthly quotas. Disabled by default. Limits are read from
+ * AXYRON_COMPUTE_FREE_DAILY_JOBS and AXYRON_COMPUTE_FREE_MONTHLY_JOBS; there
+ * are no invented defaults.
+ */
+export function computeFreeQuotaEnabled(): boolean {
+  return computeEnabled() && truthy(process.env.AXYRON_COMPUTE_FREE_QUOTA_ENABLED);
+}
+
 export function computeHeartbeatOnlineWindowMs(): number {
   return 2 * 60_000;
 }

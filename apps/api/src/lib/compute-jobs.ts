@@ -2,6 +2,17 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { getPg, isPostgresRuntime, state } from "./state.ts";
 import { computeArtifactsEnabled, computeHeartbeatOnlineWindowMs, computeLeaseTtlMs } from "./compute-flags.ts";
 import { parseJson } from "./compute-models.ts";
+import {
+  ComputeFreeQuotaError,
+  releaseComputeFreeQuotaForJobPg,
+  releaseComputeFreeQuotaForJobSqlite,
+  reserveComputeFreeQuotaPg,
+  reserveComputeFreeQuotaSqlite,
+  settleComputeFreeQuotaForJobPg,
+  settleComputeFreeQuotaForJobSqlite,
+  type ComputeFreeQuotaPolicy,
+  type ComputeQuotaWindowKind,
+} from "./compute-free-quotas.ts";
 
 export const COMPUTE_JOB_STATUSES = new Set([
   "queued",
@@ -38,6 +49,8 @@ export type ComputeJobError =
   | "model_runtime_unavailable"
   | "invalid_request"
   | "conflict"
+  | "quota_exceeded"
+  | "quota_unavailable"
   | "unavailable";
 
 function nowMs(): number {
@@ -244,9 +257,11 @@ export async function createComputeJob(input: {
   idempotencyKey?: string | null;
   priority?: number;
   maxAttempts?: number;
+  /** When present, the Free quota is reserved in the same transaction as the job. */
+  freeQuota?: ComputeFreeQuotaPolicy | null;
 }): Promise<
   | { ok: true; job: ComputeJobView; idempotent: boolean }
-  | { ok: false; error: ComputeJobError }
+  | { ok: false; error: ComputeJobError; window?: ComputeQuotaWindowKind }
 > {
   const requestJson = JSON.stringify(input.request);
   const requestBytes = Buffer.byteLength(requestJson, "utf8");
@@ -311,6 +326,15 @@ export async function createComputeJob(input: {
           }
           return { ok: false, error: "conflict" };
         }
+        if (input.freeQuota) {
+          await reserveComputeFreeQuotaPg(client, {
+            userId: input.userId,
+            jobId: id,
+            idempotencyKey,
+            policy: input.freeQuota,
+            now,
+          });
+        }
         await insertJobEventPg(client, event);
         await client.query("COMMIT");
       } catch (error) {
@@ -325,10 +349,24 @@ export async function createComputeJob(input: {
           `INSERT INTO compute_jobs(id,user_id,model_id,status,priority,request_json,request_bytes,idempotency_key,max_attempts,created_at_ms,updated_at_ms)
            VALUES(?,?,?,'queued',?,?,?,?,?,?,?)`,
         ).run(id, input.userId, input.modelId, priority, requestJson, requestBytes, idempotencyKey, maxAttempts, now, now);
+        if (input.freeQuota) {
+          reserveComputeFreeQuotaSqlite(state.sqlite, {
+            userId: input.userId,
+            jobId: id,
+            idempotencyKey,
+            policy: input.freeQuota,
+            now,
+          });
+        }
         insertJobEventSqlite(event);
       }).immediate();
     }
   } catch (error: any) {
+    if (error instanceof ComputeFreeQuotaError) {
+      return error.code === "free_quota_exceeded"
+        ? { ok: false, error: "quota_exceeded", window: error.window ?? undefined }
+        : { ok: false, error: "quota_unavailable" };
+    }
     if (idempotencyKey && (error?.code === "23505" || /UNIQUE constraint failed/.test(String(error?.message)))) {
       const existingId = await findJobIdByIdempotency(input.userId, idempotencyKey).catch(() => null);
       if (existingId) {
@@ -382,6 +420,7 @@ export async function reapExpiredComputeJobs(now = nowMs()): Promise<number> {
               [now, row.id],
             );
             await insertJobEventPg(client, { jobId: row.id, actorUserId: null, nodeId: null, eventType: "expired", reason: "lease_expired", metadata: { requeued: false, previousStatus: row.status, attempts }, now });
+            await releaseComputeFreeQuotaForJobPg(client, row.id, now);
           }
         }
         await client.query("COMMIT");
@@ -417,6 +456,7 @@ export async function reapExpiredComputeJobs(now = nowMs()): Promise<number> {
              WHERE id=?`,
           ).run(now, now, row.id);
           insertJobEventSqlite({ jobId: row.id, actorUserId: null, nodeId: null, eventType: "expired", reason: "lease_expired", metadata: { requeued: false, previousStatus: row.status, attempts }, now });
+          releaseComputeFreeQuotaForJobSqlite(state.sqlite, row.id, now);
         }
       }
       return rows.length;
@@ -671,6 +711,7 @@ export async function completeComputeJob(input: {
           [resultJson, resultBytes, now, input.jobId],
         );
         await insertJobEventPg(client, { jobId: input.jobId, actorUserId: null, nodeId: input.nodeId, eventType: "succeeded", reason: null, metadata: { fencingToken: input.fencingToken, resultBytes, metrics }, now });
+        await settleComputeFreeQuotaForJobPg(client, input.jobId, now);
         await client.query("COMMIT");
         return { ok: true, idempotent: false, completedAtMs: now };
       } catch (error) {
@@ -697,6 +738,7 @@ export async function completeComputeJob(input: {
          WHERE id=?`,
       ).run(resultJson, resultBytes, now, now, input.jobId);
       insertJobEventSqlite({ jobId: input.jobId, actorUserId: null, nodeId: input.nodeId, eventType: "succeeded", reason: null, metadata: { fencingToken: input.fencingToken, resultBytes, metrics }, now });
+      settleComputeFreeQuotaForJobSqlite(state.sqlite, input.jobId, now);
       return { ok: true as const, idempotent: false, completedAtMs: now };
     }).immediate();
   } catch {
@@ -770,6 +812,7 @@ export async function failComputeJob(input: {
           [now, errorCode, errorMessage, input.jobId],
         );
         await insertJobEventPg(client, { jobId: input.jobId, actorUserId: null, nodeId: input.nodeId, eventType: "failed", reason: errorCode, metadata: { fencingToken: input.fencingToken, retryable: false, attempts: Number(row.attempts) }, now });
+        await releaseComputeFreeQuotaForJobPg(client, input.jobId, now);
         await client.query("COMMIT");
         return { ok: true, status: "failed", retryable: false };
       } catch (error) {
@@ -805,6 +848,7 @@ export async function failComputeJob(input: {
          WHERE id=?`,
       ).run(now, now, errorCode, errorMessage, input.jobId);
       insertJobEventSqlite({ jobId: input.jobId, actorUserId: null, nodeId: input.nodeId, eventType: "failed", reason: errorCode, metadata: { fencingToken: input.fencingToken, retryable: false, attempts: Number(row.attempts) }, now });
+      releaseComputeFreeQuotaForJobSqlite(state.sqlite, input.jobId, now);
       return { ok: true as const, status: "failed", retryable: false };
     }).immediate();
   } catch {
@@ -845,6 +889,7 @@ export async function cancelComputeJob(input: {
           [now, reason, input.jobId],
         );
         await insertJobEventPg(client, { jobId: input.jobId, actorUserId: input.actorUserId, nodeId: row.assigned_node_id ?? null, eventType: "cancelled", reason, metadata: { previousStatus: row.status }, now });
+        await releaseComputeFreeQuotaForJobPg(client, input.jobId, now);
         await client.query("COMMIT");
         return { ok: true, idempotent: false };
       } catch (error) {
@@ -865,6 +910,7 @@ export async function cancelComputeJob(input: {
          WHERE id=?`,
       ).run(now, now, reason, input.jobId);
       insertJobEventSqlite({ jobId: input.jobId, actorUserId: input.actorUserId, nodeId: row.assigned_node_id ?? null, eventType: "cancelled", reason, metadata: { previousStatus: row.status }, now });
+      releaseComputeFreeQuotaForJobSqlite(state.sqlite, input.jobId, now);
       return { ok: true as const, idempotent: false };
     }).immediate();
   } catch {

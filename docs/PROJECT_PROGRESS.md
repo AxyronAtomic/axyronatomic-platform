@@ -1485,3 +1485,13 @@ Estado de esta unidad: **inspección estática de los esquemas aprobada; estado 
 - Se especifican contratos y entidades objetivo como diseño, no como migraciones, endpoints o funciones ya implementadas.
 - No se modificó código de aplicación, esquemas, migraciones, frontend, configuración de Railway ni AXYRON-Cyber-Core. No se ejecutaron pruebas, builds, typechecks, CI/Actions ni despliegues.
 - **Estado:** documentación arquitectónica inicial publicada. Las ocho carreras de implementación siguen pendientes; progreso funcional sin incremento.
+
+## AXYRON COMPUTE — Carrera 5: cuotas Free diarias y mensuales — 2026-12-07
+
+- Se añadió la migración dual `0063_compute_free_quota` con buckets por usuario y ventana UTC, reservas por job y relación reserva–bucket.
+- La cuota se reserva en la misma transacción que crea el job y se libera en fallo terminal, cancelación o expiración; solo se liquida en `succeeded`.
+- Los límites no tienen valores por defecto: se leen de `AXYRON_COMPUTE_FREE_DAILY_JOBS` y `AXYRON_COMPUTE_FREE_MONTHLY_JOBS` y fallan cerrados si faltan o son inválidos.
+- Se añadieron `POST /api/compute/jobs`, `GET /api/compute/jobs/quota` y `GET /api/compute/jobs/:id` detrás de flags, sin duplicar auth ni suscripciones.
+- Los planes no Free se rechazan explícitamente hasta definir la política comercial y Compute Credits.
+- Verificación: typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web`; build web; suite API 213 pasan, 0 fallan, 2 omitidas; migración validada en PostgreSQL real con `ROLLBACK`.
+- **Limitación:** no hay frontend de usuario, Compute Credits, cancelación de usuario ni ejecución real. El despliegue y la activación comercial quedan pendientes.
