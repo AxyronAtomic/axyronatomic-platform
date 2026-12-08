@@ -16,6 +16,8 @@ import { computeWorker } from "./routes/compute-worker.ts";
 import { computeModels } from "./routes/compute-models.ts";
 import { computeUserJobs } from "./routes/compute-jobs-user.ts";
 import { computeAdmin } from "./routes/compute-admin.ts";
+import { computeCreditsAdmin } from "./routes/compute-credits-admin.ts";
+import { computeCreditsUser } from "./routes/compute-credits-user.ts";
 import { openApiLite } from "./openapi.ts";
 import { system } from "./routes/system.ts";
 import { aeeContracts } from "./routes/aee-contracts.ts";
@@ -279,6 +281,10 @@ app.route("/api/admin/support", adminSupport);
 app.route("/api/support", support);
 app.route("/api/chat", chat);
 app.route("/api/inference", inference);
+// Register the more specific rewards mount first. computeAdmin uses a catch-all
+// middleware on /api/admin/compute; reversing this order would run both audit
+// middlewares for reward requests.
+app.route("/api/admin/compute/rewards", computeCreditsAdmin);
 app.route("/api/admin/compute", computeAdmin);
 app.route("/api/admin", admin);
 app.route("/api/admin/gpu-bridge", gpuBridge);
@@ -288,5 +294,6 @@ app.route("/api/compute/nodes", computeNodes);
 app.route("/api/compute/worker", computeWorker);
 app.route("/api/compute/models", computeModels);
 app.route("/api/compute/jobs", computeUserJobs);
+app.route("/api/compute/credits", computeCreditsUser);
 app.route("/api/webhooks", webhooks);
 app.notFound((c) => c.json({ ok: false, error: "not_found", ...(c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {}) }, 404));

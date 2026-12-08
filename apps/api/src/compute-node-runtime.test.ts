@@ -33,6 +33,7 @@ process.env.AXYRON_COMPUTE_USER_JOBS_ENABLED = "true";
 process.env.AXYRON_COMPUTE_FREE_QUOTA_ENABLED = "true";
 process.env.AXYRON_COMPUTE_FREE_DAILY_JOBS = "2";
 process.env.AXYRON_COMPUTE_FREE_MONTHLY_JOBS = "3";
+process.env.AXYRON_COMPUTE_CREDITS_ENABLED = "true";
 process.env.AXYRON_COMPUTE_CREDENTIAL_TTL_DAYS = "30";
 process.env.AXYRON_COMPUTE_LEASE_TTL_SECONDS = "30";
 
@@ -846,4 +847,274 @@ test("free plan quotas gate user enqueue and release on cancellation", async () 
   const otherUser = await authenticatedUser("quota-other");
   const foreignJob = await app.request(`/api/compute/jobs/${thirdBody.job.id}`, { headers: otherUser.headers });
   assert.equal(foreignJob.status, 404);
+});
+
+test("compute credits reward only succeeded jobs, settle once and reverse safely", async () => {
+  const { owner, admin, nodeId, token } = await approvedNode("credits-owner");
+  const workerHeaders = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+
+  const capabilities = await app.request("/api/compute/worker/capabilities", {
+    method: "POST",
+    headers: workerHeaders,
+    body: JSON.stringify({
+      agentVersion: "0.1.0",
+      os: "linux",
+      arch: "x64",
+      cpuCores: 8,
+      ramMb: 16384,
+      gpuCount: 1,
+      vramTotalMb: 24576,
+      runtimes: ["vllm"],
+      report: { gpus: [{ name: "Credits GPU", vramMb: 24576 }] },
+    }),
+  });
+  assert.equal(capabilities.status, 200);
+  const heartbeat = await app.request("/api/compute/worker/heartbeat", {
+    method: "POST",
+    headers: workerHeaders,
+    body: JSON.stringify({ agentVersion: "0.1.0", availableVramMb: 20000, activeJobs: 0, loadPct: 1, state: "idle" }),
+  });
+  assert.equal(heartbeat.status, 200);
+
+  const modelId = "credit-model";
+  const createdModel = await app.request("/api/admin/compute/models", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({
+      id: modelId,
+      name: "Credit Model",
+      version: "1.0.0",
+      license: "Apache-2.0",
+      licenseUrl: "https://example.com/license",
+      capabilities: ["chat"],
+      runtime: "vllm",
+    }),
+  });
+  assert.equal(createdModel.status, 201);
+  const approvedModel = await app.request(`/api/admin/compute/models/${modelId}`, {
+    method: "PATCH",
+    headers: admin.headers,
+    body: JSON.stringify({
+      status: "approved",
+      licenseVerified: true,
+      licenseEvidence: "Reviewed license for compute credit test.",
+      artifactSha256: "f".repeat(64),
+      sizeBytes: 2_000_000,
+      contextLength: 4096,
+      minVramMb: 8192,
+      runtime: "vllm",
+      capabilities: ["chat"],
+      reason: "approved for compute credits test",
+    }),
+  });
+  assert.equal(approvedModel.status, 200);
+  const artifactResponse = await app.request(`/api/admin/compute/models/${modelId}/artifacts`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({
+      artifactSha256: "f".repeat(64),
+      sizeBytes: 2_000_000,
+      storageKey: "s3://axyron-models/credit-model-1.0.0.gguf",
+    }),
+  });
+  assert.equal(artifactResponse.status, 201);
+  const artifactBody = await artifactResponse.json();
+  const verifyArtifact = await app.request(`/api/admin/compute/artifacts/${artifactBody.artifact.id}/verify`, {
+    method: "POST",
+    headers: admin.headers,
+  });
+  assert.equal(verifyArtifact.status, 200);
+
+  const enqueue = (prompt: string) => app.request("/api/admin/compute/jobs", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ modelId, request: { prompt } }),
+  });
+  const poll = () => app.request("/api/compute/worker/jobs/poll", { method: "POST", headers: workerHeaders });
+  const complete = async (jobId: string, leaseBody: any) => app.request(`/api/compute/worker/jobs/${jobId}/result`, {
+    method: "POST",
+    headers: {
+      ...workerHeaders,
+      "x-compute-lease-token": leaseBody.leaseToken,
+      "x-compute-fencing-token": String(leaseBody.fencingToken),
+    },
+    body: JSON.stringify({ result: { text: "ok" } }),
+  });
+  const succeed = async (prompt: string) => {
+    const queued = await enqueue(prompt);
+    assert.equal(queued.status, 201);
+    const jobId = (await queued.json()).job.id as string;
+    const leased = await poll();
+    assert.equal(leased.status, 200);
+    const leaseBody = await leased.json();
+    assert.equal(leaseBody.job.id, jobId);
+    const completed = await complete(jobId, leaseBody);
+    assert.equal(completed.status, 200);
+    return jobId;
+  };
+
+  const pending = await enqueue("not-finished");
+  assert.equal(pending.status, 201);
+  const pendingId = (await pending.json()).job.id as string;
+  const premature = await app.request("/api/admin/compute/rewards", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ jobId: pendingId, amount: 100, reason: "must be rejected" }),
+  });
+  assert.equal(premature.status, 409);
+  assert.equal((await premature.json()).error, "compute_reward_job_not_verified");
+  const cancelledPending = await app.request(`/api/admin/compute/jobs/${pendingId}/cancel`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ reason: "premature reward cleanup" }),
+  });
+  assert.equal(cancelledPending.status, 200);
+
+  const firstJobId = await succeed("credit-one");
+  const firstRewardBody = { jobId: firstJobId, amount: 100, reason: "verified compute reward", idempotencyKey: "credit-reward-1" };
+  const firstRewardResponse = await app.request("/api/admin/compute/rewards", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify(firstRewardBody),
+  });
+  assert.equal(firstRewardResponse.status, 201);
+  const firstReward = (await firstRewardResponse.json()).reward;
+  assert.equal(firstReward.status, "pending");
+  assert.equal(firstReward.amount, 100);
+  assert.equal(firstReward.userId, owner.userId);
+  assert.equal(firstReward.nodeId, nodeId);
+
+  const replayReward = await app.request("/api/admin/compute/rewards", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify(firstRewardBody),
+  });
+  assert.equal(replayReward.status, 200);
+  const replayRewardBody = await replayReward.json();
+  assert.equal(replayRewardBody.idempotent, true);
+  assert.equal(replayRewardBody.reward.id, firstReward.id);
+
+  const conflictingReward = await app.request("/api/admin/compute/rewards", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ jobId: firstJobId, amount: 101, reason: "different payload" }),
+  });
+  assert.equal(conflictingReward.status, 409);
+  assert.equal((await conflictingReward.json()).error, "compute_reward_conflict");
+
+  const pendingList = await app.request("/api/admin/compute/rewards?status=pending", { headers: admin.headers });
+  assert.equal(pendingList.status, 200);
+  const pendingListBody = await pendingList.json();
+  assert.ok(pendingListBody.rewards.some((reward: any) => reward.id === firstReward.id));
+
+  const creditedResponse = await app.request(`/api/admin/compute/rewards/${firstReward.id}/credit`, {
+    method: "POST",
+    headers: admin.headers,
+  });
+  assert.equal(creditedResponse.status, 200);
+  const credited = (await creditedResponse.json()).reward;
+  assert.equal(credited.status, "credited");
+  const replayCredit = await app.request(`/api/admin/compute/rewards/${firstReward.id}/credit`, {
+    method: "POST",
+    headers: admin.headers,
+  });
+  assert.equal(replayCredit.status, 200);
+  assert.equal((await replayCredit.json()).idempotent, true);
+
+  const ownerCredits = await app.request("/api/compute/credits", { headers: owner.headers });
+  assert.equal(ownerCredits.status, 200);
+  const ownerCreditsBody = await ownerCredits.json();
+  assert.equal(ownerCreditsBody.credits.balance, 100);
+  assert.equal(ownerCreditsBody.credits.ledger.length, 1);
+  assert.equal(ownerCreditsBody.credits.ledger[0].entryType, "reward");
+  assert.equal(ownerCreditsBody.credits.ledger[0].amount, 100);
+  assert.equal("createdByUserId" in ownerCreditsBody.credits.rewards[0], false);
+  assert.equal("reviewedByUserId" in ownerCreditsBody.credits.rewards[0], false);
+  assert.equal("jobId" in ownerCreditsBody.credits.rewards[0], false);
+  assert.equal("nodeId" in ownerCreditsBody.credits.rewards[0], false);
+  assert.equal("jobId" in ownerCreditsBody.credits.ledger[0], false);
+  assert.equal("nodeId" in ownerCreditsBody.credits.ledger[0], false);
+
+  const summaryAfterCredit = await app.request("/api/admin/compute/summary", { headers: admin.headers });
+  assert.equal(summaryAfterCredit.status, 200);
+  const summaryAfterCreditBody = await summaryAfterCredit.json();
+  assert.equal(summaryAfterCreditBody.credits.enabled, true);
+  assert.equal(summaryAfterCreditBody.credits.rewards.credited.count, 1);
+  assert.equal(summaryAfterCreditBody.credits.accounts.totalBalance, 100);
+  assert.equal(summaryAfterCreditBody.credits.ledger.reward.count, 1);
+
+  const reversedResponse = await app.request(`/api/admin/compute/rewards/${firstReward.id}/reverse`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ reason: "fraudulent result" }),
+  });
+  assert.equal(reversedResponse.status, 200);
+  assert.equal((await reversedResponse.json()).reward.status, "reversed");
+  const replayReverse = await app.request(`/api/admin/compute/rewards/${firstReward.id}/reverse`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ reason: "fraudulent result" }),
+  });
+  assert.equal(replayReverse.status, 200);
+  assert.equal((await replayReverse.json()).idempotent, true);
+
+  const creditAfterReverse = await app.request(`/api/admin/compute/rewards/${firstReward.id}/credit`, {
+    method: "POST",
+    headers: admin.headers,
+  });
+  assert.equal(creditAfterReverse.status, 409);
+  assert.equal((await creditAfterReverse.json()).error, "compute_reward_invalid_state");
+
+  const secondJobId = await succeed("credit-two");
+  const secondRewardResponse = await app.request("/api/admin/compute/rewards", {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ jobId: secondJobId, amount: 50, reason: "candidate reward", idempotencyKey: "" }),
+  });
+  assert.equal(secondRewardResponse.status, 201);
+  const secondReward = (await secondRewardResponse.json()).reward;
+  const rejectedResponse = await app.request(`/api/admin/compute/rewards/${secondReward.id}/reject`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ reason: "not eligible" }),
+  });
+  assert.equal(rejectedResponse.status, 200);
+  assert.equal((await rejectedResponse.json()).reward.status, "rejected");
+  const replayReject = await app.request(`/api/admin/compute/rewards/${secondReward.id}/reject`, {
+    method: "POST",
+    headers: admin.headers,
+    body: JSON.stringify({ reason: "not eligible" }),
+  });
+  assert.equal(replayReject.status, 200);
+  assert.equal((await replayReject.json()).idempotent, true);
+
+  const ownerCreditsAfter = await app.request("/api/compute/credits", { headers: owner.headers });
+  const ownerCreditsAfterBody = await ownerCreditsAfter.json();
+  assert.equal(ownerCreditsAfterBody.credits.balance, 0);
+  assert.equal(ownerCreditsAfterBody.credits.ledger.length, 2);
+  assert.equal(ownerCreditsAfterBody.credits.ledger.filter((entry: any) => entry.entryType === "reversal").length, 1);
+  assert.equal(ownerCreditsAfterBody.credits.rewards.length, 2);
+
+  const summaryFinal = await app.request("/api/admin/compute/summary", { headers: admin.headers });
+  const summaryFinalBody = await summaryFinal.json();
+  assert.equal(summaryFinalBody.credits.accounts.totalBalance, 0);
+  assert.equal(summaryFinalBody.credits.rewards.reversed.count, 1);
+  assert.equal(summaryFinalBody.credits.rewards.rejected.count, 1);
+  assert.equal(summaryFinalBody.credits.ledger.reversal.count, 1);
+
+  process.env.AXYRON_COMPUTE_CREDITS_ENABLED = "false";
+  try {
+    const disabledCredits = await app.request("/api/compute/credits", { headers: owner.headers });
+    assert.equal(disabledCredits.status, 503);
+    assert.equal((await disabledCredits.json()).error, "compute_credits_disabled");
+    const disabledReward = await app.request("/api/admin/compute/rewards", {
+      method: "POST",
+      headers: admin.headers,
+      body: JSON.stringify({ jobId: secondJobId, amount: 1, reason: "disabled" }),
+    });
+    assert.equal(disabledReward.status, 503);
+    assert.equal((await disabledReward.json()).error, "compute_credits_disabled");
+  } finally {
+    process.env.AXYRON_COMPUTE_CREDITS_ENABLED = "true";
+  }
 });

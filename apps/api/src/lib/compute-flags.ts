@@ -57,6 +57,15 @@ export function computeFreeQuotaEnabled(): boolean {
   return computeEnabled() && truthy(process.env.AXYRON_COMPUTE_FREE_QUOTA_ENABLED);
 }
 
+/**
+ * Internal Compute Credits ledger. Disabled by default. It never reads or
+ * writes the commercial credit_ledger and never creates spendable balances
+ * without an explicit administrative credit action.
+ */
+export function computeCreditsEnabled(): boolean {
+  return computeEnabled() && truthy(process.env.AXYRON_COMPUTE_CREDITS_ENABLED);
+}
+
 export function computeHeartbeatOnlineWindowMs(): number {
   return 2 * 60_000;
 }

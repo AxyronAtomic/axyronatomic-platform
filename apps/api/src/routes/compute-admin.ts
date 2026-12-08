@@ -6,11 +6,13 @@ import { getPg, isPostgresRuntime, state } from "../lib/state.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
 import {
   computeArtifactsEnabled,
+  computeCreditsEnabled,
   computeFreeQuotaEnabled,
   computeHeartbeatOnlineWindowMs,
   computeJobsEnabled,
 } from "../lib/compute-flags.ts";
 import { computeFreeQuotaPolicy } from "../lib/compute-free-quotas.ts";
+import { COMPUTE_CREDIT_MAX_REWARD, getComputeCreditsSummary } from "../lib/compute-credits.ts";
 import {
   COMPUTE_JOB_STATUSES,
   cancelComputeJob,
@@ -284,6 +286,7 @@ computeAdmin.get("/summary", async (c) => {
       quotaBuckets.total += Number(row.count);
     }
     const quotaPolicy = computeFreeQuotaPolicy();
+    const credits = await getComputeCreditsSummary();
     return c.json({
       ok: true,
       generatedAtMs: now,
@@ -300,6 +303,11 @@ computeAdmin.get("/summary", async (c) => {
         monthlyJobs: quotaPolicy?.monthlyJobs ?? null,
         reservations: quotaReservations,
         buckets: quotaBuckets,
+      },
+      credits: {
+        enabled: computeCreditsEnabled(),
+        maxRewardAmount: COMPUTE_CREDIT_MAX_REWARD,
+        ...credits,
       },
     });
   } catch {

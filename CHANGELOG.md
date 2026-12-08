@@ -11,6 +11,23 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Se conserva la política vigente de GPU.ai y las autorizaciones independientes de entrenamiento, evaluación y publicación.
 - La documentación técnica de inferencia refleja el fencing de claim token en las transacciones de settlement/release; la matriz end-to-end sigue pendiente de ejecución.
 
+## Carrera 6 — Compute Credits (corte parcial, 2026-12-07)
+
+- Se añadió la migración dual `0064_compute_credits` (PostgreSQL + espejo SQLite) con `compute_credit_accounts`, `compute_credit_rewards` y `compute_credit_ledger`. El ledger es independiente del comercial `credit_ledger`.
+- Las recompensas solo se crean para jobs `succeeded`. El destinatario es siempre el `owner_user_id` del nodo asignado, resuelto en servidor; el caller no elige el receptor.
+- Estados de recompensa `pending`, `credited`, `rejected`, `reversed`, con motivo obligatorio y auditoría administrativa existente.
+- Idempotencia: una recompensa por job (`job_id` único), `idempotency_key` único, y asientos de ledger con claves deterministas `reward:<id>:credit` y `reward:<id>:reversal`; los reintentos no duplican saldo.
+- Límite máximo de recompensa: 1.000.000 unidades internas. La reversión no permite saldo negativo (`WHERE balance >= amount`).
+- Endpoints administrativos `POST/GET /api/admin/compute/rewards`, `GET /api/admin/compute/rewards/:id`, `POST /api/admin/compute/rewards/:id/credit`, `.../reject` y `.../reverse`, con `requireAdmin` y `auditAdminAccess`.
+- Endpoint de usuario `GET /api/compute/credits`, autenticado y limitado a la propia cuenta.
+- Flag fail-closed `AXYRON_COMPUTE_CREDITS_ENABLED=false` por defecto.
+- El resumen admin (`GET /api/admin/compute/summary`) incluye `credits` con `enabled`, límite, cuentas, recompensas y ledger.
+- Sin recompensa automática por uptime ni por job sin revisión administrativa; sin gasto de créditos ni conversión a dinero; el ledger comercial no se modifica.
+- Verificación ejecutada: typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web` 3/3 OK; prueba `apps/api/src/compute-node-runtime.test.ts` 7/7 pass; suite completa de API 216 tests, 214 pass, 0 fail, 2 skipped.
+- Migración `0064` validada en PostgreSQL real dentro de una transacción con `ROLLBACK`: 3 tablas, 13 índices, constraints y rollback total. Script temporal y proxy TCP eliminados.
+- Revisión de seguridad aplicada: vista de usuario sin IDs internos, mutaciones con `admin:write`, `idempotencyKey` vacío normalizado, fallback de carrera PostgreSQL, 413 para payload demasiado grande, distinción 404/503 y orden estable.
+- Pendiente: CI remoto, despliegue y activación comercial. No se declara despliegue.
+
 ## Carrera 5 — Cuotas Free diarias y mensuales (corte parcial, 2026-12-07)
 
 - Se añadió la migración dual `0063_compute_free_quota` (PostgreSQL + espejo SQLite) con buckets por usuario/ventana, reservas por job y relación reserva–bucket.

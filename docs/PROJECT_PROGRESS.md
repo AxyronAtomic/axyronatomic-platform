@@ -1496,3 +1496,18 @@ Estado de esta unidad: **inspección estática de los esquemas aprobada; estado 
 - Verificación: typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web`; build web; suite API 213 pasan, 0 fallan, 2 omitidas; migración validada en PostgreSQL real con `ROLLBACK`.
 - Commit `ad6cc7db` desplegado en Railway con API, web y admin en `SUCCESS`. Las flags `AXYRON_COMPUTE_USER_JOBS_ENABLED` y `AXYRON_COMPUTE_FREE_QUOTA_ENABLED` permanecen en `false`; el resumen admin confirma las tablas y el enqueue de usuario responde `503`.
 - **Limitación:** no hay frontend de usuario, Compute Credits, cancelación de usuario ni ejecución real. La activación comercial sigue pendiente.
+
+## AXYRON COMPUTE — Carrera 6: Compute Credits (corte parcial) — 2026-12-07
+
+- Se añadió la migración dual `0064_compute_credits` (PostgreSQL + espejo SQLite) con `compute_credit_accounts`, `compute_credit_rewards` y `compute_credit_ledger`. El ledger es independiente del comercial `credit_ledger`.
+- Las recompensas solo se crean para jobs `succeeded`; el destinatario es el `owner_user_id` del nodo asignado, resuelto en servidor, no lo elige el caller.
+- Estados `pending`, `credited`, `rejected`, `reversed` con motivo obligatorio y auditoría administrativa existente.
+- Idempotencia: una recompensa por job (`job_id` único), `idempotency_key` único y asientos de ledger con claves `reward:<id>:credit` y `reward:<id>:reversal`; los reintentos no duplican saldo.
+- Límite máximo de recompensa 1.000.000 unidades internas; la reversión no permite saldo negativo.
+- Endpoints admin `POST/GET /api/admin/compute/rewards`, `GET /api/admin/compute/rewards/:id`, `POST /api/admin/compute/rewards/:id/credit`, `.../reject`, `.../reverse`; endpoint usuario `GET /api/compute/credits` limitado a la propia cuenta.
+- Flag `AXYRON_COMPUTE_CREDITS_ENABLED=false` por defecto; el resumen admin incluye `credits` con `enabled`, límite, cuentas, recompensas y ledger.
+- Sin recompensa automática por uptime ni por job sin revisión admin; sin gasto de créditos ni conversión a dinero; no se modifica el ledger comercial.
+- Verificación: typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web` 3/3 OK; prueba `apps/api/src/compute-node-runtime.test.ts` 7/7 pass; suite completa de API 216 tests, 214 pass, 0 fail, 2 skipped.
+- Migración `0064` validada en PostgreSQL real con `ROLLBACK`: 3 tablas, 13 índices, constraints y rollback total; proxy TCP y script temporal eliminados.
+- Revisión de seguridad aplicada: vista de usuario sin IDs internos, mutaciones con `admin:write`, idempotencia vacía normalizada, fallback de carrera PostgreSQL, 413 para payload grande, 404/503 distinguidos y orden estable.
+- **Pendiente:** CI remoto, despliegue y activación comercial. No se declara despliegue.

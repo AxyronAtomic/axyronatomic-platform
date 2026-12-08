@@ -1571,6 +1571,69 @@ CREATE TABLE IF NOT EXISTS compute_free_quota_reservation_buckets (
 CREATE INDEX IF NOT EXISTS compute_free_quota_reservation_buckets_bucket_idx
   ON compute_free_quota_reservation_buckets(bucket_id);
 `) },
+  { id: "0064_compute_credits", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS compute_credit_accounts (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+  balance INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0),
+  updated_at_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS compute_credit_rewards (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL UNIQUE REFERENCES compute_jobs(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  node_id TEXT NOT NULL REFERENCES compute_nodes(id) ON DELETE RESTRICT,
+  amount INTEGER NOT NULL CHECK (amount > 0 AND amount <= 1000000),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','credited','rejected','reversed')),
+  reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+  idempotency_key TEXT CHECK (idempotency_key IS NULL OR length(idempotency_key) BETWEEN 1 AND 128),
+  created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  credited_at_ms INTEGER,
+  rejected_at_ms INTEGER,
+  reversed_at_ms INTEGER,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  UNIQUE (idempotency_key),
+  CHECK (status <> 'credited' OR (credited_at_ms IS NOT NULL AND reviewed_by_user_id IS NOT NULL)),
+  CHECK (status <> 'rejected' OR (rejected_at_ms IS NOT NULL AND reviewed_by_user_id IS NOT NULL)),
+  CHECK (status <> 'reversed' OR (reversed_at_ms IS NOT NULL AND reviewed_by_user_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS compute_credit_rewards_user_status_idx
+  ON compute_credit_rewards(user_id, status, created_at_ms DESC);
+CREATE INDEX IF NOT EXISTS compute_credit_rewards_status_created_idx
+  ON compute_credit_rewards(status, created_at_ms DESC);
+CREATE INDEX IF NOT EXISTS compute_credit_rewards_node_status_idx
+  ON compute_credit_rewards(node_id, status, created_at_ms DESC);
+CREATE TABLE IF NOT EXISTS compute_credit_ledger (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  entry_type TEXT NOT NULL CHECK (entry_type IN ('reward','reversal','spend','adjustment')),
+  amount INTEGER NOT NULL CHECK (amount <> 0 AND amount BETWEEN -1000000 AND 1000000),
+  balance_after INTEGER NOT NULL CHECK (balance_after >= 0),
+  reward_id TEXT REFERENCES compute_credit_rewards(id) ON DELETE RESTRICT,
+  job_id TEXT REFERENCES compute_jobs(id) ON DELETE RESTRICT,
+  node_id TEXT REFERENCES compute_nodes(id) ON DELETE SET NULL,
+  idempotency_key TEXT UNIQUE,
+  reason TEXT CHECK (reason IS NULL OR length(reason) <= 500),
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at_ms INTEGER NOT NULL,
+  CHECK (
+    (entry_type = 'reward' AND amount > 0)
+    OR (entry_type = 'reversal' AND amount < 0)
+    OR (entry_type = 'spend' AND amount < 0)
+    OR entry_type = 'adjustment'
+  )
+);
+CREATE INDEX IF NOT EXISTS compute_credit_ledger_user_created_idx
+  ON compute_credit_ledger(user_id, created_at_ms DESC);
+CREATE INDEX IF NOT EXISTS compute_credit_ledger_reward_idx
+  ON compute_credit_ledger(reward_id, created_at_ms DESC);
+CREATE INDEX IF NOT EXISTS compute_credit_ledger_job_idx
+  ON compute_credit_ledger(job_id, created_at_ms DESC);
+CREATE INDEX IF NOT EXISTS compute_credit_ledger_type_created_idx
+  ON compute_credit_ledger(entry_type, created_at_ms DESC);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
