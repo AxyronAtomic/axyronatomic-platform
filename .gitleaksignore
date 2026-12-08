@@ -6,3 +6,56 @@ d1b7b00cb33cebcefa6fd1d81cac9739b18c100c:packages/gpu-bridge/src/phase5.test.ts:
 0b4e2ce637e376397b97a00598c81c9236d709ec:packages/gpu-bridge/src/phase5.test.ts:generic-api-key:124
 d7a9e0268247b133859955a7f5cc8a3c999a721e:packages/gpu-bridge/src/phase5.test.ts:generic-api-key:86
 d7a9e0268247b133859955a7f5cc8a3c999a721e:packages/gpu-bridge/src/phase5.test.ts:generic-api-key:93
+
+# --- Triaged 2026-12-08 against security run 48060600679 (31 findings) ---
+# The scan covers full git history (fetch-depth: 0), so findings remain reportable
+# even when the offending file was later deleted or rewritten in HEAD.
+# All entries below were reviewed: test fixtures, SHA-256 artifact hashes, or
+# documentation placeholders. No credential with production value is ignored.
+# Fingerprints are commit:path:rule:line; do not remove an entry while its commit
+# remains reachable, or the finding will reappear.
+
+# Test-only idempotency identifiers (descriptive IDs, not credentials)
+523339fef59bb91d7d3668dc6c7d64aae8cd02cc:packages/ai-model-engine/src/index.test.ts:generic-api-key:51
+9300beada6e4e1406898df1542b0f5b0230914b7:packages/aee/src/cycle/service.test.ts:generic-api-key:475
+4a0731583aee33d8361b7042a7019c9050985ed7:packages/aee/src/cycle/service.test.ts:generic-api-key:333
+9300beada6e4e1406898df1542b0f5b0230914b7:packages/gpu-bridge/src/phase4.test.ts:generic-api-key:33
+9300beada6e4e1406898df1542b0f5b0230914b7:packages/gpu-bridge/src/phase5.test.ts:generic-api-key:64
+9300beada6e4e1406898df1542b0f5b0230914b7:packages/gpu-bridge/src/phase5.test.ts:generic-api-key:86
+9300beada6e4e1406898df1542b0f5b0230914b7:packages/gpu-bridge/src/phase5.test.ts:generic-api-key:93
+9300beada6e4e1406898df1542b0f5b0230914b7:packages/gpu-bridge/src/phase5.test.ts:generic-api-key:124
+
+# Synthetic GPU.ai-shaped fixtures in tests removed from HEAD (no production value)
+07dd02020c94e72aa413676eacdcc789135f2083:apps/api/src/gpuai-preflight-route.test.ts:generic-api-key:10
+07dd02020c94e72aa413676eacdcc789135f2083:apps/api/src/lib/gpuai-preflight.test.ts:generic-api-key:5
+
+# Canonical jwt.io sample used to assert credential redaction (HS256 / sub=1234567890)
+9b207d1de5cfc08898f9a41f9734973b9e9df067:packages/aee-contracts/test/worker-protocol.test.ts:jwt:108
+
+# Tokenizer SHA-256 hashes quoted in documentation (public artifact digests)
+c55dac152b5de3cf33a2fbd1416a76d1dff253c7:docs/PROJECT_PROGRESS.md:generic-api-key:22
+e796e738d5762364c6aff04359dd7a5d9f20882c:docs/PROJECT_PROGRESS.md:generic-api-key:57
+e8a9c1058b10cbcdf5484e782c1d563afe294766:docs/PROJECT_PROGRESS.md:generic-api-key:60
+c55dac152b5de3cf33a2fbd1416a76d1dff253c7:docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md:generic-api-key:14
+1bd4b944cff1ad8455f21619bcdb032aed83819b:docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md:generic-api-key:16
+c55dac152b5de3cf33a2fbd1416a76d1dff253c7:docs/gpu-training-prep/TOKENIZER_AUDIT.md:generic-api-key:15
+c55dac152b5de3cf33a2fbd1416a76d1dff253c7:docs/gpu-training-prep/TOKENIZER_AUDIT.md:generic-api-key:16
+
+# Tokenizer SHA-256 hashes in tokenizer artifacts and phase-11 review evidence
+6145b449a09939aac78cc5c962db329dc710b7e7:data/domain/production_vocab/axyron_byte_bpe_32768.json:generic-api-key:1
+6145b449a09939aac78cc5c962db329dc710b7e7:data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json:generic-api-key:206
+6145b449a09939aac78cc5c962db329dc710b7e7:data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json:generic-api-key:208
+6145b449a09939aac78cc5c962db329dc710b7e7:data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json:generic-api-key:11
+6145b449a09939aac78cc5c962db329dc710b7e7:data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json:generic-api-key:117
+
+# CPU smoke-run evidence manifests (allowlist entries accidentally dropped in 464e9c39)
+b5e17cdd6ff200aa6e76aa7bd4c6fc660a3a3db5:evidence/gpu-training-prep/cpu-smoke-run/eval-report.json:generic-api-key:11
+b5e17cdd6ff200aa6e76aa7bd4c6fc660a3a3db5:evidence/gpu-training-prep/cpu-smoke-run/run1/checkpoint-last.pt.manifest.json:generic-api-key:31
+b5e17cdd6ff200aa6e76aa7bd4c6fc660a3a3db5:evidence/gpu-training-prep/cpu-smoke-run/run1/lineage.json:generic-api-key:15
+
+# Python-docs PEM placeholder ingested into training corpora (no base64 key material)
+dd204b307b38198eb3e4c61e1668e7685a03e4e1:data/domain/staging/expanded_sources_2026-11-15/python-docs-examples.jsonl:private-key:922
+dd204b307b38198eb3e4c61e1668e7685a03e4e1:data/domain/approved_expanded_2026-11-15/manifest/train.jsonl:private-key:8118
+dd204b307b38198eb3e4c61e1668e7685a03e4e1:data/domain/approved_expanded_2026-11-15/axyron_domain_corpus.jsonl:private-key:10174
+dd204b307b38198eb3e4c61e1668e7685a03e4e1:data/domain/approved_expanded_with_mitre_2026-11-15/manifest/train.jsonl:private-key:8118
+dd204b307b38198eb3e4c61e1668e7685a03e4e1:data/domain/approved_expanded_with_mitre_2026-11-15/axyron_domain_corpus.jsonl:private-key:10174
