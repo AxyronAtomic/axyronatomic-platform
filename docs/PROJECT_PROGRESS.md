@@ -1510,4 +1510,5 @@ Estado de esta unidad: **inspección estática de los esquemas aprobada; estado 
 - Verificación: typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web` 3/3 OK; prueba `apps/api/src/compute-node-runtime.test.ts` 7/7 pass; suite completa de API 216 tests, 214 pass, 0 fail, 2 skipped.
 - Migración `0064` validada en PostgreSQL real con `ROLLBACK`: 3 tablas, 13 índices, constraints y rollback total; proxy TCP y script temporal eliminados.
 - Revisión de seguridad aplicada: vista de usuario sin IDs internos, mutaciones con `admin:write`, idempotencia vacía normalizada, fallback de carrera PostgreSQL, 413 para payload grande, 404/503 distinguidos y orden estable.
-- **Pendiente:** CI remoto, despliegue y activación comercial. No se declara despliegue.
+- Commit `e578e5ef` desplegado en Railway (API, web y admin `SUCCESS`) con CI `48057550734` en verde. Producción responde `credits.enabled=false`; rewards, créditos de usuario y creación de recompensa devuelven `503 compute_credits_disabled`.
+- **Pendiente:** activación comercial y política de gasto de créditos.

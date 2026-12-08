@@ -26,7 +26,9 @@ Este archivo no mantiene una cronología de conversaciones, intentos o porcentaj
 - Verificación ejecutada: typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web` 3/3 OK; prueba `apps/api/src/compute-node-runtime.test.ts` 7/7 pass; suite completa de API 216 tests, 214 pass, 0 fail, 2 skipped.
 - Migración `0064` validada en PostgreSQL real dentro de una transacción con `ROLLBACK`: 3 tablas, 13 índices, constraints y rollback total. Script temporal y proxy TCP eliminados.
 - Revisión de seguridad aplicada: vista de usuario sin IDs internos, mutaciones con `admin:write`, `idempotencyKey` vacío normalizado, fallback de carrera PostgreSQL, 413 para payload demasiado grande, distinción 404/503 y orden estable.
-- Pendiente: CI remoto, despliegue y activación comercial. No se declara despliegue.
+- Commit `e578e5ef` desplegado en Railway: API `4688130d-40a3-49d9-ac21-6728845a54b7`, web `7a9bfdbd-c79d-4610-a9cf-158717f68679` y admin `cb405270-7889-435b-b61c-b1ee80e0ff86`, todos `SUCCESS`. GitHub Actions `ci` run `48057550734`: SUCCESS.
+- Producción verificada con `AXYRON_COMPUTE_CREDITS_ENABLED=false`: resumen 200 con `credits.enabled=false`; rewards, créditos de usuario y creación de recompensa responden 503 `compute_credits_disabled`; live/ready/web/admin 200.
+- Pendiente: activación comercial y política de gasto de créditos.
 
 ## Carrera 5 — Cuotas Free diarias y mensuales (corte parcial, 2026-12-07)
 

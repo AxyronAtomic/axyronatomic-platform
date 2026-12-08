@@ -1,9 +1,9 @@
 # Carrera 6 — Compute Credits
 
-Fecha de corte: **2026-12-07**
-Estado: **corte parcial.** Código, migración dual, endpoints y pruebas locales implementados. La migración se validó en PostgreSQL real con `ROLLBACK`. CI final, despliegue y activación comercial **pendientes**.
+Fecha de corte: **2026-12-08**
+Estado: **implementada, verificada y desplegada; activación comercial pendiente.** La flag permanece apagada en producción.
 
-> Este documento describe lo implementado en `main` al 2026-12-07. No declara despliegue ni activación. La flag permanece apagada por defecto.
+> Este documento describe lo implementado y desplegado en `main` desde el commit `e578e5ef`. La activación comercial y el gasto de créditos siguen fuera de este corte.
 
 ## Objetivo
 
@@ -90,10 +90,28 @@ Todos responden `503 compute_credits_disabled` si la flag está apagada.
   - M3: el detalle distingue `not_found` de `unavailable`.
   - B4/B5: `ROLLBACK` consistente y orden estable con `id`.
 
+## CI y despliegue
+
+- Commit `e578e5ef` publicado en `main`.
+- GitHub Actions run `48057550734` (`ci`): **SUCCESS**.
+- Railway:
+  - API `4688130d-40a3-49d9-ac21-6728845a54b7`: **SUCCESS**.
+  - Web `7a9bfdbd-c79d-4610-a9cf-158717f68679`: **SUCCESS**.
+  - Admin `cb405270-7889-435b-b61c-b1ee80e0ff86`: **SUCCESS**.
+- Variable de producción: `AXYRON_COMPUTE_CREDITS_ENABLED=false`.
+
+## Verificación de producción
+
+- `GET /api/system/live`: 200.
+- `GET /api/system/ready`: 200.
+- Web y panel admin: 200.
+- `GET /api/admin/compute/summary`: 200; `credits.enabled=false`, `maxRewardAmount=1000000`, cuentas/recompensas/ledger en cero.
+- `GET /api/admin/compute/rewards`: 503 `compute_credits_disabled`.
+- `GET /api/compute/credits`: 503 `compute_credits_disabled`.
+- `POST /api/admin/compute/rewards`: 503 `compute_credits_disabled`.
+
 ## Pendiente
 
-- **CI remoto de GitHub Actions** sobre el commit final.
-- **Despliegue en Railway** y verificación de producción.
 - **Activación comercial** de la flag `AXYRON_COMPUTE_CREDITS_ENABLED` y política de uso/gasto de créditos.
 - Recompensa automática, detección de colusión más allá de la revisión admin y gasto de créditos quedan fuera de este corte.
 
@@ -101,4 +119,4 @@ Todos responden `503 compute_credits_disabled` si la flag está apagada.
 
 - Verificado: migración dual, lógica, endpoints, registro de rutas, flag y bloque `credits` del resumen admin.
 - Verificado: typecheck 3/3, prueba dirigida 7/7, suite completa 214/216 con 0 fallos, PostgreSQL real con rollback.
-- No verificado en este corte: CI remoto, despliegue y activación comercial.
+- Verificado: CI remoto y despliegue en Railway con la flag apagada.
