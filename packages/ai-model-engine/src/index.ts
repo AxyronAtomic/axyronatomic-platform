@@ -291,6 +291,17 @@ export function isModelEligibleForAccessMode(
   return model.pricing !== null;
 }
 
+export {
+  ModelRoutingError,
+  resolveModelRoute,
+  type ModelRoutingDeps,
+  type ModelRoutingErrorCode,
+  type ModelRoutingErrorStatus,
+  type ModelRoutingFlags,
+  type ModelRoutingInput,
+  type ResolvedModelRoute,
+} from "./router.ts";
+
 export function validateGenerationRequest(request: ModelGenerationRequest): void {
   if (!request.requestId.trim() || !request.userId.trim() || !request.idempotencyKey.trim()) {
     throw new ModelEngineError("provider_invalid_request", { message: "request_identity_required" });
