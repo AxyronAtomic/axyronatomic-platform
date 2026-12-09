@@ -1634,6 +1634,41 @@ CREATE INDEX IF NOT EXISTS compute_credit_ledger_job_idx
 CREATE INDEX IF NOT EXISTS compute_credit_ledger_type_created_idx
   ON compute_credit_ledger(entry_type, created_at_ms DESC);
 `) },
+  { id: "0065_model_engine_credential_security", up: sqlite => {
+    addColumn(sqlite, "model_engine_credentials", "idempotency_key", "idempotency_key TEXT");
+    addColumn(sqlite, "model_engine_credentials", "request_hash", "request_hash TEXT");
+    addColumn(sqlite, "model_engine_credentials", "secret_fingerprint", "secret_fingerprint TEXT");
+    addColumn(sqlite, "model_engine_credentials", "account_label", "account_label TEXT");
+    sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS model_engine_credentials_idempotency_unique ON model_engine_credentials(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL");
+    sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS model_engine_credentials_active_provider_unique ON model_engine_credentials(user_id, provider_id) WHERE status = 'active'");
+  } },
+  { id: "0066_model_engine_requests", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS model_engine_requests (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider_id TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  access_mode TEXT NOT NULL CHECK (access_mode IN ('free_shared','byok','premium')),
+  idempotency_key TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('reserved','submitted','succeeded','failed','outcome_unknown')),
+  credential_id TEXT,
+  quota_reservation_id TEXT,
+  provider_request_id TEXT,
+  usage_json TEXT,
+  conversation_id TEXT,
+  assistant_message_id TEXT,
+  error_code TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  completed_at INTEGER,
+  UNIQUE (user_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS model_engine_requests_user_created_idx
+  ON model_engine_requests(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS model_engine_requests_status_created_idx
+  ON model_engine_requests(status, created_at);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
