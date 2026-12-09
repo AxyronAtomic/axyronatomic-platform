@@ -550,7 +550,7 @@ Resumen de los gates R01–R29 de `docs/PRODUCTION_100_MASTER.md`, actualizado c
 
 ## 8. Archivos históricos y obsoletos
 
-**No se ha eliminado ningún archivo en esta auditoría.** Esta sección es el plan de limpieza; se ejecutará solo con autorización.
+**No se ha eliminado ningún archivo en esta auditoría.** Esta sección es el plan de limpieza; se ejecutará solo con autorización. La validación del plan está en 8.4 y las migraciones obligatorias en 8.5; **8.1 no debe ejecutarse sin ellas**.
 
 ### 8.1 Candidatos a eliminar del árbol de trabajo
 
@@ -558,21 +558,21 @@ Git conserva el historial, por lo que eliminar del árbol no destruye la evidenc
 
 | Archivo | Motivo | Acción propuesta |
 |---|---|---|
-| `AUDITORIA_P0_ESTATICA_AEE.md` | Auditoría histórica superada. | Eliminar tras consolidar. |
-| `docs/PRODUCTION_STATUS.md` | Estado del 2026-11-30, obsoleto. | Eliminar tras consolidar. |
-| `docs/PRODUCTION_100_MASTER.md` | Matriz R01–R29 útil, pero duplicada. | Consolidar en este MD y en un gate único; eliminar. |
-| `docs/PRODUCTION_GATES.md` | Solapa con la matriz anterior. | Consolidar; eliminar. |
-| `docs/PRODUCTION_MASTER_PLAN.md` | Plan histórico duplicado. | Consolidar; eliminar. |
-| `docs/PHASE_READINESS.md` | Estado de fases desactualizado. | Consolidar; eliminar. |
-| `docs/PROJECT_PROGRESS.md` | Bitácora cronológica extensa; no es tablero vigente. | Reemplazar por estado actual y archivar/eliminar. |
-| `docs/compute/CAREER_2_PROGRESS.md` | Progreso histórico de carrera. | Consolidar y eliminar del árbol. |
-| `docs/compute/CAREER_3_PROGRESS.md` | Progreso histórico de carrera. | Consolidar y eliminar del árbol. |
-| `docs/compute/CAREER_4_PROGRESS.md` | Progreso histórico de carrera. | Consolidar y eliminar del árbol. |
-| `docs/compute/CAREER_5_PROGRESS.md` | Progreso histórico de carrera. | Consolidar y eliminar del árbol. |
-| `docs/compute/CAREER_6_PROGRESS.md` | Progreso histórico de carrera. | Consolidar y eliminar del árbol. |
-| `apps/web/DEPLOY.md` | Describe Nginx y `app.axyronatomic.com`, no el despliegue Railway actual. | Reemplazar por guía Railway; eliminar. |
-| `apps/web/landing.html` | No está en `build.rollupOptions.input`; duplica la landing. | Verificar que no se sirve; eliminar. |
-| `apps/api/src/routes/aee.ts` | No montado ni importado; código muerto. | Eliminar tras verificar referencias. |
+| `AUDITORIA_P0_ESTATICA_AEE.md` | Auditoría histórica; conserva hallazgos abiertos F2/F3/F5/F6/F7. | Migrar hallazgos y backlog; eliminar después. |
+| `docs/PRODUCTION_STATUS.md` | Estado histórico del 2026-11-30; contiene acciones de seguridad abiertas. | Migrar rotación de token y bloqueos CORE; eliminar después. |
+| `docs/PRODUCTION_100_MASTER.md` | Matriz R01–R29 útil; pendiente de consolidar (la auditoría solo resume estado y bloqueo). | Consolidar criterios, grafo y verified facts; eliminar después. |
+| `docs/PRODUCTION_GATES.md` | Matriz G0–G20 no consolidada; solapa parcialmente con R01–R29. | Consolidar matriz G0–G20; eliminar solo tras actualizar enlaces. |
+| `docs/PRODUCTION_MASTER_PLAN.md` | Plan histórico; pendiente de consolidar. | Consolidar decisiones y líneas de producto; eliminar tras actualizar enlaces. |
+| `docs/PHASE_READINESS.md` | Estado de fases histórico (2026-11-24); sustituido por esta auditoría. | Archivar/eliminar tras decidir si aporta valor histórico. |
+| `docs/PROJECT_PROGRESS.md` | Contiene el tablero vigente (Estado ejecutivo y avance por dominio, líneas 315–351) y bitácora extensa; pendiente de reemplazo. Se autodeclara tablero vigente en la línea 321. | Publicar tablero sustituto y actualizar enlaces; archivar/eliminar después. |
+| `docs/compute/CAREER_2_PROGRESS.md` | Progreso histórico; referenciado por `CHANGELOG.md`. | Consolidar y actualizar enlaces; eliminar después. |
+| `docs/compute/CAREER_3_PROGRESS.md` | Progreso histórico; referenciado por `ADR-009` y `CHANGELOG.md`. | Consolidar y actualizar enlaces; eliminar después. |
+| `docs/compute/CAREER_4_PROGRESS.md` | Progreso histórico; referenciado por `ADR-009` y `CHANGELOG.md`. | Consolidar y actualizar enlaces; eliminar después. |
+| `docs/compute/CAREER_5_PROGRESS.md` | Progreso histórico; resumido en la sección 3. | Consolidar y eliminar del árbol. |
+| `docs/compute/CAREER_6_PROGRESS.md` | Progreso histórico; referenciado por `ADR-009`. | Consolidar y actualizar enlaces; eliminar después. |
+| `apps/web/DEPLOY.md` | Describe Nginx y `app.axyronatomic.com`; contiene instrucciones APK/Capacitor y notas de proxy no cubiertas por `DEPLOYMENT.md`. | Migrar secciones 4–5; reemplazar por guía Railway; eliminar después. |
+| `apps/web/landing.html` | No está en `build.rollupOptions.input` ni en `dist`; variante histórica de la landing, no se sirve. | Verificado: eliminar sin migración. |
+| `apps/api/src/routes/aee.ts` | No montado ni importado; contiene guard explícito `410 legacy_aee_route_disabled`. | No borrar sin decisión de seguridad. |
 
 ### 8.2 Candidatos a consolidar, no borrar todavía
 
@@ -600,6 +600,51 @@ Git conserva el historial, por lo que eliminar del árbol no destruye la evidenc
 - `apps/web/src`, `apps/web/admin.js`, `apps/web/admin.html`, `apps/web/admin-data.js`.
 - `apps/web/index.html`, `login.html`, `registro.html`, `dashboard.html`, `pricing.html`, `documentacion.html`, `terminos.html`, `privacidad.html`.
 - Evidencia de pruebas y reportes de CI que sigan siendo relevantes.
+
+### 8.4 Plan de limpieza validado (2026-12-09)
+
+La validación de esta sección corrige el plan original de 8.1. Ningún `git rm` queda autorizado por esta revisión: los borrados se ejecutan solo después de las migraciones de 8.5 y de actualizar los enlaces indicados.
+
+**Borrables solo tras migrar contenido único (7):**
+
+- `AUDITORIA_P0_ESTATICA_AEE.md` — sin enlaces entrantes; conserva hallazgos abiertos.
+- `docs/PRODUCTION_STATUS.md` — sin enlaces entrantes; conserva acciones de seguridad abiertas.
+- `docs/PRODUCTION_100_MASTER.md` — sin enlaces entrantes; la sección 6 lo cita como fuente, por lo que esa mención debe actualizarse.
+- `docs/PHASE_READINESS.md` — sin enlaces entrantes; histórico.
+- `docs/compute/CAREER_5_PROGRESS.md` — sin enlaces entrantes; resumido en la sección 3.
+- `apps/web/DEPLOY.md` — sin enlaces entrantes; conserva contenido APK/proxy único.
+- `apps/web/landing.html` — sin enlaces entrantes y no se emite en el build (`apps/web/vite.config.ts:136-149`; ausente de `apps/web/dist/`). No requiere migración.
+
+**No se borran todavía (enlaces activos o contenido único):**
+
+- `docs/PRODUCTION_GATES.md` — enlazado desde `README.md:55`, `docs/README.md:10`, `docs/ARCHITECTURE.md:9`, `CHANGELOG.md:120` y `docs/GPU_BRIDGE.md:20`; su matriz G0–G20 no está consolidada.
+- `docs/PRODUCTION_MASTER_PLAN.md` — enlazado desde `README.md:56`, `docs/README.md:9` y `docs/ARCHITECTURE.md:8`.
+- `docs/PROJECT_PROGRESS.md` — enlazado desde `README.md:12,54`, `docs/README.md:7`, `docs/ARCHITECTURE.md:7`, `ROADMAP.md:5,67` y `CHANGELOG.md:9,119`; además se declara tablero vigente en su línea 321.
+- `docs/compute/CAREER_2_PROGRESS.md` — referenciado en `CHANGELOG.md:99`.
+- `docs/compute/CAREER_3_PROGRESS.md` y `docs/compute/CAREER_4_PROGRESS.md` — referenciados en `CHANGELOG.md:71` y `docs/architecture/ADR-009-axyron-compute.md:9`.
+- `docs/compute/CAREER_6_PROGRESS.md` — referenciado en `docs/architecture/ADR-009-axyron-compute.md:11,160`.
+
+**Contradicción detectada:** `docs/architecture/ADR-009-axyron-compute.md` está en la lista de no borrar de 8.3 y, a la vez, referencia `CAREER_3`, `CAREER_4` y `CAREER_6`. No se deben borrar esas bitácoras sin actualizar antes ADR-009 (y `CHANGELOG.md` para `CAREER_2`).
+
+**`apps/api/src/routes/aee.ts`:** no es código muerto accidental. No está montado ni importado, pero contiene el guard explícito `410 legacy_aee_route_disabled` (`apps/api/src/routes/aee.ts:5-13`). No borrar sin decisión de seguridad.
+
+**Dependencia de seguridad:** `.gitleaksignore:3` contiene un fingerprint de `docs/PRODUCTION_GATES.md:17`. Aunque el archivo se borre del árbol, la entrada debe conservarse porque el escaneo histórico de Gitleaks sigue viendo el commit que lo introdujo.
+
+### 8.5 Acciones de propietario antes de borrar
+
+| Archivo | Contenido imprescindible a migrar |
+|---|---|
+| `docs/PRODUCTION_GATES.md` | Matriz G0–G20 (líneas 11–31), reglas de autorizaciones/GPU y destino HF (33–57). La auditoría usa R01–R29; ambas numeraciones no son equivalentes. |
+| `docs/PRODUCTION_100_MASTER.md` | Criterios de aceptación R01–R29 (18–46), grafo de dependencias (48–67) y “Current verified facts” (69–103). La sección 6 solo resume estado y bloqueo. |
+| `docs/PROJECT_PROGRESS.md` | Estado ejecutivo y avance por dominio (315–351), evidencia F2 (373), `requeue()` (581–583) y cortes Compute recientes al final del archivo. Publicar un tablero sustituto antes de retirar el actual. |
+| `AUDITORIA_P0_ESTATICA_AEE.md` | Hallazgos abiertos F2 (25), F3 (26), F5 (27), F6 (28) y F7 (29); no aparecen en esta auditoría. |
+| `docs/PRODUCTION_STATUS.md` | Rotación obligatoria de `GPU_BRIDGE_WORKER_TOKEN` (13, 32) y bloqueos CORE: `AXYRON_CORE_LICENSE_RELEASE_READY` ausente y clave pública no provisionada (54–57). Migrar como acciones, sin valores de secretos. |
+| `apps/web/DEPLOY.md` | Build APK/Capacitor (sección 5) y condiciones de proxy/rate limit: `TRUST_PROXY_HEADERS`, PostgreSQL y orden de cabeceras (sección 4). `DEPLOYMENT.md` no las cubre. |
+| `docs/compute/CAREER_2/3/4/6_PROGRESS.md` | Evidencia detallada de migraciones, endpoints, flags y conteos de pruebas usada por ADR-009 y `CHANGELOG.md`; migrar o actualizar los enlaces. |
+| `docs/PHASE_READINESS.md` | Matriz G0–G20 de readiness (2026-11-24); archivar si se decide conservar valor histórico. |
+| `apps/web/landing.html` | Sin migración: variante superada; `index.html` ya contiene el mismo widget AdsKeeper. |
+
+Antes de ejecutar los `git rm` de la fase B, actualizar los enlaces exactos listados en 8.4 en el mismo commit.
 
 ---
 
