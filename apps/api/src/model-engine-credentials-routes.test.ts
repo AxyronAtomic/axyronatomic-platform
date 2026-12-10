@@ -1,8 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
-process.env.DATABASE_PATH = `/data/local/tmp/opencode/axyron-model-engine-routes-${randomUUID()}.sqlite`;
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "axyron-model-engine-routes-"));
+process.env.DATABASE_PATH = path.join(tmpDir, "routes.sqlite");
+process.on("exit", () => {
+  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+});
 process.env.APP_ENV = "test";
 process.env.NODE_ENV = "test";
 process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
