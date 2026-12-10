@@ -59,3 +59,12 @@ dd204b307b38198eb3e4c61e1668e7685a03e4e1:data/domain/approved_expanded_2026-11-1
 dd204b307b38198eb3e4c61e1668e7685a03e4e1:data/domain/approved_expanded_2026-11-15/axyron_domain_corpus.jsonl:private-key:10174
 dd204b307b38198eb3e4c61e1668e7685a03e4e1:data/domain/approved_expanded_with_mitre_2026-11-15/manifest/train.jsonl:private-key:8118
 dd204b307b38198eb3e4c61e1668e7685a03e4e1:data/domain/approved_expanded_with_mitre_2026-11-15/axyron_domain_corpus.jsonl:private-key:10174
+
+# BYOK/model-engine test fixtures (fake secrets, triaged 2026-12-10)
+80673966524f5c344d7648d765928ae78bd05f6b:apps/api/src/lib/model-engine-credentials-store.test.ts:generic-api-key:428
+90ab6c705e774bdad549382caf0b43230a7346f2:packages/ai-model-engine/src/router.test.ts:generic-api-key:390
+f11000c8a698e9dfb965c3d219d75b39dd4cb4af:apps/api/src/lib/model-engine-credentials-store.test.ts:generic-api-key:121
+f11000c8a698e9dfb965c3d219d75b39dd4cb4af:apps/api/src/lib/model-engine-credentials-store.test.ts:generic-api-key:138
+f11000c8a698e9dfb965c3d219d75b39dd4cb4af:apps/api/src/lib/model-engine-credentials-store.test.ts:generic-api-key:336
+f11000c8a698e9dfb965c3d219d75b39dd4cb4af:apps/api/src/lib/model-engine-credentials-store.test.ts:generic-api-key:404
+f11000c8a698e9dfb965c3d219d75b39dd4cb4af:apps/api/src/lib/model-engine-credentials-store.test.ts:generic-api-key:420
