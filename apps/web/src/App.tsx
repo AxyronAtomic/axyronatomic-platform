@@ -9,6 +9,8 @@ import { Pricing } from "./pages/Pricing";
 import { Docs } from "./pages/Docs";
 import { Account } from "./pages/Account";
 import { Support } from "./pages/Support";
+import { ComputePage } from "./pages/ComputePage";
+import { ComputeJobPage } from "./pages/ComputeJobPage";
 import { Billing } from "./pages/Billing";
 import { Credits } from "./pages/Credits";
 import { Admin } from "./pages/Admin";
@@ -32,6 +34,7 @@ const TITLES: Record<string, string> = {
   "/app/billing": "Facturación — AXYRON ATOMIC",
   "/app/account": "Mi cuenta — AXYRON ATOMIC",
   "/app/support": "Soporte — AXYRON ATOMIC",
+  "/app/compute": "Compute — AXYRON ATOMIC",
   "/chat": "Chat — AXYRON ATOMIC",
   "/credits": "Créditos — AXYRON ATOMIC",
   "/account": "Cuenta — AXYRON ATOMIC",
@@ -45,9 +48,10 @@ function PageMeta() {
   const { pathname } = useLocation();
   const isAdminHost = window.location.hostname === ADMIN_HOST;
   useEffect(() => {
+    const isComputeJob = pathname.startsWith("/app/compute/jobs/");
     document.title = isAdminHost
       ? (pathname === "/login" ? "Acceso administrativo — AXYRON ATOMIC" : "Administración — AXYRON ATOMIC")
-      : (TITLES[pathname] ?? "Página no encontrada — AXYRON ATOMIC");
+      : (TITLES[pathname] ?? (isComputeJob ? "Ejecución Compute — AXYRON ATOMIC" : "Página no encontrada — AXYRON ATOMIC"));
     const set = (sel: string, make: () => HTMLElement, attr: string, val: string) => {
       let el = document.head.querySelector<HTMLElement>(sel);
       if (!el) { el = make(); document.head.appendChild(el); }
@@ -298,6 +302,7 @@ function ClientShell() {
         <div className="client-nav-label">WORKSPACE</div>
         <nav className="client-nav" aria-label="Navegación de la plataforma">
           <NavLink to="/app/chat" onClick={() => setMenuOpen(false)}><span>◈</span> Inferencia</NavLink>
+          <NavLink to="/app/compute" onClick={() => setMenuOpen(false)}><span>⬡</span> Compute</NavLink>
           <NavLink to="/app/credits" onClick={() => setMenuOpen(false)}><span>◇</span> Créditos</NavLink>
           <NavLink to="/app/billing" onClick={() => setMenuOpen(false)}><span>▤</span> Facturación</NavLink>
         </nav>
@@ -315,7 +320,7 @@ function ClientShell() {
           <div><span>AXYRON ATOMIC</span><b> / USER PLATFORM</b></div>
           <div className="client-top-actions"><NotificationCenter /><Link to="/app/account" className="client-top-link">MI CUENTA ↗</Link></div>
         </header>
-        <main className="client-content"><Outlet /></main>
+        <main id="main" tabIndex={-1} className="client-content"><Outlet /></main>
         <footer className="client-footer"><span>AXYRON ATOMIC · USER ENVIRONMENT</span><span>PRIVATE SESSION · ENCRYPTED ACCESS</span></footer>
       </div>
     </div>
@@ -350,6 +355,8 @@ export function App() {
           <Route path="billing" element={<Billing />} />
           <Route path="account" element={<Account />} />
           <Route path="support" element={<Support />} />
+          <Route path="compute" element={<ComputePage />} />
+          <Route path="compute/jobs/:id" element={<ComputeJobPage />} />
         </Route>
         <Route path="/auth/login" element={<AuthLayout><AuthPage mode="login" /></AuthLayout>} />
         <Route path="/auth/register" element={<AuthLayout><AuthPage mode="register" /></AuthLayout>} />
