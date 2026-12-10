@@ -7,7 +7,7 @@ import {
   type ProviderCredentialCiphertext,
   type ProviderCredentialContext,
 } from "./model-engine-credentials.ts";
-import { getModelEngineCredentialsKey } from "./model-engine-flags.ts";
+import { getModelEngineCredentialsKey, getModelEngineCredentialsKeyForVersion } from "./model-engine-flags.ts";
 import {
   appendModelEngineCredentialAuditPg,
   appendModelEngineCredentialAuditSqlite,
@@ -872,12 +872,19 @@ export async function recordCredentialValidation(
 /**
  * Decrypt a credential resolved by `getActiveCredentialForUse`. Kept here so
  * callers never need to import the raw cipher context.
+ *
+ * The key is resolved by the row's own `key_version`, not by the currently
+ * active version: after a master-key rotation old rows stay usable while the
+ * historical key is present in `MODEL_ENGINE_CREDENTIALS_KEYS`. If that version
+ * is not available the call fails closed with
+ * `model_engine_credentials_key_version_unavailable` and no secret is returned.
+ * Re-encrypting existing rows onto the new key is a separate, pending job.
  */
 export function decryptActiveCredentialSecret(
   credential: ModelEngineActiveCredential,
   userId: string,
 ): string {
-  const { masterKeyBase64 } = getModelEngineCredentialsKey();
+  const { masterKeyBase64 } = getModelEngineCredentialsKeyForVersion(credential.ciphertext.keyVersion);
   return decryptProviderCredentialSecret(
     credential.ciphertext,
     { userId: requireUserId(userId), credentialId: credential.credential.id, providerId: credential.credential.providerId },

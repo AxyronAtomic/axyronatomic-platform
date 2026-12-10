@@ -22,6 +22,27 @@ const USER_B = "cred-user-b";
 
 let directory: string;
 
+/** Async variant of the env scoping helper: restores every key afterwards. */
+async function withEnv(
+  values: Record<string, string | undefined>,
+  fn: () => Promise<void>,
+): Promise<void> {
+  const previous = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(values)) {
+    previous.set(key, process.env[key]);
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    await fn();
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
 function auditRows(userId: string) {
   return state.sqlite.prepare(
     "SELECT action,target_type,target_id,meta_json FROM audit_log WHERE actor_user_id=? AND target_type=? ORDER BY rowid",
@@ -60,7 +81,7 @@ after(async () => {
 });
 
 test("createCredential stores encrypted material and only safe metadata is listed", async () => {
-  const secret = "sk-test-openrouter-aaaaaaaa";
+  const secret = "sk-test-openrouter-aaaaaaaa"; // gitleaks:allow
   const result = await createCredential({
     userId: USER_A,
     providerId: "openrouter",
@@ -112,7 +133,7 @@ test("createCredential stores encrypted material and only safe metadata is liste
 });
 
 test("user B cannot list, resolve, revoke or rotate user A's credential", async () => {
-  const secret = "sk-test-groq-bbbbbbbb";
+  const secret = "sk-test-groq-bbbbbbbb"; // gitleaks:allow
   const created = await createCredential({
     userId: USER_A,
     providerId: "groq",
@@ -135,7 +156,7 @@ test("user B cannot list, resolve, revoke or rotate user A's credential", async 
   );
   await assert.rejects(
     () => rotateCredential({
-      userId: USER_B, credentialId, secret: "sk-test-groq-rotated", idempotencyKey: "idem-isolation-0002",
+      userId: USER_B, credentialId, secret: "sk-test-groq-rotated", idempotencyKey: "idem-isolation-0002", // gitleaks:allow
     }),
     /credential_not_available/,
   );
@@ -150,7 +171,7 @@ test("idempotent replay returns the same credential and rejects a divergent requ
     userId: USER_A,
     providerId: "nvidia",
     label: "Replay label",
-    secret: "sk-test-nvidia-cccccccc",
+    secret: "sk-test-nvidia-cccccccc", // gitleaks:allow
     idempotencyKey: "idem-replay-0001",
   } as const;
   const first = await createCredential(input);
@@ -171,7 +192,7 @@ test("idempotent replay returns the same credential and rejects a divergent requ
   // ALTO-1: a replay with the same key but a different secret must not return
   // the previously stored secret as a successful idempotent replay.
   await assert.rejects(
-    () => createCredential({ ...input, secret: "sk-test-nvidia-different" }),
+    () => createCredential({ ...input, secret: "sk-test-nvidia-different" }), // gitleaks:allow
     /idempotency_key_reused_with_different_request/,
   );
 });
@@ -181,7 +202,7 @@ test("a second active credential for the same user and provider is rejected", as
     userId: USER_A,
     providerId: "mistral",
     label: "First",
-    secret: "sk-test-mistral-dddddddd",
+    secret: "sk-test-mistral-dddddddd", // gitleaks:allow
     idempotencyKey: "idem-conflict-0001",
   });
   await assert.rejects(
@@ -189,7 +210,7 @@ test("a second active credential for the same user and provider is rejected", as
       userId: USER_A,
       providerId: "mistral",
       label: "Second",
-      secret: "sk-test-mistral-eeeeeeee",
+      secret: "sk-test-mistral-eeeeeeee", // gitleaks:allow
       idempotencyKey: "idem-conflict-0002",
     }),
     /credential_already_exists_for_provider/,
@@ -199,7 +220,7 @@ test("a second active credential for the same user and provider is rejected", as
 });
 
 test("rotation leaves exactly one active credential and crypto-shreds the previous one", async () => {
-  const oldSecret = "sk-test-cohere-oldffffff";
+  const oldSecret = "sk-test-cohere-oldffffff"; // gitleaks:allow
   const created = await createCredential({
     userId: USER_A,
     providerId: "cohere",
@@ -210,7 +231,7 @@ test("rotation leaves exactly one active credential and crypto-shreds the previo
   const oldId = created.credential.id;
   const oldRowBefore = credentialRow(oldId);
 
-  const newSecret = "sk-test-cohere-newggggggg";
+  const newSecret = "sk-test-cohere-newggggggg"; // gitleaks:allow
   const rotated = await rotateCredential({
     userId: USER_A,
     credentialId: oldId,
@@ -289,7 +310,7 @@ test("rotation leaves exactly one active credential and crypto-shreds the previo
     () => rotateCredential({
       userId: USER_A,
       credentialId: oldId,
-      secret: "sk-test-cohere-different",
+      secret: "sk-test-cohere-different", // gitleaks:allow
       idempotencyKey: "idem-rotate-new-0001",
     }),
     /idempotency_key_reused_with_different_request/,
@@ -301,7 +322,7 @@ test("a revoked credential is not usable and revocation is idempotent", async ()
     userId: USER_A,
     providerId: "openai",
     label: "OpenAI",
-    secret: "sk-test-openai-hhhhhhhh",
+    secret: "sk-test-openai-hhhhhhhh", // gitleaks:allow
     idempotencyKey: "idem-revoke-0001",
   });
   const credentialId = created.credential.id;
@@ -327,7 +348,7 @@ test("a revoked credential is not usable and revocation is idempotent", async ()
       userId: USER_A,
       providerId: "openai",
       label: "OpenAI",
-      secret: "sk-test-openai-hhhhhhhh",
+      secret: "sk-test-openai-hhhhhhhh", // gitleaks:allow
       idempotencyKey: "idem-revoke-0001",
     }),
     /credential_revoked_replay/,
@@ -348,13 +369,13 @@ test("decryptActiveCredentialSecret rejects foreign user and foreign provider", 
     userId: USER_A,
     providerId: "togetherai",
     label: "Together",
-    secret: "sk-test-together-iiiiiiii",
+    secret: "sk-test-together-iiiiiiii", // gitleaks:allow
     idempotencyKey: "idem-aad-0001",
   });
   const active = await getActiveCredentialForUse({
     userId: USER_A, credentialId: created.credential.id, providerId: "togetherai",
   });
-  assert.equal(decryptActiveCredentialSecret(active, USER_A), "sk-test-together-iiiiiiii");
+  assert.equal(decryptActiveCredentialSecret(active, USER_A), "sk-test-together-iiiiiiii"); // gitleaks:allow
   assert.throws(() => decryptActiveCredentialSecret(active, USER_B), /decryption_failed/);
   // The AAD binds the provider, so a mismatched provider cannot decrypt.
   const foreignProvider = {
@@ -365,7 +386,7 @@ test("decryptActiveCredentialSecret rejects foreign user and foreign provider", 
 });
 
 test("recordCredentialValidation updates metadata and audits the outcome without secrets", async () => {
-  const secret = "sk-test-deepseek-jjjjjjjj";
+  const secret = "sk-test-deepseek-jjjjjjjj"; // gitleaks:allow
   const created = await createCredential({
     userId: USER_A,
     providerId: "deepseek",
@@ -424,7 +445,7 @@ test("recordCredentialValidation updates metadata and audits the outcome without
     userId: USER_A,
     providerId: "azure",
     label: "Azure",
-    secret: "sk-test-azure-mmmmmmmm",
+    secret: "sk-test-azure-mmmmmmmm", // gitleaks:allow
     idempotencyKey: "idem-validation-revoked-0001",
   });
   await revokeCredential({ userId: USER_A, credentialId: revokedTarget.credential.id });
@@ -454,9 +475,9 @@ test("ALTO-1: same idempotency key with a different secret is rejected on create
     label: "Anthropic",
     idempotencyKey: "idem-alto1-create-0001",
   };
-  await createCredential({ ...base, secret: "sk-test-anthropic-secret-a" });
+  await createCredential({ ...base, secret: "sk-test-anthropic-secret-a" }); // gitleaks:allow
   await assert.rejects(
-    () => createCredential({ ...base, secret: "sk-test-anthropic-secret-b" }),
+    () => createCredential({ ...base, secret: "sk-test-anthropic-secret-b" }), // gitleaks:allow
     /idempotency_key_reused_with_different_request/,
   );
 });
@@ -466,20 +487,20 @@ test("ALTO-1: same rotation key with a different secret is rejected", async () =
     userId: USER_A,
     providerId: "bedrock",
     label: "Bedrock",
-    secret: "sk-test-bedrock-secret-a",
+    secret: "sk-test-bedrock-secret-a", // gitleaks:allow
     idempotencyKey: "idem-alto1-rotate-old-0001",
   });
   await rotateCredential({
     userId: USER_A,
     credentialId: created.credential.id,
-    secret: "sk-test-bedrock-secret-b",
+    secret: "sk-test-bedrock-secret-b", // gitleaks:allow
     idempotencyKey: "idem-alto1-rotate-new-0001",
   });
   await assert.rejects(
     () => rotateCredential({
       userId: USER_A,
       credentialId: created.credential.id,
-      secret: "sk-test-bedrock-secret-c",
+      secret: "sk-test-bedrock-secret-c", // gitleaks:allow
       idempotencyKey: "idem-alto1-rotate-new-0001",
     }),
     /idempotency_key_reused_with_different_request/,
@@ -491,7 +512,7 @@ test("MEDIO-3: creating again with the key of a revoked credential is rejected",
     userId: USER_A,
     providerId: "vertexai",
     label: "Vertex",
-    secret: "sk-test-vertex-secret",
+    secret: "sk-test-vertex-secret", // gitleaks:allow
     idempotencyKey: "idem-medio3-0001",
   };
   const created = await createCredential(input);
@@ -507,7 +528,7 @@ test("MEDIO-4: validation requires an active credential and validated inputs", a
     userId: USER_A,
     providerId: "huggingface",
     label: "HF",
-    secret: "sk-test-hf-secret",
+    secret: "sk-test-hf-secret", // gitleaks:allow
     idempotencyKey: "idem-medio4-active-0001",
   });
   await assert.rejects(
@@ -524,7 +545,7 @@ test("MEDIO-4: validation requires an active credential and validated inputs", a
     userId: USER_A,
     providerId: "replicate",
     label: "Replicate",
-    secret: "sk-test-replicate-secret",
+    secret: "sk-test-replicate-secret", // gitleaks:allow
     idempotencyKey: "idem-medio4-revoked-0001",
   });
   await revokeCredential({ userId: USER_A, credentialId: revoked.credential.id });
@@ -574,7 +595,7 @@ test("mutations fail closed when the audit trail cannot be written", async () =>
     userId: USER_A,
     providerId: "perplexity",
     label: "Perplexity",
-    secret: "sk-test-perplexity-kkkkkkkk",
+    secret: "sk-test-perplexity-kkkkkkkk", // gitleaks:allow
     idempotencyKey: "idem-failclosed-0001",
   });
 
@@ -590,7 +611,7 @@ test("mutations fail closed when the audit trail cannot be written", async () =>
         userId: USER_A,
         providerId: "fireworks",
         label: "Fireworks",
-        secret: "sk-test-fireworks-llllllll",
+        secret: "sk-test-fireworks-llllllll", // gitleaks:allow
         idempotencyKey: "idem-failclosed-0002",
       }),
       /audit_unavailable/,
@@ -622,4 +643,156 @@ test("mutations fail closed when the audit trail cannot be written", async () =>
   } finally {
     state.sqlite.exec("DROP TRIGGER IF EXISTS model_engine_credential_audit_fail");
   }
+});
+
+const KEYRING_V1 = Buffer.alloc(32, 51).toString("base64");
+const KEYRING_V2 = Buffer.alloc(32, 52).toString("base64");
+
+test("MEDIO-1: the keyring decrypts rows written with a previous key version", async () => {
+  const v1Secret = "sk-test-keyring-v1-secret"; // gitleaks:allow
+  const v2Secret = "sk-test-keyring-v2-secret"; // gitleaks:allow
+  let credentialId = "";
+
+  // Phase 1: v1 is the only (active) key and no keyring exists.
+  await withEnv(
+    {
+      MODEL_ENGINE_CREDENTIALS_KEY: KEYRING_V1,
+      MODEL_ENGINE_CREDENTIALS_KEY_VERSION: "v1",
+      MODEL_ENGINE_CREDENTIALS_KEYS: undefined,
+    },
+    async () => {
+      const created = await createCredential({
+        userId: USER_A,
+        providerId: "keyring-a",
+        label: "V1 row",
+        secret: v1Secret,
+        idempotencyKey: "idem-keyring-v1-0001",
+      });
+      credentialId = created.credential.id;
+      assert.equal(created.credential.keyVersion, "v1");
+      const active = await getActiveCredentialForUse({
+        userId: USER_A, credentialId, providerId: "keyring-a",
+      });
+      assert.equal(decryptActiveCredentialSecret(active, USER_A), v1Secret);
+    },
+  );
+
+  // Phase 2: rotate the active key to v2 while keeping v1 in the keyring.
+  await withEnv(
+    {
+      MODEL_ENGINE_CREDENTIALS_KEY: KEYRING_V2,
+      MODEL_ENGINE_CREDENTIALS_KEY_VERSION: "v2",
+      MODEL_ENGINE_CREDENTIALS_KEYS: JSON.stringify({ v1: KEYRING_V1, v2: KEYRING_V2 }),
+    },
+    async () => {
+      const previous = await getActiveCredentialForUse({
+        userId: USER_A, credentialId, providerId: "keyring-a",
+      });
+      // The row still advertises its own version and decrypts with the
+      // historical key, not with the active one.
+      assert.equal(previous.ciphertext.keyVersion, "v1");
+      assert.equal(previous.credential.keyVersion, "v1");
+      assert.equal(decryptActiveCredentialSecret(previous, USER_A), v1Secret);
+
+      // New rows are written with the active (v2) key.
+      const createdV2 = await createCredential({
+        userId: USER_A,
+        providerId: "keyring-b",
+        label: "V2 row",
+        secret: v2Secret,
+        idempotencyKey: "idem-keyring-v2-0001",
+      });
+      assert.equal(createdV2.credential.keyVersion, "v2");
+      const activeV2 = await getActiveCredentialForUse({
+        userId: USER_A, credentialId: createdV2.credential.id, providerId: "keyring-b",
+      });
+      assert.equal(decryptActiveCredentialSecret(activeV2, USER_A), v2Secret);
+    },
+  );
+
+  // Phase 3: with the original key restored (v1, no keyring) the row is still
+  // readable, proving the keyring path neither mutated stored rows nor global
+  // state.
+  await withEnv(
+    {
+      MODEL_ENGINE_CREDENTIALS_KEY: KEYRING_V1,
+      MODEL_ENGINE_CREDENTIALS_KEY_VERSION: "v1",
+      MODEL_ENGINE_CREDENTIALS_KEYS: undefined,
+    },
+    async () => {
+      const restored = await getActiveCredentialForUse({
+        userId: USER_A, credentialId, providerId: "keyring-a",
+      });
+      assert.equal(decryptActiveCredentialSecret(restored, USER_A), v1Secret);
+    },
+  );
+});
+
+test("MEDIO-1: a row whose key version is missing from the keyring fails closed", async () => {
+  const secret = "sk-test-keyring-missing-secret"; // gitleaks:allow
+  const created = await createCredential({
+    userId: USER_A,
+    providerId: "keyring-c",
+    label: "Orphan row",
+    secret,
+    idempotencyKey: "idem-keyring-missing-0001",
+  });
+  const credentialId = created.credential.id;
+  assert.equal(created.credential.keyVersion, "v1");
+
+  // Active key moved to v2, but the keyring only carries v2: v1 is gone.
+  await withEnv(
+    {
+      MODEL_ENGINE_CREDENTIALS_KEY: KEYRING_V2,
+      MODEL_ENGINE_CREDENTIALS_KEY_VERSION: "v2",
+      MODEL_ENGINE_CREDENTIALS_KEYS: JSON.stringify({ v2: KEYRING_V2 }),
+    },
+    async () => {
+      const active = await getActiveCredentialForUse({
+        userId: USER_A, credentialId, providerId: "keyring-c",
+      });
+      assert.equal(active.ciphertext.keyVersion, "v1");
+      assert.throws(
+        () => decryptActiveCredentialSecret(active, USER_A),
+        (error: unknown) => {
+          assert.equal(
+            (error as Error).message,
+            "model_engine_credentials_key_version_unavailable",
+            "missing row versions must fail with the stable code",
+          );
+          // Fail closed: neither the plaintext nor key/cipher material leaks.
+          const message = (error as Error).message;
+          assert.equal(message.includes(secret), false);
+          assert.equal(message.includes(active.ciphertext.ciphertext), false);
+          assert.equal(message.includes(KEYRING_V1), false);
+          assert.equal(message.includes(KEYRING_V2), false);
+          return true;
+        },
+      );
+    },
+  );
+
+  // Also fail closed when the keyring is removed entirely.
+  await withEnv(
+    {
+      MODEL_ENGINE_CREDENTIALS_KEY: KEYRING_V2,
+      MODEL_ENGINE_CREDENTIALS_KEY_VERSION: "v2",
+      MODEL_ENGINE_CREDENTIALS_KEYS: undefined,
+    },
+    async () => {
+      const active = await getActiveCredentialForUse({
+        userId: USER_A, credentialId, providerId: "keyring-c",
+      });
+      assert.throws(
+        () => decryptActiveCredentialSecret(active, USER_A),
+        /model_engine_credentials_key_version_unavailable/,
+      );
+    },
+  );
+
+  // Restoring the original key makes the row readable again.
+  assert.equal(decryptActiveCredentialSecret(
+    await getActiveCredentialForUse({ userId: USER_A, credentialId, providerId: "keyring-c" }),
+    USER_A,
+  ), secret);
 });
