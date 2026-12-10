@@ -35,6 +35,28 @@ export interface ModelEngineCredentialAuditInput {
 const PROVIDER_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const FINGERPRINT_PREFIX_LENGTH = 8;
 
+const MODEL_ENGINE_CREDENTIAL_AUDIT_ACTIONS: ReadonlySet<string> = new Set<ModelEngineCredentialAuditAction>([
+  "model_engine.credential.created",
+  "model_engine.credential.validated",
+  "model_engine.credential.validation_failed",
+  "model_engine.credential.rotated",
+  "model_engine.credential.revoked",
+]);
+
+/**
+ * Runtime allowlist check for audit actions. TypeScript narrows callers at
+ * compile time, but the store must also reject an unexpected string at runtime
+ * before touching `audit_log`.
+ */
+export function assertModelEngineCredentialAuditAction(
+  action: unknown,
+): ModelEngineCredentialAuditAction {
+  if (typeof action !== "string" || !MODEL_ENGINE_CREDENTIAL_AUDIT_ACTIONS.has(action)) {
+    throw new Error("invalid_credential_audit_action");
+  }
+  return action as ModelEngineCredentialAuditAction;
+}
+
 function cleanString(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -81,6 +103,7 @@ export async function appendModelEngineCredentialAuditPg(
   input: ModelEngineCredentialAuditInput,
   now: number = Date.now(),
 ): Promise<void> {
+  const action = assertModelEngineCredentialAuditAction(input.action);
   const target = assertTarget(input);
   const meta = buildModelEngineCredentialAuditMeta(input);
   await client.query(
@@ -89,7 +112,7 @@ export async function appendModelEngineCredentialAuditPg(
     [
       randomUUID(),
       target.actorUserId,
-      input.action,
+      action,
       MODEL_ENGINE_CREDENTIAL_AUDIT_TARGET,
       target.credentialId,
       JSON.stringify(meta),
@@ -104,6 +127,7 @@ export function appendModelEngineCredentialAuditSqlite(
   input: ModelEngineCredentialAuditInput,
   now: number = Date.now(),
 ): void {
+  const action = assertModelEngineCredentialAuditAction(input.action);
   const target = assertTarget(input);
   const meta = buildModelEngineCredentialAuditMeta(input);
   db.prepare(
@@ -112,7 +136,7 @@ export function appendModelEngineCredentialAuditSqlite(
   ).run(
     randomUUID(),
     target.actorUserId,
-    input.action,
+    action,
     MODEL_ENGINE_CREDENTIAL_AUDIT_TARGET,
     target.credentialId,
     JSON.stringify(meta),

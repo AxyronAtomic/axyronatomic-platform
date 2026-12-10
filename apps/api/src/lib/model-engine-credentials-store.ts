@@ -105,7 +105,9 @@ const USER_ID_PATTERN = /^[^\0]{1,200}$/;
 const PROVIDER_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 const KEY_VERSION_PATTERN = /^[A-Za-z0-9._-]{1,32}$/;
+const ACCOUNT_LABEL_PATTERN = /^[A-Za-z0-9._@-]{1,80}$/;
 const LABEL_MAX = 80;
+const FINGERPRINT_PREFIX_LENGTH = 8;
 
 function fail(code: string): never {
   throw new ModelEngineCredentialStoreError(code);
@@ -155,7 +157,7 @@ function requireKeyVersion(value: unknown): string {
 function optionalAccountLabel(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   const label = typeof value === "string" ? value.trim() : "";
-  if (label.length < 1 || label.length > LABEL_MAX) fail("invalid_credential_account_label");
+  if (!ACCOUNT_LABEL_PATTERN.test(label)) fail("invalid_credential_account_label");
   return label;
 }
 
@@ -174,7 +176,10 @@ function mapMetadata(row: any): ModelEngineCredentialMetadata {
     label: String(row.label),
     status,
     keyVersion: String(row.key_version),
-    fingerprint: row.secret_fingerprint ? String(row.secret_fingerprint) : null,
+    // Only a short prefix is exposed; the full digest never leaves the store.
+    fingerprint: row.secret_fingerprint
+      ? String(row.secret_fingerprint).slice(0, FINGERPRINT_PREFIX_LENGTH)
+      : null,
     accountLabel: row.account_label ? String(row.account_label) : null,
     lastValidatedAt: toMs(row.last_validated_at),
     createdAt: toMs(row.created_at) ?? 0,
@@ -190,10 +195,20 @@ function credentialFingerprint(providerId: string, label: string): string {
     .digest("hex");
 }
 
-/** SHA-256 of the stable request identity, used for idempotent replays. */
-function requestHash(providerId: string, label: string, fingerprint: string): string {
+/**
+ * SHA-256 of the stable request identity, used for idempotent replays. The
+ * secret fingerprint and key version are included so that reusing an
+ * idempotency key with a different secret or key version is rejected instead
+ * of replaying the previous credential.
+ */
+function requestHash(
+  providerId: string,
+  label: string,
+  secretFingerprintValue: string,
+  keyVersion: string,
+): string {
   return createHash("sha256")
-    .update(JSON.stringify({ providerId, label, fingerprint }), "utf8")
+    .update(JSON.stringify({ providerId, label, secretFingerprint: secretFingerprintValue, keyVersion }), "utf8")
     .digest("hex");
 }
 
@@ -203,6 +218,34 @@ function secretFingerprint(masterKeyBase64: string, fingerprint: string, secret:
     .update(`${fingerprint}\0${secret}`, "utf8")
     .digest("hex")
     .slice(0, 32);
+}
+
+interface RequestIdentity {
+  masterKeyBase64: string;
+  fingerprint: string;
+  secretFingerprint: string;
+  keyVersion: string;
+  requestHash: string;
+}
+
+/** Compute the full request identity without encrypting the secret. */
+function computeRequestIdentity(input: {
+  providerId: string;
+  label: string;
+  secret: string;
+  keyVersion?: string;
+}): RequestIdentity {
+  const { masterKeyBase64, keyVersion: configuredVersion } = getModelEngineCredentialsKey();
+  const keyVersion = input.keyVersion === undefined ? configuredVersion : requireKeyVersion(input.keyVersion);
+  const fingerprint = credentialFingerprint(input.providerId, input.label);
+  const secretFingerprintValue = secretFingerprint(masterKeyBase64, fingerprint, input.secret);
+  return {
+    masterKeyBase64,
+    fingerprint,
+    secretFingerprint: secretFingerprintValue,
+    keyVersion,
+    requestHash: requestHash(input.providerId, input.label, secretFingerprintValue, keyVersion),
+  };
 }
 
 interface PreparedCredential {
@@ -227,9 +270,12 @@ function prepareCredential(input: {
   idempotencyKey: string;
   keyVersion?: string;
 }): PreparedCredential {
-  const { masterKeyBase64, keyVersion: configuredVersion } = getModelEngineCredentialsKey();
-  const keyVersion = input.keyVersion === undefined ? configuredVersion : requireKeyVersion(input.keyVersion);
-  const fingerprint = credentialFingerprint(input.providerId, input.label);
+  const identity = computeRequestIdentity({
+    providerId: input.providerId,
+    label: input.label,
+    secret: input.secret,
+    keyVersion: input.keyVersion,
+  });
   const context: ProviderCredentialContext = {
     userId: input.userId,
     credentialId: input.credentialId,
@@ -238,8 +284,8 @@ function prepareCredential(input: {
   const encrypted = encryptProviderCredentialSecret(
     input.secret,
     context,
-    masterKeyBase64,
-    keyVersion,
+    identity.masterKeyBase64,
+    identity.keyVersion,
   );
   return {
     credentialId: input.credentialId,
@@ -247,19 +293,26 @@ function prepareCredential(input: {
     providerId: input.providerId,
     label: input.label,
     idempotencyKey: input.idempotencyKey,
-    requestHash: requestHash(input.providerId, input.label, fingerprint),
-    fingerprint,
-    secretFingerprint: secretFingerprint(masterKeyBase64, fingerprint, input.secret),
-    keyVersion,
+    requestHash: identity.requestHash,
+    fingerprint: identity.fingerprint,
+    secretFingerprint: identity.secretFingerprint,
+    keyVersion: identity.keyVersion,
     encrypted,
   };
 }
 
 function replayOrConflict(row: any, expectedHash: string): CreateModelEngineCredentialResult {
+  if (row.status === "revoked") fail("credential_revoked_replay");
   if (String(row.request_hash ?? "") !== expectedHash) {
     fail("idempotency_key_reused_with_different_request");
   }
   return { credential: mapMetadata(row), idempotentReplay: true };
+}
+
+/** SQLite driver constraint codes; never surface the raw driver message. */
+function isSqliteConstraint(error: unknown): boolean {
+  const code = String((error as { code?: unknown })?.code ?? "");
+  return code === "SQLITE_CONSTRAINT" || code.startsWith("SQLITE_CONSTRAINT_");
 }
 
 function randomBase64(bytes: number): string {
@@ -306,6 +359,12 @@ export async function createCredential(
   const secret = requireSecret(input?.secret);
   const idempotencyKey = requireIdempotencyKey(input?.idempotencyKey);
   const credentialId = randomUUID();
+  const expectedRequestHash = computeRequestIdentity({
+    providerId,
+    label,
+    secret,
+    keyVersion: input.keyVersion,
+  }).requestHash;
 
   if (isPg()) {
     return tx(async (client) => {
@@ -314,7 +373,7 @@ export async function createCredential(
         [userId, idempotencyKey],
       );
       if (existing.rows[0]) {
-        return replayOrConflict(existing.rows[0], requestHash(providerId, label, credentialFingerprint(providerId, label)));
+        return replayOrConflict(existing.rows[0], expectedRequestHash);
       }
       const active = await client.query(
         "SELECT id FROM model_engine_credentials WHERE user_id=$1 AND provider_id=$2 AND status='active'",
@@ -361,7 +420,7 @@ export async function createCredential(
       "SELECT * FROM model_engine_credentials WHERE user_id=? AND idempotency_key=?",
     ).get(userId, idempotencyKey) as any;
     if (existing) {
-      return replayOrConflict(existing, requestHash(providerId, label, credentialFingerprint(providerId, label)));
+      return replayOrConflict(existing, expectedRequestHash);
     }
     const active = db.prepare(
       "SELECT id FROM model_engine_credentials WHERE user_id=? AND provider_id=? AND status='active'",
@@ -369,15 +428,25 @@ export async function createCredential(
     if (active) fail("credential_already_exists_for_provider");
 
     const prepared = prepareCredential({ userId, credentialId, providerId, label, secret, idempotencyKey, keyVersion: input.keyVersion });
-    db.prepare(
-      `INSERT INTO model_engine_credentials
-       (id,user_id,provider_id,label,ciphertext,nonce,auth_tag,key_version,status,last_validated_at,created_at,updated_at,revoked_at,idempotency_key,request_hash,secret_fingerprint,account_label)
-       VALUES(?,?,?,?,?,?,?,?, 'active',NULL,?,?,NULL,?,?,?,NULL)`,
-    ).run(
-      prepared.credentialId, userId, providerId, label,
-      prepared.encrypted.ciphertext, prepared.encrypted.nonce, prepared.encrypted.authTag, prepared.keyVersion,
-      prepared.now, prepared.now, idempotencyKey, prepared.requestHash, prepared.secretFingerprint,
-    );
+    try {
+      db.prepare(
+        `INSERT INTO model_engine_credentials
+         (id,user_id,provider_id,label,ciphertext,nonce,auth_tag,key_version,status,last_validated_at,created_at,updated_at,revoked_at,idempotency_key,request_hash,secret_fingerprint,account_label)
+         VALUES(?,?,?,?,?,?,?,?, 'active',NULL,?,?,NULL,?,?,?,NULL)`,
+      ).run(
+        prepared.credentialId, userId, providerId, label,
+        prepared.encrypted.ciphertext, prepared.encrypted.nonce, prepared.encrypted.authTag, prepared.keyVersion,
+        prepared.now, prepared.now, idempotencyKey, prepared.requestHash, prepared.secretFingerprint,
+      );
+    } catch (error) {
+      if (!isSqliteConstraint(error)) throw error;
+      // Never leak the driver message: resolve the same way the pre-checks do.
+      const raced = db.prepare(
+        "SELECT * FROM model_engine_credentials WHERE user_id=? AND idempotency_key=?",
+      ).get(userId, idempotencyKey) as any;
+      if (raced) return replayOrConflict(raced, prepared.requestHash);
+      fail("credential_already_exists_for_provider");
+    }
     appendModelEngineCredentialAuditSqlite(
       db,
       auditBase("model_engine.credential.created", {
@@ -492,7 +561,8 @@ export async function revokeCredential(input: {
       const now = Date.now();
       const updated = await client.query(
         `UPDATE model_engine_credentials
-         SET ciphertext=$1,nonce=$2,auth_tag=$3,status='revoked',revoked_at=$4,updated_at=$4
+         SET ciphertext=$1,nonce=$2,auth_tag=$3,status='revoked',revoked_at=$4,updated_at=$4,
+             secret_fingerprint=NULL,request_hash=NULL
          WHERE id=$5 AND user_id=$6 RETURNING *`,
         [shredValue(row.ciphertext), shredValue(row.nonce, 12), shredValue(row.auth_tag, 16), now, credentialId, userId],
       );
@@ -519,7 +589,8 @@ export async function revokeCredential(input: {
     const now = Date.now();
     db.prepare(
       `UPDATE model_engine_credentials
-       SET ciphertext=?,nonce=?,auth_tag=?,status='revoked',revoked_at=?,updated_at=?
+       SET ciphertext=?,nonce=?,auth_tag=?,status='revoked',revoked_at=?,updated_at=?,
+           secret_fingerprint=NULL,request_hash=NULL
        WHERE id=? AND user_id=?`,
     ).run(shredValue(row.ciphertext), shredValue(row.nonce, 12), shredValue(row.auth_tag, 16), now, now, credentialId, userId);
     appendModelEngineCredentialAuditSqlite(
@@ -556,9 +627,15 @@ export async function rotateCredential(
       );
       if (existing.rows[0]) {
         const replay = existing.rows[0];
+        if (replay.status === "revoked") fail("credential_revoked_replay");
         const expectedProvider = requireProviderId(replay.provider_id);
         const expectedLabel = input.label === undefined ? requireLabel(replay.label) : requireLabel(input.label);
-        const expectedHash = requestHash(expectedProvider, expectedLabel, credentialFingerprint(expectedProvider, expectedLabel));
+        const expectedHash = computeRequestIdentity({
+          providerId: expectedProvider,
+          label: expectedLabel,
+          secret,
+          keyVersion: input.keyVersion,
+        }).requestHash;
         if (String(replay.request_hash ?? "") !== expectedHash) fail("idempotency_key_reused_with_different_request");
         const previous = await client.query(
           "SELECT id FROM model_engine_credentials WHERE user_id=$1 AND provider_id=$2 AND status='revoked' AND revoked_at=$3 ORDER BY id LIMIT 1",
@@ -585,7 +662,8 @@ export async function rotateCredential(
 
       await client.query(
         `UPDATE model_engine_credentials
-         SET ciphertext=$1,nonce=$2,auth_tag=$3,status='revoked',revoked_at=$4,updated_at=$4
+         SET ciphertext=$1,nonce=$2,auth_tag=$3,status='revoked',revoked_at=$4,updated_at=$4,
+             secret_fingerprint=NULL,request_hash=NULL
          WHERE id=$5 AND user_id=$6`,
         [shredValue(old.ciphertext), shredValue(old.nonce, 12), shredValue(old.auth_tag, 16), now, credentialId, userId],
       );
@@ -627,9 +705,15 @@ export async function rotateCredential(
       "SELECT * FROM model_engine_credentials WHERE user_id=? AND idempotency_key=?",
     ).get(userId, idempotencyKey) as any;
     if (existing) {
+      if (existing.status === "revoked") fail("credential_revoked_replay");
       const expectedProvider = requireProviderId(existing.provider_id);
       const expectedLabel = input.label === undefined ? requireLabel(existing.label) : requireLabel(input.label);
-      const expectedHash = requestHash(expectedProvider, expectedLabel, credentialFingerprint(expectedProvider, expectedLabel));
+      const expectedHash = computeRequestIdentity({
+        providerId: expectedProvider,
+        label: expectedLabel,
+        secret,
+        keyVersion: input.keyVersion,
+      }).requestHash;
       if (String(existing.request_hash ?? "") !== expectedHash) fail("idempotency_key_reused_with_different_request");
       const previous = db.prepare(
         "SELECT id FROM model_engine_credentials WHERE user_id=? AND provider_id=? AND status='revoked' AND revoked_at=? ORDER BY id LIMIT 1",
@@ -653,18 +737,45 @@ export async function rotateCredential(
 
     db.prepare(
       `UPDATE model_engine_credentials
-       SET ciphertext=?,nonce=?,auth_tag=?,status='revoked',revoked_at=?,updated_at=?
+       SET ciphertext=?,nonce=?,auth_tag=?,status='revoked',revoked_at=?,updated_at=?,
+           secret_fingerprint=NULL,request_hash=NULL
        WHERE id=? AND user_id=?`,
     ).run(shredValue(old.ciphertext), shredValue(old.nonce, 12), shredValue(old.auth_tag, 16), now, now, credentialId, userId);
-    db.prepare(
-      `INSERT INTO model_engine_credentials
-       (id,user_id,provider_id,label,ciphertext,nonce,auth_tag,key_version,status,last_validated_at,created_at,updated_at,revoked_at,idempotency_key,request_hash,secret_fingerprint,account_label)
-       VALUES(?,?,?,?,?,?,?,?, 'active',NULL,?,?,NULL,?,?,?,NULL)`,
-    ).run(
-      prepared.credentialId, userId, providerId, label,
-      prepared.encrypted.ciphertext, prepared.encrypted.nonce, prepared.encrypted.authTag, prepared.keyVersion,
-      now, now, idempotencyKey, prepared.requestHash, prepared.secretFingerprint,
-    );
+    try {
+      db.prepare(
+        `INSERT INTO model_engine_credentials
+         (id,user_id,provider_id,label,ciphertext,nonce,auth_tag,key_version,status,last_validated_at,created_at,updated_at,revoked_at,idempotency_key,request_hash,secret_fingerprint,account_label)
+         VALUES(?,?,?,?,?,?,?,?, 'active',NULL,?,?,NULL,?,?,?,NULL)`,
+      ).run(
+        prepared.credentialId, userId, providerId, label,
+        prepared.encrypted.ciphertext, prepared.encrypted.nonce, prepared.encrypted.authTag, prepared.keyVersion,
+        now, now, idempotencyKey, prepared.requestHash, prepared.secretFingerprint,
+      );
+    } catch (error) {
+      if (!isSqliteConstraint(error)) throw error;
+      // Resolve a concurrent unique conflict without leaking the driver message.
+      const raced = db.prepare(
+        "SELECT * FROM model_engine_credentials WHERE user_id=? AND idempotency_key=?",
+      ).get(userId, idempotencyKey) as any;
+      if (raced) {
+        if (raced.status === "revoked") fail("credential_revoked_replay");
+        const racedProvider = requireProviderId(raced.provider_id);
+        const racedLabel = input.label === undefined ? requireLabel(raced.label) : requireLabel(input.label);
+        const racedHash = computeRequestIdentity({
+          providerId: racedProvider,
+          label: racedLabel,
+          secret,
+          keyVersion: input.keyVersion,
+        }).requestHash;
+        if (String(raced.request_hash ?? "") !== racedHash) fail("idempotency_key_reused_with_different_request");
+        return {
+          credential: mapMetadata(raced),
+          rotatedFrom: credentialId,
+          idempotentReplay: true,
+        };
+      }
+      fail("credential_already_exists_for_provider");
+    }
     appendModelEngineCredentialAuditSqlite(
       db,
       auditBase("model_engine.credential.revoked", {
@@ -710,7 +821,7 @@ export async function recordCredentialValidation(
         [credentialId, userId],
       );
       const row = selected.rows[0];
-      if (!row) fail("credential_not_available");
+      if (!row || row.status !== "active") fail("credential_not_available");
       const now = Date.now();
       const updated = await client.query(
         `UPDATE model_engine_credentials
@@ -737,7 +848,7 @@ export async function recordCredentialValidation(
     const row = db.prepare(
       "SELECT * FROM model_engine_credentials WHERE id=? AND user_id=?",
     ).get(credentialId, userId) as any;
-    if (!row) fail("credential_not_available");
+    if (!row || row.status !== "active") fail("credential_not_available");
     const now = Date.now();
     db.prepare(
       `UPDATE model_engine_credentials

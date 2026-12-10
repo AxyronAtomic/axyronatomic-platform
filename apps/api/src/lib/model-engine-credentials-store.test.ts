@@ -14,7 +14,7 @@ import {
   revokeCredential,
   rotateCredential,
 } from "./model-engine-credentials-store.ts";
-import { MODEL_ENGINE_CREDENTIAL_AUDIT_TARGET } from "./model-engine-audit.ts";
+import { MODEL_ENGINE_CREDENTIAL_AUDIT_TARGET, appendModelEngineCredentialAuditSqlite } from "./model-engine-audit.ts";
 
 const MASTER_KEY = Buffer.alloc(32, 21).toString("base64");
 const USER_A = "cred-user-a";
@@ -77,7 +77,7 @@ test("createCredential stores encrypted material and only safe metadata is liste
   assert.equal(meta.accountLabel, null);
   assert.equal(meta.lastValidatedAt, null);
   assert.equal(meta.revokedAt, null);
-  assert.match(meta.fingerprint ?? "", /^[0-9a-f]{32}$/);
+  assert.match(meta.fingerprint ?? "", /^[0-9a-f]{8}$/);
 
   // No secret material in the returned metadata.
   const serialized = JSON.stringify(meta);
@@ -168,6 +168,12 @@ test("idempotent replay returns the same credential and rejects a divergent requ
     () => createCredential({ ...input, providerId: "openai" }),
     /idempotency_key_reused_with_different_request/,
   );
+  // ALTO-1: a replay with the same key but a different secret must not return
+  // the previously stored secret as a successful idempotent replay.
+  await assert.rejects(
+    () => createCredential({ ...input, secret: "sk-test-nvidia-different" }),
+    /idempotency_key_reused_with_different_request/,
+  );
 });
 
 test("a second active credential for the same user and provider is rejected", async () => {
@@ -225,12 +231,17 @@ test("rotation leaves exactly one active credential and crypto-shreds the previo
   const oldMeta = all.find((item) => item.id === oldId);
   assert.equal(oldMeta?.status, "revoked");
   assert.notEqual(oldMeta?.revokedAt, null);
+  // MEDIO-2: the fingerprint is not exposed after revocation.
+  assert.equal(oldMeta?.fingerprint, null);
 
   // Old material was shredded: values changed and can no longer be decrypted.
   const oldRowAfter = credentialRow(oldId);
   assert.notEqual(oldRowAfter.ciphertext, oldRowBefore.ciphertext);
   assert.notEqual(oldRowAfter.nonce, oldRowBefore.nonce);
   assert.notEqual(oldRowAfter.auth_tag, oldRowBefore.auth_tag);
+  // MEDIO-2: secret fingerprint and request hash are cleared on revocation.
+  assert.equal(oldRowAfter.secret_fingerprint, null);
+  assert.equal(oldRowAfter.request_hash, null);
   assert.throws(
     () => decryptProviderCredentialSecret(
       {
@@ -273,6 +284,16 @@ test("rotation leaves exactly one active credential and crypto-shreds the previo
     }),
     /idempotency_key_reused_with_different_request/,
   );
+  // ALTO-1: reusing the rotation key with a different secret is also rejected.
+  await assert.rejects(
+    () => rotateCredential({
+      userId: USER_A,
+      credentialId: oldId,
+      secret: "sk-test-cohere-different",
+      idempotencyKey: "idem-rotate-new-0001",
+    }),
+    /idempotency_key_reused_with_different_request/,
+  );
 });
 
 test("a revoked credential is not usable and revocation is idempotent", async () => {
@@ -289,10 +310,27 @@ test("a revoked credential is not usable and revocation is idempotent", async ()
   assert.equal(revoked.revokedNow, true);
   assert.equal(revoked.credential.status, "revoked");
   assert.notEqual(revoked.credential.revokedAt, null);
+  // MEDIO-2: no fingerprint remains after revocation.
+  assert.equal(revoked.credential.fingerprint, null);
+  const shredded = credentialRow(credentialId);
+  assert.equal(shredded.secret_fingerprint, null);
+  assert.equal(shredded.request_hash, null);
 
   await assert.rejects(
     () => getActiveCredentialForUse({ userId: USER_A, credentialId, providerId: "openai" }),
     /credential_not_available/,
+  );
+
+  // MEDIO-3: a revoked row is not a successful idempotent replay.
+  await assert.rejects(
+    () => createCredential({
+      userId: USER_A,
+      providerId: "openai",
+      label: "OpenAI",
+      secret: "sk-test-openai-hhhhhhhh",
+      idempotencyKey: "idem-revoke-0001",
+    }),
+    /credential_revoked_replay/,
   );
 
   const again = await revokeCredential({ userId: USER_A, credentialId });
@@ -371,6 +409,142 @@ test("recordCredentialValidation updates metadata and audits the outcome without
   await assert.rejects(
     () => recordCredentialValidation({ userId: USER_B, credentialId, valid: true }),
     /credential_not_available/,
+  );
+
+  // MEDIO-4: account labels are restricted to the documented character set.
+  await assert.rejects(
+    () => recordCredentialValidation({
+      userId: USER_A, credentialId, valid: true, accountLabel: "bad label!",
+    }),
+    /invalid_credential_account_label/,
+  );
+
+  // MEDIO-4: a revoked credential cannot be validated.
+  const revokedTarget = await createCredential({
+    userId: USER_A,
+    providerId: "azure",
+    label: "Azure",
+    secret: "sk-test-azure-mmmmmmmm",
+    idempotencyKey: "idem-validation-revoked-0001",
+  });
+  await revokeCredential({ userId: USER_A, credentialId: revokedTarget.credential.id });
+  await assert.rejects(
+    () => recordCredentialValidation({
+      userId: USER_A, credentialId: revokedTarget.credential.id, valid: true,
+    }),
+    /credential_not_available/,
+  );
+
+  // MEDIO-4: audit actions are checked against the runtime allowlist.
+  assert.throws(
+    () => appendModelEngineCredentialAuditSqlite(state.sqlite, {
+      action: "model_engine.credential.bogus",
+      actorUserId: USER_A,
+      credentialId,
+      providerId: "deepseek",
+    } as any),
+    /invalid_credential_audit_action/,
+  );
+});
+
+test("ALTO-1: same idempotency key with a different secret is rejected on create", async () => {
+  const base = {
+    userId: USER_A,
+    providerId: "anthropic",
+    label: "Anthropic",
+    idempotencyKey: "idem-alto1-create-0001",
+  };
+  await createCredential({ ...base, secret: "sk-test-anthropic-secret-a" });
+  await assert.rejects(
+    () => createCredential({ ...base, secret: "sk-test-anthropic-secret-b" }),
+    /idempotency_key_reused_with_different_request/,
+  );
+});
+
+test("ALTO-1: same rotation key with a different secret is rejected", async () => {
+  const created = await createCredential({
+    userId: USER_A,
+    providerId: "bedrock",
+    label: "Bedrock",
+    secret: "sk-test-bedrock-secret-a",
+    idempotencyKey: "idem-alto1-rotate-old-0001",
+  });
+  await rotateCredential({
+    userId: USER_A,
+    credentialId: created.credential.id,
+    secret: "sk-test-bedrock-secret-b",
+    idempotencyKey: "idem-alto1-rotate-new-0001",
+  });
+  await assert.rejects(
+    () => rotateCredential({
+      userId: USER_A,
+      credentialId: created.credential.id,
+      secret: "sk-test-bedrock-secret-c",
+      idempotencyKey: "idem-alto1-rotate-new-0001",
+    }),
+    /idempotency_key_reused_with_different_request/,
+  );
+});
+
+test("MEDIO-3: creating again with the key of a revoked credential is rejected", async () => {
+  const input = {
+    userId: USER_A,
+    providerId: "vertexai",
+    label: "Vertex",
+    secret: "sk-test-vertex-secret",
+    idempotencyKey: "idem-medio3-0001",
+  };
+  const created = await createCredential(input);
+  await revokeCredential({ userId: USER_A, credentialId: created.credential.id });
+  await assert.rejects(
+    () => createCredential(input),
+    /credential_revoked_replay/,
+  );
+});
+
+test("MEDIO-4: validation requires an active credential and validated inputs", async () => {
+  const active = await createCredential({
+    userId: USER_A,
+    providerId: "huggingface",
+    label: "HF",
+    secret: "sk-test-hf-secret",
+    idempotencyKey: "idem-medio4-active-0001",
+  });
+  await assert.rejects(
+    () => recordCredentialValidation({
+      userId: USER_A,
+      credentialId: active.credential.id,
+      valid: true,
+      accountLabel: "bad label!",
+    }),
+    /invalid_credential_account_label/,
+  );
+
+  const revoked = await createCredential({
+    userId: USER_A,
+    providerId: "replicate",
+    label: "Replicate",
+    secret: "sk-test-replicate-secret",
+    idempotencyKey: "idem-medio4-revoked-0001",
+  });
+  await revokeCredential({ userId: USER_A, credentialId: revoked.credential.id });
+  await assert.rejects(
+    () => recordCredentialValidation({
+      userId: USER_A,
+      credentialId: revoked.credential.id,
+      valid: true,
+    }),
+    /credential_not_available/,
+  );
+
+  assert.throws(
+    () => appendModelEngineCredentialAuditSqlite(state.sqlite, {
+      action: "model_engine.credential.invalid",
+      actorUserId: USER_A,
+      credentialId: active.credential.id,
+      providerId: "huggingface",
+    } as any),
+    /invalid_credential_audit_action/,
   );
 });
 
