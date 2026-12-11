@@ -87,8 +87,23 @@ test("two independent processes coordinate one objective with fenced, non-duplic
     ]);
     assert.equal(left.code, 0, left.stderr);
     assert.equal(right.code, 0, right.stderr);
-    assert.ok([left.output?.status, right.output?.status].includes("completed"));
-    const objective = await store.getObjective(planned.objective.id) as AeeObjectiveRecord;
+    // Both processes race on the same objective: a worker that loses the
+    // objective CAS can exit with a stale "running" snapshot before its peer
+    // finishes. The durable objective row is the source of truth, not either
+    // worker's stdout snapshot, so wait (bounded) for it to complete.
+    const deadline = Date.now() + 10_000;
+    let objective = await store.getObjective(planned.objective.id) as AeeObjectiveRecord | null;
+    while (objective?.status !== "completed" && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 75));
+      objective = await store.getObjective(planned.objective.id) as AeeObjectiveRecord | null;
+    }
+    if (objective?.status !== "completed") {
+      assert.fail(
+        `objective never reached completed; last status=${objective?.status ?? "missing"};`
+          + ` left=${JSON.stringify(left.output)} stderr=${JSON.stringify(left.stderr)};`
+          + ` right=${JSON.stringify(right.output)} stderr=${JSON.stringify(right.stderr)}`,
+      );
+    }
     assert.equal(objective.status, "completed");
     const tasks = await store.listTasks(planned.objective.id, 500) as AeePlanTaskRecord[];
     assert.equal(tasks.length, 4);
