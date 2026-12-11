@@ -1,10 +1,10 @@
 # Auditoría general de producción — AXYRON ATOMIC Platform
 
 **Fecha de auditoría:** 2026-12-08
-**Última actualización:** 2026-12-11 (Carrera 7, keyring, OpenAPI, frontend Compute y gate de seguridad; ver §2.5)
+**Última actualización:** 2026-12-11 (Carrera 7 validada también contra PostgreSQL; CI/security verdes hasta `d0519cd4`; ver §2.5)
 **Rama:** `main`
-**Commit auditado:** `fd226189` (documentación); estado de Carrera 7 revisado hasta `11a88beb`, con evidencia adicional en `2a91a65e`, `ada3ab02` y `81386862`
-**Código desplegado en producción:** `e578e5ef`
+**Commit auditado (HEAD con CI verde):** `d0519cd4` (tests PostgreSQL BYOK); evidencia funcional de Carrera 7 desde `90ab6c70` hasta `d0519cd4`
+**Código funcional en producción:** API `68646463`; web/admin `69ce5488` (Railway `SUCCESS`). Los commits posteriores son tests/documentación y no cambian el comportamiento funcional.
 **Repositorio:** `AxyronAtomic/axyronatomic-platform`
 **Alcance:** backend, frontend, base de datos, despliegue, seguridad, operación y las ocho carreras de AXYRON COMPUTE.
 
@@ -16,13 +16,13 @@
 
 | Pregunta | Respuesta |
 |---|---|
-| ¿Producción está online? | Sí. API, web y admin responden `200`. |
-| ¿El código desplegado es el HEAD auditado? | No. El código funcional desplegado es `e578e5ef`; `fd226189` es documentación y Railway lo marcó `SKIPPED`. Carrera 7 (`d5f974a3`→`11a88beb`) está en `main` pero **no desplegada**. |
-| ¿CI está en verde? | `ci` pasó en `d5f974a3`, `90ab6c70`, `f11000c8` y `e93ae432` (este último tras rerun); falló en `cc6af01e` y `80673966` por causas transitorias no confirmadas. `security` llegó a verde en `cc6af01e`, pero falló después; el triaje de los 7 hallazgos nuevos está en `2a91a65e` y falta confirmar el verde sobre el HEAD actual. |
-| ¿Se puede declarar producción 100%? | **No.** Hay gates de seguridad, E2E, observabilidad, restore, legal/licencias e inferencia real pendientes. |
+| ¿Producción está online? | Sí, según la última evidencia disponible; la reverificación DNS en este entorno falló (`curl` devuelve `000`). |
+| ¿El código desplegado es el HEAD auditado? | No exactamente. Producción sirve el código funcional de API `68646463` y web/admin `69ce5488`; los commits posteriores son tests/documentación y no cambian el runtime. El código de Carrera 7 está desplegado, pero con flags apagadas. |
+| ¿CI está en verde? | Sí en el HEAD relevante: `ci` y `security` pasaron en `eb1973b5` (runs `48815251340` y `48815251683`); `ci` pasó en `d0519cd4` (run `48825548347`) con los 7 tests PostgreSQL. El `security` de `d0519cd4` (run `48825548764`) también terminó en **SUCCESS**. `ci` de `68646463` falló por el test AEE multiproceso, corregido en `eb1973b5`. |
+| ¿Se puede declarar producción 100%? | **No.** Hay gates de seguridad adversarial, E2E, observabilidad, restore, legal/licencias e inferencia real pendientes. |
 | ¿Compute está operativo? | **No.** Las flags de ejecución, cuotas y créditos están apagadas; los endpoints de ejecución responden `503` fail-closed. |
-| ¿Carrera 7 está implementada? | **Parcial, no operativa.** Existen router, store cifrado, keyring, endpoints BYOK, OpenAPI y portal Compute de usuario; faltan adaptador de proveedor real, modelo Free elegible, integración en `chat.ts`, despliegue y E2E. |
-| ¿El frontend de usuario Compute existe? | **Implementado en repositorio, no desplegado.** Rutas `/app/compute` y `/app/compute/jobs/:id`, componentes y pruebas están en `11a88beb`; producción sigue sirviendo el bundle anterior y solo tiene administración de Compute de solo lectura. |
+| ¿Carrera 7 está implementada? | **Parcial, no operativa.** Router, store cifrado, keyring, endpoints BYOK, OpenAPI y portal Compute están desplegados en producción (`68646463`/`69ce5488`), pero las flags están apagadas y faltan adaptador real, modelo Free elegible, integración en `chat.ts` y E2E. |
+| ¿El frontend de usuario Compute existe? | **Implementado y desplegado.** `/app/compute` y `/app/compute/jobs/:id` están en `11a88beb` y el bundle web se desplegó en `69ce5488` (Railway `SUCCESS`); no hay E2E ni verificación en navegador real, y sin flags/adaptador las operaciones siguen fail-closed. |
 
 ### Avance estimado de auditoría
 
@@ -31,9 +31,9 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 | Área | Implementado | Certificable para producción | Lectura |
 |---|---:|---:|---|
 | Backend comercial (auth, billing, chat premium, admin, AEE, GPU Bridge) | 78% | 55% | Amplio y probado, pero con validaciones externas y E2E pendientes. |
-| Frontend comercial (landing, auth, dashboard, chat, billing, admin, portal Compute) | 72% | 42% | Funciona; el portal Compute existe en repositorio pero no está desplegado y convive con dos frontends. |
+| Frontend comercial (landing, auth, dashboard, chat, billing, admin, portal Compute) | 72% | 42% | Funciona; el portal Compute ya está desplegado, pero convive con dos frontends y carece de E2E. |
 | AXYRON COMPUTE (carreras 1–8) | 55% | 12% | Backend de control, ledger, BYOK cifrado, endpoints, OpenAPI y UI existen; ejecución real, adaptador de proveedor, Free elegible y E2E faltan. |
-| Seguridad y operación | 62% | 32% | Health, RBAC, auditoría y triaje de Gitleaks existen; el gate debe confirmarse en el HEAD, y observabilidad/restore siguen sin certificar. |
+| Seguridad y operación | 62% | 32% | Health, RBAC, auditoría y Gitleaks verde en `eb1973b5`; observabilidad/restore y pruebas adversariales siguen sin certificar. |
 | **Global plataforma** | **66%** | **35%** | **No certificable como 100% todavía.** |
 
 > No se debe confundir “desplegado” con “certificado”. Railway tiene servicios online, pero un despliegue exitoso no demuestra pagos reales, inferencia real, restore, seguridad adversarial ni aceptación legal.
@@ -52,13 +52,11 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
   - `f11000c8` (run `48425393184`): **SUCCESS**.
   - `80673966` (run `48461448717`): **FAILURE** en el job `test`.
   - `e93ae432` (run `48467778378`): **SUCCESS** tras rerun; el fallo original se debió a la ruta fija `/data/local/tmp/opencode` en un test, corregida con `os.tmpdir()`.
-- El fallo de `80673966` se atribuyó a un test AEE multiproceso no relacionado; se registra como **transitorio no investigado**. No se oculta: la secuencia pasa-falla-pasa indica inestabilidad, no un verde continuo.
-- Commits locales posteriores (`2a91a65e` seguridad, `ada3ab02` keyring, `81386862` OpenAPI, `11a88beb` frontend Compute): verificados localmente, **sin push todavía**. Resultados:
-  - API typecheck: **OK**.
-  - Store + flags + OpenAPI: **24/24**.
-  - Rutas BYOK + OpenAPI: **14/14**.
-  - Web typecheck: **OK**; web tests **19/19**; build **OK**.
-- El `ci` y `security` del HEAD local deben confirmarse tras el push; no se declaran verdes por anticipado.
+- El fallo de `80673966` y `68646463` fue el mismo test AEE multiproceso, no un fallo de producto. Se reprodujo en CI y se corrigió en `eb1973b5`: el test ahora espera el estado durable `completed` en vez de depender del snapshot de stdout de cada worker.
+- `eb1973b5` (run `48815251340`): **SUCCESS**; `security` (run `48815251683`): **SUCCESS**.
+- `d0519cd4` (run `48825548347`): **SUCCESS**; añade 7 tests PostgreSQL de BYOK y los 7 pasaron (`ok 217`–`ok 223`, `# fail 0`). El `security` de `d0519cd4` (run `48825548764`) también terminó en **SUCCESS**.
+- `security` de `68646463` (run `48803826234`): **SUCCESS**.
+- Commits previos ya empujados y verificados: `2a91a65e` seguridad, `ada3ab02` keyring, `81386862` OpenAPI, `11a88beb` frontend Compute; API typecheck OK, store+flags+OpenAPI `24/24`, rutas BYOK+OpenAPI `14/14`, web `19/19` y build OK.
 - El workflow `ci` ejecuta:
   - instalación con `npm ci`;
   - guard de imports edge;
@@ -67,7 +65,7 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
   - build de todos los workspaces;
   - dry-run de Cloudflare Workers;
   - integración PostgreSQL aislada.
-- Suite local de `@axyron/api`: **216 tests, 214 pass, 0 fail, 2 skipped**. Los 2 skipped son los tests PostgreSQL environment-gated ya conocidos.
+- Suite de `@axyron/api` en CI (`d0519cd4`): incluye los 7 tests PostgreSQL nuevos, todos en verde. No se declara un total local porque el runner de Android no es representativo del runner de CI.
 - Typecheck de `@axyron/db`, `@axyron/api` y `@axyron/web`: **3/3 OK**.
 - Build web: **PASS**.
 
@@ -85,26 +83,28 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
   - 1 es un falso positivo sin secreto en `packages/ai-model-engine/src/router.test.ts:390` (`idempotencyKey` de test).
   - No se encontró ningún secreto real; no se imprimen valores completos.
 - El triaje se registró en `2a91a65e`: `.gitleaksignore` pasó de **38 a 45 entradas** y se añadieron comentarios `// gitleaks:allow` a los fixtures del test del store. Verificación: `grep -vcE '^\s*(#|$)' .gitleaksignore` = **45**.
-- **Pendiente de confirmación:** el workflow `security` sobre el HEAD con el allowlist. No se declara verde hasta que el run real termine en `SUCCESS`. El gate R03 sigue **PARCIAL**.
+- **Confirmado:** `security` `48803826234` sobre `68646463` y `48815251683` sobre `eb1973b5` terminaron en **SUCCESS**. El allowlist de 45 entradas cubre el HEAD y no se encontró ningún secreto real. El gate R03 pasa de rojo a **verde con vigilancia**: cualquier fixture nuevo debe triarse antes de fusionar. El `security` de `d0519cd4` (run `48825548764`) también terminó en **SUCCESS**.
 
 ### 2.3 Despliegue y salud
 
-- API, web y admin desplegados desde `e578e5ef` con estado `SUCCESS` en Railway.
-- `GET https://api.axyronatomic.com/api/system/live`: **200**.
-- `GET https://api.axyronatomic.com/api/system/ready`: **200**.
-- `https://axyronatomic.com`: **200**.
-- `https://admin.axyronatomic.com/admin`: **200**.
+- Railway: API desplegada desde `68646463` (`SUCCESS`); web y admin desde `69ce5488` (`SUCCESS`); `eb1973b5` y `d0519cd4` son cambios de test que Railway marcó `SKIPPED`. Los commits de documentación posteriores no cambian el runtime funcional. El código de Carrera 7 está desplegado, pero no activado.
+- Variables de API: `AXYRON_MODEL_ENGINE_ENABLED`, `AXYRON_MODEL_ENGINE_BYOK_ENABLED`, `AXYRON_MODEL_ENGINE_FREE_ENABLED` y `MODEL_ENGINE_BYOK_PROVIDERS` no están definidas; las flags de Compute figuran selladas y no se pudieron leer. Por defecto, el motor y Compute siguen apagados.
+- `GET https://api.axyronatomic.com/api/system/live`: **200** (última comprobación previa).
+- `GET https://api.axyronatomic.com/api/system/ready`: **200** (última comprobación previa).
+- `https://axyronatomic.com`: **200** (última comprobación previa).
+- `https://admin.axyronatomic.com/admin`: **200** (última comprobación previa).
 - `GET /api/admin/compute/summary`: **200** con `credits.enabled=false`, `maxRewardAmount=1000000`, cuentas/recompensas/ledger en cero.
 - `GET /api/compute/credits`: **503 `compute_credits_disabled`**.
 - `GET /api/admin/compute/rewards`: **503 `compute_credits_disabled`**.
 - `POST /api/admin/compute/rewards`: **503 `compute_credits_disabled`**.
 - No aparece `postgres_migration_failed` en la ventana de arranque revisada.
+- La comprobación HTTP no pudo repetirse en este entorno porque el DNS no resuelve los dominios (`curl` devuelve `000`); se conserva la última evidencia disponible y se declara **no reverificada** en esta pasada.
 
 ### 2.4 Base de datos
 
 - 69 archivos de migración PostgreSQL en `packages/db/migrations/sql` (conteo directo).
 - Espejo SQLite actualizado con `0065_model_engine_credential_security` y `0066_model_engine_requests`; la verificación local reportó **59 aplicadas = 59 declaradas**.
-- Migraciones `0061`, `0062`, `0063` y `0064` validadas en PostgreSQL real con `ROLLBACK`; `0065`/`0066` **no** se han ejecutado aún contra PostgreSQL real.
+- `0061`, `0062`, `0063` y `0064` validadas en PostgreSQL real con `ROLLBACK`; `0065`/`0066` se aplicaron y validaron contra PostgreSQL 16 en CI (`d0519cd4`): **7/7 tests PostgreSQL**, incluidas constraints e índices.
 - Existen prefijos numéricos repetidos (`0030`, `0033`, `0034`) con nombres distintos; no son IDs duplicados, pero deben revisarse para evitar ambigüedad operativa.
 - La paridad PostgreSQL/SQLite no es 1:1; hay migraciones PostgreSQL que no tienen espejo SQLite explícito. Esto es deuda técnica y riesgo de deriva.
 
@@ -113,15 +113,16 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 | Componente | Evidencia ejecutada | Commit | Límite |
 |---|---|---|---|
 | Router Free/BYOK/Premium | `14/14` tests; typecheck OK | `90ab6c70` | Router puro; no ejecuta inferencia |
-| Migraciones `0065`/`0066` | SQLite `59/59`; `@axyron/db` `122 pass / 42 skipped` | `d5f974a3` | PostgreSQL real pendiente |
+| Migraciones `0065`/`0066` | SQLite `59/59`; PostgreSQL 16 `7/7` en CI | `d5f974a3`, `d0519cd4` | Sin smoke dedicado en producción |
 | Store cifrado + auditoría + flags | `22/22` tests (store + flags); typecheck OK | `f11000c8` | Sin adaptador de proveedor |
 | Keyring multi-versión | Casos de keyring dentro de los `22/22`; typecheck OK | `ada3ab02` | Falta job de re-cifrado masivo |
 | Endpoints BYOK | `12/12` tests HTTP; typecheck OK | `80673966`, `e93ae432` | Validate sigue `503` |
 | OpenAPI BYOK | `2/2` tests; typecheck OK | `81386862` | Solo documenta contrato |
-| Portal Compute de usuario | Web typecheck OK; `19/19` tests; build OK | `11a88beb` | No desplegado; sin E2E |
-| Triaje Gitleaks | `.gitleaksignore` `45` entradas; 7 fixtures verificados | `2a91a65e` | `security` del HEAD pendiente |
+| Portal Compute de usuario | Web typecheck OK; `19/19` tests; build OK; desplegado | `11a88beb`, `69ce5488` | Sin E2E ni navegador real |
+| Triaje Gitleaks | `.gitleaksignore` `45` entradas; 7 fixtures verificados | `2a91a65e` | `security` verde en `68646463`, `eb1973b5` y `d0519cd4` |
+| Integración PostgreSQL BYOK | `7/7` tests (`ok 217`–`ok 223`), `# fail 0` | `d0519cd4` | Store directo, sin rutas HTTP |
 
-**Lectura:** Carrera 7 tiene ya una cadena verificable de router, cifrado, endpoints, contrato y UI. Sigue siendo **parcial y no operativa**: no hay adaptador BYOK real, no hay modelo Free elegible, `chat.ts` no integra los modos y nada de esto está desplegado.
+**Lectura:** Carrera 7 tiene ya una cadena verificable de router, cifrado, endpoints, contrato y UI. El código está desplegado en producción (`68646463`/`69ce5488`), pero las flags siguen apagadas: no hay adaptador BYOK real, no hay modelo Free elegible, `chat.ts` no integra los modos y no hay E2E. Por eso sigue siendo **parcial y no operativa**.
 
 ---
 
@@ -343,7 +344,7 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 
 | Backend | Frontend | Producción |
 |---|---|---|
-| `PARCIAL` | `PARCIAL` (implementado, no desplegado) | `NO` |
+| `PARCIAL` | `PARCIAL` (implementado y desplegado) | `NO` (código desplegado, producto apagado) |
 
 **Listo**
 - `packages/ai-model-engine` con contratos para `free_shared`, `byok` y `premium`.
@@ -358,23 +359,23 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 **Parcial**
 - Los endpoints BYOK existen, pero la allowlist `MODEL_ENGINE_BYOK_PROVIDERS` está vacía por defecto y no hay adaptador de proveedor verificado; `validate` devuelve `503 credential_validation_unavailable`.
 - El motor de cuotas Free existe, pero el catálogo no tiene un modelo Free elegible y la inferencia Free/BYOK no está conectada a `chat.ts`.
-- El frontend Compute está en el repositorio (`11a88beb`) pero no desplegado; no hay E2E ni validación en navegador real.
+- El frontend Compute está desplegado (`11a88beb`→web `69ce5488`), pero no hay E2E ni validación en navegador real; sin flags/adaptador las operaciones siguen fail-closed.
 - El keyring permite descifrar filas antiguas, pero no hay job de re-cifrado masivo ni rotación operativa programada.
-- Las mutaciones del store no se han ejecutado contra PostgreSQL real en local; solo typecheck y SQLite.
+- Las mutaciones del store se validaron contra PostgreSQL 16 en CI (`d0519cd4`, `7/7` tests); no se ejecutaron contra la PostgreSQL de producción.
 - `0066_model_engine_requests` existe en esquema, pero ningún código la usa todavía.
 
 **Falta**
 - Adaptador BYOK real con validación de credencial y ejecución de inferencia.
 - Modelo Free elegible con evidencia de coste, capacidad y licencia.
 - Integración del router en `chat.ts` detrás de flags, sin tocar la rama Premium.
-- Despliegue de Carrera 7 en staging con flags controladas y evidencia de extremo a extremo.
+- Activación controlada en staging/producción con flags, adaptador real y evidencia de extremo a extremo (el código ya está desplegado).
 - Historial de trabajos, cancelación por usuario y entrega de resultados para el portal.
 - Portal de contribuidor: nodo, agente, hardware, trabajos y recompensas.
 - Integración con planes y entitlements sin duplicar suscripciones.
 - E2E de Free/BYOK/Premium y pruebas adversariales.
 - Revisión legal de licencias de modelos y términos de nodos comunitarios.
 
-**Conclusión:** Carrera 7 ya no es solo diseño: hay una cadena verificable de router, cifrado, endpoints, contrato OpenAPI y UI. Pero sin adaptador real, Free elegible, integración en chat y despliegue, **no hay producto Compute operativo**.
+**Conclusión:** Carrera 7 ya no es solo diseño: hay una cadena verificable de router, cifrado, endpoints, contrato OpenAPI y UI. Pero sin adaptador real, Free elegible, integración en chat y activación operativa, **no hay producto Compute operativo**.
 
 ---
 
@@ -402,11 +403,11 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 - No hay prueba de restore/rollback productivo.
 - No hay E2E de usuario/admin contra servicios reales.
 - No hay pruebas de carga ni rendimiento medido.
-- Gitleaks está rojo.
+- Gitleaks está verde; faltan pruebas adversariales.
 - No hay revisión legal/IP.
 
 **Falta**
-- Cerrar Gitleaks con triaje y allowlist justificada o rotación.
+- Mantener Gitleaks verde y ejecutar pruebas adversariales.
 - Restore drill con RPO/RTO medidos.
 - Observabilidad con alertas y dashboards.
 - E2E real y pruebas adversariales.
@@ -524,7 +525,7 @@ Resumen de los gates R01–R29 de `docs/PRODUCTION_100_MASTER.md`, actualizado c
 |---|---|---|
 | R01 Backend + PostgreSQL | `PARCIAL ALTO` | Integración PG en CI verde; falta certificación de producción. |
 | R02 Auth + Identity | `PARCIAL` | Email/sesión real y adversarial pendientes. |
-| R03 Security Hardening | `PARCIAL` | Gitleaks rojo y pruebas adversariales pendientes. |
+| R03 Security Hardening | `PARCIAL` | Gitleaks verde en `eb1973b5`; pruebas adversariales pendientes. |
 | R04 Credit Ledger | `PARCIAL ALTO` | Ledger probado; falta evidencia de proveedor real. |
 | R05 Real Inference | `PARCIAL` | NanoGPT adapter existe; ejecución real no certificada. |
 | R06 GPU Bridge | `PARCIAL ALTO` | Ciclo probado; worker externo no aceptado. |
@@ -546,7 +547,7 @@ Resumen de los gates R01–R29 de `docs/PRODUCTION_100_MASTER.md`, actualizado c
 | R22 Performance | `FALTA` | Sin benchmarks. |
 | R23 E2E | `PARCIAL` | Infraestructura existe; suite real pendiente. |
 | R24 Security Testing | `FALTA` | Sin pruebas adversariales ejecutadas. |
-| R25 Dependencies / Supply Chain | `PARCIAL ALTO` | npm audit/SBOM verdes; Gitleaks rojo. |
+| R25 Dependencies / Supply Chain | `PARCIAL ALTO` | npm audit, SBOM y Gitleaks verdes; falta certificación de cadena de suministro. |
 | R26 Legal / IP | `BLOQUEADO` | Revisión humana/legal. |
 | R27 Documentation | `PARCIAL` | Documentos contradictorios y duplicados. |
 | R28 Release Hardening | `PARCIAL` | Faltan pruebas de release y restore. |
@@ -558,10 +559,10 @@ Resumen de los gates R01–R29 de `docs/PRODUCTION_100_MASTER.md`, actualizado c
 
 ### Crítico
 
-1. **Gitleaks en FAILURE.** 31 hallazgos sin triaje. No se puede certificar seguridad ni producción mientras el workflow esté rojo.
+1. **Seguridad aún no certificada.** Gitleaks está verde en `eb1973b5`, pero no hay pruebas adversariales ni pentest; el gate R24 sigue en `FALTA`.
 2. **No hay inferencia real certificada.** NanoGPT existe, pero no hay evidencia de ejecución real de proveedor, coste, latencia y liquidación.
 3. **No hay ejecución Compute real.** El scheduler, artefactos y worker existen, pero no hay un job ejecutado de extremo a extremo.
-4. **No hay portal Compute de usuario.** El producto no se puede usar desde el frontend.
+4. **El portal Compute existe, pero el producto no es operativo.** Está desplegado en web, pero las flags siguen apagadas y faltan adaptador real, Free elegible y E2E.
 5. **No hay restore/rollback certificado.** Un incidente de base de datos no tiene evidencia de recuperación.
 
 ### Alto
@@ -571,7 +572,7 @@ Resumen de los gates R01–R29 de `docs/PRODUCTION_100_MASTER.md`, actualizado c
 8. **No hay observabilidad central.** Health/ready no sustituyen métricas, alertas y SLOs.
 9. **No hay pruebas de carga.** No se conoce el límite de la API, DB, colas ni frontend.
 10. **No hay revisión legal/IP.** Licencias de modelos, términos de nodos y privacidad siguen abiertas.
-11. **Paridad PostgreSQL/SQLite incompleta.** 67 migraciones PG frente a 57 SQLite.
+11. **Paridad PostgreSQL/SQLite incompleta.** 69 migraciones PG frente a 59 SQLite.
 12. **Deuda de documentación.** Varios documentos se contradicen y otros están obsoletos.
 
 ### Medio
@@ -691,9 +692,9 @@ Antes de ejecutar los `git rm` de la fase B, actualizar los enlaces exactos list
 
 ### Fase 0 — Cerrar seguridad y limpiar documentación
 
-1. Triar los 31 hallazgos de Gitleaks.
-2. Rotar cualquier secreto real; justificar fixtures con allowlist estricta.
-3. Poner `security` en verde.
+1. ~~Triar los 31 hallazgos de Gitleaks.~~ **Hecho:** 31 hallazgos triados y allowlist de 45 entradas.
+2. ~~Rotar cualquier secreto real; justificar fixtures con allowlist estricta.~~ **Hecho:** no se encontró ningún secreto real; los fixtures están justificados.
+3. ~~Poner `security` en verde.~~ **Hecho:** runs `48125933236`, `48803826234` y `48815251683` en `SUCCESS`.
 4. Consolidar documentación y eliminar históricos aprobados.
 5. Dejar un único tablero de estado y un único gate de producción.
 
@@ -744,14 +745,14 @@ La auditoría y este documento están listos. **No se ha borrado ni modificado c
 
 Para continuar necesito autorización explícita para:
 
-1. **Fase 0:** cerrar Gitleaks, consolidar documentación y eliminar los archivos históricos aprobados.
-2. **Carrera 7:** crear los endpoints BYOK, el router Free/BYOK/Premium, el portal Compute de usuario y el portal de contribuidor.
+1. **Fase 0 (seguridad cerrada):** consolidar documentación y eliminar los archivos históricos aprobados; Gitleaks ya está verde.
+2. **Carrera 7 (cadena técnica desplegada):** adaptador BYOK real, modelo Free elegible, integración en `chat.ts`, activación con flags y portal de contribuidor.
 3. **Carreras 2 y 4:** conectar el agente y habilitar ejecución real.
 4. **Carreras 5 y 6:** activar cuotas y créditos con política aprobada.
 5. **Carrera 8:** E2E, observabilidad, restore, performance y certificación final.
 
 **Orden recomendado:** Fase 0 → Carrera 7 → Carreras 2/4 → Carreras 5/6 → Carrera 8.
 
-Si prefieres una secuencia estrictamente 1→8, también es posible, pero el producto Compute seguirá sin ser visible para el usuario hasta la Carrera 7.
+Si prefieres una secuencia estrictamente 1→8, también es posible, pero el producto Compute no será operativo hasta completar la Carrera 7.
 
-**Pregunta de autorización:** ¿empiezo por la Fase 0 (seguridad + limpieza + consolidación documental) y después Carrera 7, o quieres que siga la secuencia 1→8?
+**Pendiente de autorización:** adaptador BYOK real, activación de flags/credenciales, integración en `chat.ts`, E2E y limpieza documental.
