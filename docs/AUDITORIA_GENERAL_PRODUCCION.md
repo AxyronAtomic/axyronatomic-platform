@@ -1,10 +1,11 @@
 # Auditoría general de producción — AXYRON ATOMIC Platform
 
-**Fecha de auditoría:** 2026-12-08  
-**Rama:** `main`  
-**Commit auditado:** `fd226189` (documentación)  
-**Código desplegado en producción:** `e578e5ef`  
-**Repositorio:** `AxyronAtomic/axyronatomic-platform`  
+**Fecha de auditoría:** 2026-12-08
+**Última actualización:** 2026-12-11 (Carrera 7, keyring, OpenAPI, frontend Compute y gate de seguridad; ver §2.5)
+**Rama:** `main`
+**Commit auditado:** `fd226189` (documentación); estado de Carrera 7 revisado hasta `11a88beb`, con evidencia adicional en `2a91a65e`, `ada3ab02` y `81386862`
+**Código desplegado en producción:** `e578e5ef`
+**Repositorio:** `AxyronAtomic/axyronatomic-platform`
 **Alcance:** backend, frontend, base de datos, despliegue, seguridad, operación y las ocho carreras de AXYRON COMPUTE.
 
 ---
@@ -16,11 +17,12 @@
 | Pregunta | Respuesta |
 |---|---|
 | ¿Producción está online? | Sí. API, web y admin responden `200`. |
-| ¿El código desplegado es el HEAD auditado? | El código funcional es `e578e5ef`; `fd226189` es un commit solo de documentación y Railway lo marcó `SKIPPED`. |
-| ¿CI está en verde? | El workflow `ci` está en `SUCCESS`; el workflow `security` está en **FAILURE** por Gitleaks. |
-| ¿Se puede declarar producción 100%? | **No.** Hay gates de seguridad, E2E, observabilidad, restore, legal/licencias y ejecución real pendientes. |
+| ¿El código desplegado es el HEAD auditado? | No. El código funcional desplegado es `e578e5ef`; `fd226189` es documentación y Railway lo marcó `SKIPPED`. Carrera 7 (`d5f974a3`→`11a88beb`) está en `main` pero **no desplegada**. |
+| ¿CI está en verde? | `ci` pasó en `d5f974a3`, `90ab6c70`, `f11000c8` y `e93ae432` (este último tras rerun); falló en `cc6af01e` y `80673966` por causas transitorias no confirmadas. `security` llegó a verde en `cc6af01e`, pero falló después; el triaje de los 7 hallazgos nuevos está en `2a91a65e` y falta confirmar el verde sobre el HEAD actual. |
+| ¿Se puede declarar producción 100%? | **No.** Hay gates de seguridad, E2E, observabilidad, restore, legal/licencias e inferencia real pendientes. |
 | ¿Compute está operativo? | **No.** Las flags de ejecución, cuotas y créditos están apagadas; los endpoints de ejecución responden `503` fail-closed. |
-| ¿El frontend de usuario Compute existe? | **No.** Solo existe administración de Compute de solo lectura. |
+| ¿Carrera 7 está implementada? | **Parcial, no operativa.** Existen router, store cifrado, keyring, endpoints BYOK, OpenAPI y portal Compute de usuario; faltan adaptador de proveedor real, modelo Free elegible, integración en `chat.ts`, despliegue y E2E. |
+| ¿El frontend de usuario Compute existe? | **Implementado en repositorio, no desplegado.** Rutas `/app/compute` y `/app/compute/jobs/:id`, componentes y pruebas están en `11a88beb`; producción sigue sirviendo el bundle anterior y solo tiene administración de Compute de solo lectura. |
 
 ### Avance estimado de auditoría
 
@@ -29,10 +31,10 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 | Área | Implementado | Certificable para producción | Lectura |
 |---|---:|---:|---|
 | Backend comercial (auth, billing, chat premium, admin, AEE, GPU Bridge) | 78% | 55% | Amplio y probado, pero con validaciones externas y E2E pendientes. |
-| Frontend comercial (landing, auth, dashboard, chat, billing, admin) | 70% | 40% | Funciona, pero convive con dos frontends y no tiene portal Compute. |
-| AXYRON COMPUTE (carreras 1–8) | 50% | 10% | Backend de control y ledger existen; ejecución real y UI de usuario faltan. |
-| Seguridad y operación | 60% | 30% | Health, RBAC y auditoría existen; Gitleaks rojo, observabilidad y restore sin certificar. |
-| **Global plataforma** | **65%** | **34%** | **No certificable como 100% todavía.** |
+| Frontend comercial (landing, auth, dashboard, chat, billing, admin, portal Compute) | 72% | 42% | Funciona; el portal Compute existe en repositorio pero no está desplegado y convive con dos frontends. |
+| AXYRON COMPUTE (carreras 1–8) | 55% | 12% | Backend de control, ledger, BYOK cifrado, endpoints, OpenAPI y UI existen; ejecución real, adaptador de proveedor, Free elegible y E2E faltan. |
+| Seguridad y operación | 62% | 32% | Health, RBAC, auditoría y triaje de Gitleaks existen; el gate debe confirmarse en el HEAD, y observabilidad/restore siguen sin certificar. |
+| **Global plataforma** | **66%** | **35%** | **No certificable como 100% todavía.** |
 
 > No se debe confundir “desplegado” con “certificado”. Railway tiene servicios online, pero un despliegue exitoso no demuestra pagos reales, inferencia real, restore, seguridad adversarial ni aceptación legal.
 
@@ -43,6 +45,20 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 ### 2.1 CI y pruebas
 
 - GitHub Actions `ci`, run `48060600816`, commit `fd226189`: **SUCCESS**.
+- Runs `ci` posteriores (consultados el 2026-12-10):
+  - `cc6af01e` (run `48125933606`): **FAILURE** en el job `test`.
+  - `d5f974a3` (run `48414372037`): **SUCCESS**.
+  - `90ab6c70` (run `48424808763`): **SUCCESS**.
+  - `f11000c8` (run `48425393184`): **SUCCESS**.
+  - `80673966` (run `48461448717`): **FAILURE** en el job `test`.
+  - `e93ae432` (run `48467778378`): **SUCCESS** tras rerun; el fallo original se debió a la ruta fija `/data/local/tmp/opencode` en un test, corregida con `os.tmpdir()`.
+- El fallo de `80673966` se atribuyó a un test AEE multiproceso no relacionado; se registra como **transitorio no investigado**. No se oculta: la secuencia pasa-falla-pasa indica inestabilidad, no un verde continuo.
+- Commits locales posteriores (`2a91a65e` seguridad, `ada3ab02` keyring, `81386862` OpenAPI, `11a88beb` frontend Compute): verificados localmente, **sin push todavía**. Resultados:
+  - API typecheck: **OK**.
+  - Store + flags + OpenAPI: **24/24**.
+  - Rutas BYOK + OpenAPI: **14/14**.
+  - Web typecheck: **OK**; web tests **19/19**; build **OK**.
+- El `ci` y `security` del HEAD local deben confirmarse tras el push; no se declaran verdes por anticipado.
 - El workflow `ci` ejecuta:
   - instalación con `npm ci`;
   - guard de imports edge;
@@ -57,15 +73,19 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 
 ### 2.2 Seguridad
 
-- GitHub Actions `security`, run `48060600679`, commit `fd226189`: **FAILURE**.
-- El job de dependencias y SBOM terminó en **SUCCESS**.
-- El job de Gitleaks terminó en **FAILURE** con **31 hallazgos**:
-  - 25 `generic-api-key`;
-  - 1 `jwt`;
-  - 5 `private-key`.
-- Los hallazgos están concentrados en tests, documentación, `data/domain` y `evidence/gpu-training-prep`.
-- **No se ha determinado todavía si son fixtures de prueba o secretos reales.** Hasta completar el triaje, el gate de seguridad está **ROJO**.
-- No se deben imprimir valores; el reporte de CI es redactado. Cualquier secreto real debe rotarse, no solo ignorarse.
+- El triaje de los **31 hallazgos** de Gitleaks del run `48060600679` (`fd226189`) se completó en `cc6af01e`:
+  - `.gitleaksignore` tenía **38 entradas** en ese momento.
+  - El run `security` `48125933236` sobre `cc6af01e` terminó en **SUCCESS**.
+- **El gate no quedó estable.** El workflow volvió a fallar después en el paso `Enforce secret scan result`:
+  - `f11000c8` (run `48425393295`): **FAILURE**.
+  - `80673966` (run `48461448677`): **FAILURE**.
+  - `e93ae432` (run `48467778425`): **FAILURE**; el job de dependencias/SBOM sí terminó en `SUCCESS`.
+- Los **7 hallazgos nuevos** del run `e93ae432` se descargaron del artefacto `gitleaks-redacted-report` y se triaron:
+  - 6 son fixtures `sk-test-*` en `apps/api/src/lib/model-engine-credentials-store.test.ts`.
+  - 1 es un falso positivo sin secreto en `packages/ai-model-engine/src/router.test.ts:390` (`idempotencyKey` de test).
+  - No se encontró ningún secreto real; no se imprimen valores completos.
+- El triaje se registró en `2a91a65e`: `.gitleaksignore` pasó de **38 a 45 entradas** y se añadieron comentarios `// gitleaks:allow` a los fixtures del test del store. Verificación: `grep -vcE '^\s*(#|$)' .gitleaksignore` = **45**.
+- **Pendiente de confirmación:** el workflow `security` sobre el HEAD con el allowlist. No se declara verde hasta que el run real termine en `SUCCESS`. El gate R03 sigue **PARCIAL**.
 
 ### 2.3 Despliegue y salud
 
@@ -82,11 +102,26 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 
 ### 2.4 Base de datos
 
-- 67 migraciones PostgreSQL en `packages/db/migrations/sql`.
-- 57 migraciones espejo SQLite en `packages/db/src/migrator.ts`.
-- Migraciones `0061`, `0062`, `0063` y `0064` validadas en PostgreSQL real con `ROLLBACK`.
+- 69 archivos de migración PostgreSQL en `packages/db/migrations/sql` (conteo directo).
+- Espejo SQLite actualizado con `0065_model_engine_credential_security` y `0066_model_engine_requests`; la verificación local reportó **59 aplicadas = 59 declaradas**.
+- Migraciones `0061`, `0062`, `0063` y `0064` validadas en PostgreSQL real con `ROLLBACK`; `0065`/`0066` **no** se han ejecutado aún contra PostgreSQL real.
 - Existen prefijos numéricos repetidos (`0030`, `0033`, `0034`) con nombres distintos; no son IDs duplicados, pero deben revisarse para evitar ambigüedad operativa.
 - La paridad PostgreSQL/SQLite no es 1:1; hay migraciones PostgreSQL que no tienen espejo SQLite explícito. Esto es deuda técnica y riesgo de deriva.
+
+### 2.5 Evidencia verificada de Carrera 7 (2026-12-11)
+
+| Componente | Evidencia ejecutada | Commit | Límite |
+|---|---|---|---|
+| Router Free/BYOK/Premium | `14/14` tests; typecheck OK | `90ab6c70` | Router puro; no ejecuta inferencia |
+| Migraciones `0065`/`0066` | SQLite `59/59`; `@axyron/db` `122 pass / 42 skipped` | `d5f974a3` | PostgreSQL real pendiente |
+| Store cifrado + auditoría + flags | `22/22` tests (store + flags); typecheck OK | `f11000c8` | Sin adaptador de proveedor |
+| Keyring multi-versión | Casos de keyring dentro de los `22/22`; typecheck OK | `ada3ab02` | Falta job de re-cifrado masivo |
+| Endpoints BYOK | `12/12` tests HTTP; typecheck OK | `80673966`, `e93ae432` | Validate sigue `503` |
+| OpenAPI BYOK | `2/2` tests; typecheck OK | `81386862` | Solo documenta contrato |
+| Portal Compute de usuario | Web typecheck OK; `19/19` tests; build OK | `11a88beb` | No desplegado; sin E2E |
+| Triaje Gitleaks | `.gitleaksignore` `45` entradas; 7 fixtures verificados | `2a91a65e` | `security` del HEAD pendiente |
+
+**Lectura:** Carrera 7 tiene ya una cadena verificable de router, cifrado, endpoints, contrato y UI. Sigue siendo **parcial y no operativa**: no hay adaptador BYOK real, no hay modelo Free elegible, `chat.ts` no integra los modos y nada de esto está desplegado.
 
 ---
 
@@ -304,38 +339,42 @@ Las cifras son estimaciones de implementación y certificación, no promedios hi
 
 ### Carrera 7 — Integración con planes, AI Gateway, chat y frontend
 
-**Estado: la brecha más grande del producto.**
+**Estado: cadena técnica implementada y probada; producto todavía no operativo.**
 
 | Backend | Frontend | Producción |
 |---|---|---|
-| `PARCIAL BAJO` | `FALTA` | `NO` |
+| `PARCIAL` | `PARCIAL` (implementado, no desplegado) | `NO` |
 
 **Listo**
 - `packages/ai-model-engine` con contratos para `free_shared`, `byok` y `premium`.
-- Validación de modos de acceso y referencias opacas de credencial.
-- Cifrado AES-256-GCM para secretos BYOK en `model-engine-credentials.ts`.
-- Motor transaccional de cuotas en `model-engine-quotas.ts`.
-- Chat premium actual con NanoGPT, reservas, ledger comercial y jobs durables.
+- Router puro `resolveModelRoute` fail-closed, sin fallback entre modos; `14/14` tests.
+- Cifrado AES-256-GCM con AAD y keyring multi-versión (`MODEL_ENGINE_CREDENTIALS_KEYS`); `22/22` tests de flags + store.
+- Store de credenciales con idempotencia, rotación, revocación, crypto-shred y auditoría saneada; `16/16` tests del store.
+- Endpoints BYOK `/api/model-engine/providers` y `/api/model-engine/credentials` (listar, crear, validar, rotar, revocar); `12/12` tests HTTP.
+- Contrato OpenAPI de las 5 rutas BYOK y schema de metadata sin secretos; `2/2` tests.
+- Portal Compute de usuario: catálogo, cuota, envío de trabajos, detalle y timeline; web `19/19` tests y build OK.
+- Chat premium actual con NanoGPT, reservas, ledger comercial y jobs durables, sin cambios.
 
 **Parcial**
-- El motor de cuotas y credenciales BYOK no está conectado a endpoints HTTP.
-- `GET /api/chat/models` solo devuelve catálogo NanoGPT premium.
-- El chat no tiene selector Free/BYOK/Premium.
-- No hay rutas BYOK para guardar, listar, rotar o revocar credenciales.
-- No hay router de inferencia Free/BYOK.
-- No hay fallback silencioso, correcto, pero tampoco hay flujo alternativo.
+- Los endpoints BYOK existen, pero la allowlist `MODEL_ENGINE_BYOK_PROVIDERS` está vacía por defecto y no hay adaptador de proveedor verificado; `validate` devuelve `503 credential_validation_unavailable`.
+- El motor de cuotas Free existe, pero el catálogo no tiene un modelo Free elegible y la inferencia Free/BYOK no está conectada a `chat.ts`.
+- El frontend Compute está en el repositorio (`11a88beb`) pero no desplegado; no hay E2E ni validación en navegador real.
+- El keyring permite descifrar filas antiguas, pero no hay job de re-cifrado masivo ni rotación operativa programada.
+- Las mutaciones del store no se han ejecutado contra PostgreSQL real en local; solo typecheck y SQLite.
+- `0066_model_engine_requests` existe en esquema, pero ningún código la usa todavía.
 
 **Falta**
-- Endpoints BYOK con cifrado, auditoría y aislamiento por usuario.
-- Endpoints de credenciales de proveedor y verificación.
-- Router de inferencia por modo.
-- Chat con selección de modo y mensajes de estado reales.
-- Portal de usuario Compute: catálogo, cuota, jobs, resultados y créditos.
+- Adaptador BYOK real con validación de credencial y ejecución de inferencia.
+- Modelo Free elegible con evidencia de coste, capacidad y licencia.
+- Integración del router en `chat.ts` detrás de flags, sin tocar la rama Premium.
+- Despliegue de Carrera 7 en staging con flags controladas y evidencia de extremo a extremo.
+- Historial de trabajos, cancelación por usuario y entrega de resultados para el portal.
 - Portal de contribuidor: nodo, agente, hardware, trabajos y recompensas.
 - Integración con planes y entitlements sin duplicar suscripciones.
-- E2E de Free/BYOK/Premium.
+- E2E de Free/BYOK/Premium y pruebas adversariales.
+- Revisión legal de licencias de modelos y términos de nodos comunitarios.
 
-**Conclusión:** sin Carrera 7 no hay producto Compute para el usuario. Es la prioridad funcional más visible.
+**Conclusión:** Carrera 7 ya no es solo diseño: hay una cadena verificable de router, cifrado, endpoints, contrato OpenAPI y UI. Pero sin adaptador real, Free elegible, integración en chat y despliegue, **no hay producto Compute operativo**.
 
 ---
 
