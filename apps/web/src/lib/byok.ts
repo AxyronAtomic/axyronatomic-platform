@@ -51,6 +51,7 @@ export const BYOK_ERROR_MESSAGES: Record<string, string> = {
   model_engine_credentials_key_not_configured: "El cifrado de credenciales no está configurado en el servidor.",
   model_engine_credentials_key_invalid: "La clave de cifrado del servidor no es válida.",
   credential_database_unavailable: "La base de datos de credenciales no está disponible.",
+  rate_limited: "Demasiados intentos en poco tiempo. Espera unos minutos y vuelve a intentarlo.",
   network_error: "No se pudo contactar con el servidor. Comprueba tu conexión.",
 };
 
