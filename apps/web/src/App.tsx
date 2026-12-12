@@ -13,6 +13,7 @@ import { PublicSupport } from "./pages/PublicSupport";
 import { isAdminHost } from "./lib/hosts";
 import { ComputePage } from "./pages/ComputePage";
 import { ComputeJobPage } from "./pages/ComputeJobPage";
+import { ByokCredentials } from "./pages/ByokCredentials";
 import { Billing } from "./pages/Billing";
 import { Credits } from "./pages/Credits";
 import { Admin } from "./pages/Admin";
@@ -38,6 +39,7 @@ const TITLES: Record<string, string> = {
   "/app/account": "Mi cuenta — AXYRON ATOMIC",
   "/app/support": "Soporte — AXYRON ATOMIC",
   "/app/compute": "Compute — AXYRON ATOMIC",
+  "/app/byok": "Claves de proveedor — AXYRON ATOMIC",
   "/chat": "Chat — AXYRON ATOMIC",
   "/credits": "Créditos — AXYRON ATOMIC",
   "/account": "Cuenta — AXYRON ATOMIC",
@@ -305,6 +307,7 @@ function ClientShell() {
         <nav className="client-nav" aria-label="Navegación de la plataforma">
           <NavLink to="/app/chat" onClick={() => setMenuOpen(false)}><span>◈</span> Inferencia</NavLink>
           <NavLink to="/app/compute" onClick={() => setMenuOpen(false)}><span>⬡</span> Compute</NavLink>
+          <NavLink to="/app/byok" onClick={() => setMenuOpen(false)}><span>⌘</span> Claves IA</NavLink>
           <NavLink to="/app/credits" onClick={() => setMenuOpen(false)}><span>◇</span> Créditos</NavLink>
           <NavLink to="/app/billing" onClick={() => setMenuOpen(false)}><span>▤</span> Facturación</NavLink>
         </nav>
@@ -475,6 +478,7 @@ export function App() {
           <Route path="support" element={<Support />} />
           <Route path="compute" element={<ComputePage />} />
           <Route path="compute/jobs/:id" element={<ComputeJobPage />} />
+          <Route path="byok" element={<ByokCredentials />} />
         </Route>
         <Route path="/auth/login" element={<AuthLayout><AuthPage mode="login" /></AuthLayout>} />
         <Route path="/auth/register" element={<AuthLayout><AuthPage mode="register" /></AuthLayout>} />
