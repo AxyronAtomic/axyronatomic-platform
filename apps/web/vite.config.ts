@@ -160,6 +160,15 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 4173,
     strictPort: true,
-    allowedHosts: ["axyronatomic.com", "admin.axyronatomic.com"],
+    allowedHosts: ["axyronatomic.com", "admin.axyronatomic.com", "axyronweb-production.up.railway.app"],
+    // Railway preview host: forward same-origin /api calls to the API service
+    // over the project's private network, so the preview needs no public API
+    // hostname and no cross-origin configuration.
+    proxy: {
+      "/api": {
+        target: process.env.PREVIEW_API_PROXY || "http://axyronapi.railway.internal:8080",
+        changeOrigin: true,
+      },
+    },
   },
 });

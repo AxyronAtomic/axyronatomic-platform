@@ -11,7 +11,7 @@ test("vite preview allows only the explicit production host", async () => {
   assert.ok(loaded, "vite.config.ts must load");
   const allowed = loaded.config.preview?.allowedHosts;
   assert.ok(Array.isArray(allowed), "preview.allowedHosts must be an explicit list (not true)");
-  assert.deepEqual(allowed, ["axyronatomic.com", "admin.axyronatomic.com"]);
+  assert.deepEqual(allowed, ["axyronatomic.com", "admin.axyronatomic.com", "axyronweb-production.up.railway.app"]);
   assert.ok(!allowed.some((h) => h.includes("*")), "no wildcard hosts");
   assert.equal(loaded.config.preview?.port, 4173);
 });

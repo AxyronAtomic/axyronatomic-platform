@@ -2,7 +2,14 @@ export type ApiResult<T = any> = { ok: boolean; status: number; data: T | null; 
 
 // Keep local development on the Vite /api proxy; production falls back to the real API
 // if VITE_API_BASE was omitted from the web build environment.
-export const API_BASE_URL = ((import.meta as any).env?.VITE_API_BASE || ((import.meta as any).env?.DEV ? "" : "https://api.axyronatomic.com")).replace(/\/+$/, "");
+const env = ((import.meta as any).env || {}) as Record<string, any>;
+const configured = String(env.VITE_API_BASE || "").trim();
+// Railway preview domains have no public API hostname; route /api through the
+// web server's same-origin preview proxy instead.
+const sameOriginPreview = typeof window !== "undefined" && /\.up\.railway\.app$/i.test(window.location.hostname);
+export const API_BASE_URL = (sameOriginPreview
+  ? ""
+  : (configured || (env.DEV ? "" : "https://api.axyronatomic.com"))).replace(/\/+$/, "");
 
 export async function api<T = any>(path: string, opts: RequestInit & { auth?: boolean } = {}): Promise<ApiResult<T> & T> {
   const headers: Record<string, string> = { "content-type": "application/json", ...(opts.headers as Record<string, string> | undefined) };
