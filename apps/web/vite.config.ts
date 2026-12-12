@@ -106,7 +106,14 @@ function securityHeadersPlugin() {
           return;
         }
         const adminAssets = new Set(["/admin", "/admin.html", "/admin.js", "/admin.css", "/admin-data.js"]);
-        if (adminAssets.has(requestPath) && requestHost !== "admin.axyronatomic.com") {
+        const adminHosts = new Set([
+          "admin.axyronatomic.com",
+          ...String(process.env.ADMIN_HOSTS || "")
+            .split(",")
+            .map((host) => host.trim().toLowerCase())
+            .filter(Boolean),
+        ]);
+        if (adminAssets.has(requestPath) && !adminHosts.has(requestHost)) {
           res.statusCode = 404;
           res.setHeader("Cache-Control", "no-store");
           res.setHeader("Vary", "Host");

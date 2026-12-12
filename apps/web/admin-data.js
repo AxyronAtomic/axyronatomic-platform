@@ -2,7 +2,14 @@
    No contiene datos simulados. Las funciones sin endpoint administrativo
    disponible fallan explícitamente en lugar de mostrar información ficticia. */
 const CFG = {
-  apiBase: 'https://api.axyronatomic.com',
+  // Railway preview hosts serve the API through the same-origin /api proxy;
+  // the custom hosts keep the public API origin.
+  apiBase: (() => {
+    try {
+      if (/(^|\.)up\.railway\.app$/i.test(location.hostname)) return "";
+    } catch { /* non-browser context */ }
+    return 'https://api.axyronatomic.com';
+  })(),
   loginUrl: 'login.html',
   endpoints: {
     me: '/auth/me',

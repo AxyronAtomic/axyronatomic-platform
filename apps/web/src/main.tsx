@@ -1,10 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { isAdminHost } from "./lib/hosts";
 import "./styles.css";
 import "./ui.css";
-
-const ADMIN_HOST = "admin.axyronatomic.com";
 
 // Apply the saved theme before the first paint. Kept in the bundle (not inline)
 // so the production CSP can enforce script-src 'self'.
@@ -18,7 +17,7 @@ try {
 }
 
 // The admin console is an isolated static document on its own host.
-const isAdminRoot = window.location.hostname === ADMIN_HOST
+const isAdminRoot = isAdminHost(window.location.hostname)
   && (window.location.pathname === "/" || window.location.pathname === "/index.html");
 
 if (isAdminRoot) {

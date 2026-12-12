@@ -10,6 +10,7 @@ import { Docs } from "./pages/Docs";
 import { Account } from "./pages/Account";
 import { Support } from "./pages/Support";
 import { PublicSupport } from "./pages/PublicSupport";
+import { isAdminHost } from "./lib/hosts";
 import { ComputePage } from "./pages/ComputePage";
 import { ComputeJobPage } from "./pages/ComputeJobPage";
 import { Billing } from "./pages/Billing";
@@ -44,14 +45,13 @@ const TITLES: Record<string, string> = {
   "/admin": "Administración — AXYRON ATOMIC",
 };
 const PUBLIC_PATHS = ["/", "/pricing", "/docs", "/support", "/login", "/register", "/oauth/callback"];
-const ADMIN_HOST = "admin.axyronatomic.com";
 
 function PageMeta() {
   const { pathname } = useLocation();
-  const isAdminHost = window.location.hostname === ADMIN_HOST;
+  const adminHost = isAdminHost(window.location.hostname);
   useEffect(() => {
     const isComputeJob = pathname.startsWith("/app/compute/jobs/");
-    document.title = isAdminHost
+    document.title = adminHost
       ? (pathname === "/login" ? "Acceso administrativo — AXYRON ATOMIC" : "Administración — AXYRON ATOMIC")
       : (TITLES[pathname] ?? (isComputeJob ? "Ejecución Compute — AXYRON ATOMIC" : "Página no encontrada — AXYRON ATOMIC"));
     const set = (sel: string, make: () => HTMLElement, attr: string, val: string) => {
@@ -59,12 +59,12 @@ function PageMeta() {
       if (!el) { el = make(); document.head.appendChild(el); }
       el.setAttribute(attr, val);
     };
-    const canonicalOrigin = isAdminHost ? `https://${ADMIN_HOST}` : "https://axyronatomic.com";
-    const canonicalPath = isAdminHost ? pathname : (PUBLIC_PATHS.includes(pathname) ? pathname : "/");
+    const canonicalOrigin = adminHost ? window.location.origin : "https://axyronatomic.com";
+    const canonicalPath = adminHost ? pathname : (PUBLIC_PATHS.includes(pathname) ? pathname : "/");
     set('link[rel="canonical"]', () => Object.assign(document.createElement("link"), { rel: "canonical" }), "href", `${canonicalOrigin}${canonicalPath}`);
-    set('meta[name="robots"]', () => Object.assign(document.createElement("meta"), { name: "robots" }), "content", !isAdminHost && PUBLIC_PATHS.includes(pathname) ? "index,follow" : "noindex,nofollow");
+    set('meta[name="robots"]', () => Object.assign(document.createElement("meta"), { name: "robots" }), "content", !adminHost && PUBLIC_PATHS.includes(pathname) ? "index,follow" : "noindex,nofollow");
     window.scrollTo(0, 0);
-  }, [pathname, isAdminHost]);
+  }, [pathname, adminHost]);
   return null;
 }
 
@@ -460,7 +460,7 @@ function PublicNotFound() {
 }
 
 export function App() {
-  if (window.location.hostname === ADMIN_HOST) return <AdminHostApp />;
+  if (isAdminHost(window.location.hostname)) return <AdminHostApp />;
   return (
     <BrowserRouter>
       <PageMeta />
