@@ -1,245 +1,384 @@
-import { useEffect, useState } from "react";
-import { APP_NAME } from "@axyron/shared";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 
-const features = [
-  { icon: "▦", title: "IA Avanzada", text: "Modelos y herramientas de IA para tus proyectos." },
-  { icon: "ϟ", title: "Alto Rendimiento", text: "Una experiencia fluida para trabajar con tus proyectos." },
-  { icon: "▥", title: "Escalable", text: "Adapta tu espacio a medida que evolucionan tus necesidades." },
-  { icon: "♙", title: "Seguro", text: "Tu información y tu cuenta, protegidas." },
-  { icon: "⬡", title: "Flexible", text: "Una experiencia flexible para diferentes proyectos." },
+type PublicModel = {
+  id: string;
+  name: string;
+  contextLength?: number | null;
+  pricing?: {
+    inputPerMillion?: number | null;
+    outputPerMillion?: number | null;
+    currency?: string | null;
+  } | null;
+};
+
+type Plan = {
+  id?: string;
+  name?: string;
+  interval?: string;
+  currency?: string;
+  finalPriceCents?: number;
+  priceCents?: number;
+  normalPriceCents?: number;
+  includedCredits?: number;
+  active?: boolean;
+  purchasable?: boolean;
+  published?: boolean;
+  offer?: { label?: string } | null;
+};
+
+const CAPABILITIES = [
+  {
+    index: "01 / INFERENCIA",
+    title: "Catálogo de modelos, sin sorpresas",
+    text: "Selecciona un modelo habilitado, envía la solicitud y consulta el consumo resultante. Los límites y precios publicados son los que se aplican en tu cuenta.",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3v4M12 17v4M3 12h4M17 12h4" />
+        <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" />
+        <circle cx="12" cy="12" r="2.4" />
+      </svg>
+    ),
+  },
+  {
+    index: "02 / COMPUTE",
+    title: "Ejecuciones aisladas y trazables",
+    text: "Envía trabajos de cómputo, sigue su estado y revisa los artefactos generados. Cada ejecución conserva su ciclo de vida y su registro operativo.",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 2.6 20.2 7v10L12 21.4 3.8 17V7z" />
+        <path d="M12 12 20.2 7M12 12 3.8 7M12 12v9.4" />
+      </svg>
+    ),
+  },
+  {
+    index: "03 / OPERACIÓN",
+    title: "Identidad, créditos y facturas",
+    text: "Sesiones, permisos, saldo de créditos, movimientos y facturas en un mismo entorno. Sin hojas de cálculo ni conciliaciones manuales.",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 2.5 4.5 5.6v6c0 4.8 3.2 8.8 7.5 10 4.3-1.2 7.5-5.2 7.5-10v-6z" />
+        <path d="m8.8 11.8 2.2 2.2 4.2-4.4" />
+      </svg>
+    ),
+  },
 ];
 
-const steps = [
-  { n: "1", icon: "♟", title: "Crea tu cuenta", text: "Regístrate en segundos" },
-  { n: "2", icon: "⬡", title: "Explora y configura", text: "Descubre las herramientas disponibles" },
-  { n: "3", icon: "🚀", title: "Escala tus proyectos", text: "Lleva tus ideas al siguiente nivel" },
+const SURFACES = [
+  { index: "01", title: "Inferencia", text: "Conversaciones, modelos y consumo por solicitud.", to: "/app/chat" },
+  { index: "02", title: "Compute", text: "Trabajos de cómputo con cuotas y estado en tiempo real.", to: "/app/compute" },
+  { index: "03", title: "Créditos y facturación", text: "Saldo, movimientos, planes y facturas emitidas.", to: "/app/billing" },
+  { index: "04", title: "AXYRON-CYBER-CORE", text: "Producto de ciberseguridad local con licencia gestionada.", to: "/docs#core" },
 ];
 
-const faqs = [
-  ["¿Qué es AXYRON ATOMIC?", "Una plataforma para acceder a herramientas de IA y cómputo desde una experiencia unificada."],
-  ["¿Cómo puedo crear una cuenta?", "Puedes registrarte con correo electrónico o utilizar Google o GitHub desde la pantalla de registro."],
-  ["¿Cómo funcionan los créditos?", "Los créditos y condiciones aplicables se muestran en los planes publicados y en tu cuenta."],
-  ["¿Dónde consulto mis créditos y facturación?", "Después de iniciar sesión, encontrarás la información disponible de tu cuenta y facturación en tu espacio personal."],
-  ["¿Puedo acceder desde el móvil?", "Sí. La experiencia se adapta a pantallas pequeñas y dispositivos móviles."],
+const FAQS: Array<[string, string]> = [
+  ["¿Qué incluye AXYRON ATOMIC?", "Una cuenta única para trabajar con modelos de IA, ejecutar trabajos de cómputo y gestionar créditos, suscripciones, facturas y soporte desde la misma plataforma."],
+  ["¿Necesito configurar algo para empezar?", "No. Crea tu cuenta, verifica el correo y accede al espacio privado. Los modelos disponibles y los límites aplicables se muestran dentro de la plataforma."],
+  ["¿Cómo se calcula el consumo?", "El consumo depende del modelo, de los tokens de entrada y salida y de las tarifas publicadas. Cada movimiento queda registrado en tu cuenta y puedes consultar el detalle en créditos."],
+  ["¿Qué es AXYRON-CYBER-CORE?", "Un producto de ciberseguridad independiente que se ejecuta en tu propio equipo. AXYRON ATOMIC gestiona la identidad, la suscripción y las licencias; no es un servicio de GPU por uso."],
+  ["¿Puedo usar la plataforma desde el móvil?", "Sí. La interfaz se adapta a pantallas pequeñas y la sesión está protegida con los mismos controles de acceso que en escritorio."],
+  ["¿Dónde consulto el estado del servicio?", "En el enlace de estado del sistema, disponible en el pie de página. La información de disponibilidad se consulta en tiempo real."],
 ];
+
+function formatMoney(cents: unknown, currency: unknown): string {
+  const value = Number(cents);
+  const code = String(currency || "USD").toUpperCase();
+  if (!Number.isFinite(value) || value < 0 || !/^[A-Z]{3}$/.test(code)) return "Consultar";
+  try {
+    return new Intl.NumberFormat("es-US", { style: "currency", currency: code, maximumFractionDigits: 0 }).format(value / 100);
+  } catch {
+    return "Consultar";
+  }
+}
+
+function formatContext(value: unknown): string {
+  const n = Number(value);
+  if (!Number.isSafeInteger(n) || n <= 0) return "—";
+  if (n >= 1000) return `${(n / 1000).toLocaleString("es-US", { maximumFractionDigits: 1 })}K`;
+  return String(n);
+}
+
+function formatRate(value: unknown): string {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  return `$${n.toLocaleString("es-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 export function Home() {
-  const [modelCount, setModelCount] = useState<number | null>(null);
+  const [models, setModels] = useState<PublicModel[] | null>(null);
+  const [modelsError, setModelsError] = useState(false);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [serviceOk, setServiceOk] = useState<boolean | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    const refreshModelCount = async () => {
-      const result = await api<{ count?: number; models?: unknown[] }>("/api/public/models");
-      const count = Number(result.count ?? (Array.isArray(result.models) ? result.models.length : NaN));
-      if (active && result.ok && Number.isSafeInteger(count) && count >= 0) {
-        setModelCount(count);
+    const load = async () => {
+      const result = await api<{ count?: number; models?: PublicModel[] }>("/api/public/models");
+      if (!active) return;
+      if (result.ok && Array.isArray(result.models)) {
+        setModels(result.models);
+        setModelsError(false);
+      } else {
+        setModels([]);
+        setModelsError(true);
       }
     };
-    void refreshModelCount();
-    const interval = window.setInterval(() => { void refreshModelCount(); }, 60_000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, []);
-
-  return (
-    <div className="home-redesign ref-home">
-      <section className="ref-hero" aria-labelledby="ref-hero-title">
-        <div className="ref-space-glow" aria-hidden="true" />
-        <div className="ref-hero-copy">
-          <p className="ref-pill">🚀 Plataforma de IA de próxima generación</p>
-          <h1 id="ref-hero-title">Compute.<br /><span>Create. Scale.</span></h1>
-          <p className="ref-lede">Una plataforma para acceder a herramientas de IA, gestionar tus proyectos y llevar tus ideas más lejos.</p>
-          <div className="ref-actions">
-            <Link className="ref-button ref-primary" to="/auth/register">Comenzar gratis <b>→</b></Link>
-            <Link className="ref-button ref-secondary" to="/pricing"><b>▷</b> Ver planes</Link>
-          </div>
-          <div className="ref-proof">
-            <div><b>ϟ</b><span><strong>Ágil</strong><small>Experiencia fluida</small></span></div>
-            <div><b>⬡</b><span><strong>Protegido</strong><small>Cuenta segura</small></span></div>
-            <div><b>◎</b><span><strong>Flexible</strong><small>Crece a tu ritmo</small></span></div>
-          </div>
-        </div>
-        <div className="ref-chip-scene" aria-label="Procesador futurista AXYRON ATOMIC rodeado de órbitas luminosas">
-          <img className="ref-chip-art" src="/atomic-chip.svg" alt="Procesador AXYRON ATOMIC con iluminación azul y violeta y anillos orbitales" />
-        </div>
-      </section>
-
-      <section id="capacidades" className="ref-features" aria-label="Ventajas de la plataforma">
-        {features.map((item) => <article className="ref-feature" key={item.title}>
-          <span className="ref-feature-icon">{item.icon}</span><h2>{item.title}</h2><p>{item.text}</p>
-        </article>)}
-      </section>
-
-      <section id="flujo" className="ref-workflow">
-        <div className="ref-workflow-intro"><p className="ref-kicker">TU FLUJO DE TRABAJO</p><h2>En solo 3 pasos<br />empieza a crear</h2><p>Desde el registro hasta tus proyectos, sin complicaciones.</p><Link className="ref-outline-link" to="/auth/register">Ver cómo funciona →</Link></div>
-        <div className="ref-steps">{steps.map((step, i) => <article className="ref-step" key={step.n}>
-          <span className="ref-step-number">{step.n}</span><span className="ref-step-icon">{step.icon}</span><h3>{step.title}</h3><p>{step.text}</p>{i < 2 && <span className="ref-step-arrow">→</span>}
-        </article>)}</div>
-      </section>
-
-      <section className="ref-infrastructure">
-        <div className="ref-infra-copy"><p className="ref-kicker">INFRAESTRUCTURA PARA IA</p><h2>Potencia<br />sin límites</h2><p>Una base tecnológica diseñada para acompañar tus proyectos de IA y crecer con tus necesidades.</p>
-          <ul><li>Experiencia unificada</li><li>Herramientas en evolución</li><li>Diseño adaptable</li><li>Información transparente</li></ul>
-          <Link className="ref-outline-link" to="/pricing">Conocer más →</Link>
-        </div>
-        <div className="ref-server-scene"><img className="ref-server-art" src="/server-stack.svg" alt="Tres módulos de servidores apilados con circuitos e iluminación azul y violeta" /></div>
-        <div className="ref-trust-card"><h3>Confianza y transparencia</h3><p>Información clara sobre la experiencia y los servicios disponibles.</p><div className="ref-trust-stats"><div><b>◎</b><strong>Claridad</strong><small>Información directa</small></div><div><b>ϟ</b><strong>Agilidad</strong><small>Flujo sencillo</small></div><div><b>⬡</b><strong>Protección</strong><small>Cuenta segura</small></div></div></div>
-      </section>
-
-      <section className="ref-model-count" aria-label="Cantidad de modelos disponibles">
-        <div className="ref-model-count-copy">
-          <p className="ref-kicker">CATÁLOGO DE IA</p>
-          <h2>Modelos disponibles</h2>
-          <p>Consulta cuántos modelos están activos en nuestro catálogo.</p>
-        </div>
-        <div className="ref-model-count-value" aria-live="polite" aria-atomic="true">
-          <strong>{modelCount === null ? "—" : modelCount.toLocaleString("es-ES")}</strong>
-          <span>{modelCount === null ? "Consultando catálogo" : modelCount === 1 ? "modelo activo" : "modelos activos"}</span>
-          <small><i /> Actualización automática</small>
-        </div>
-      </section>
-
-      <HomeExpansion />
-
-      <section id="preguntas" className="ref-faq">
-        <div className="ref-faq-heading"><p className="ref-kicker">PREGUNTAS FRECUENTES</p><h2>Resuelve tus dudas</h2><p>Encuentra respuestas sobre AXYRON ATOMIC.</p></div>
-        <div className="ref-faq-list">{faqs.map(([q,a]) => <details key={q}><summary>{q}<b>＋</b></summary><p>{a}</p></details>)}</div>
-      </section>
-
-      <section className="ref-cta"><div className="ref-cta-mark"><img src="/logo.jpg" alt="" /></div><div><h2>¿Listo para llevar tus ideas al siguiente nivel?</h2><p>Únete hoy a AXYRON ATOMIC.</p></div><Link className="ref-button ref-primary" to="/auth/register">Crear cuenta gratis →</Link></section>
-
-      <footer className="ref-footer"><Link to="/" className="ref-footer-brand"><img src="/logo.jpg" alt="" />{APP_NAME}</Link><div><Link to="/pricing">Planes</Link><Link to="/docs">Documentación</Link><Link to="/support">Soporte</Link></div><small>© {new Date().getFullYear()} AXYRON ATOMIC. Todos los derechos reservados.</small></footer>
-    </div>
-  );
-}
-
-
-function HomeExpansion() {
-  const [plans, setPlans] = useState<any[]>([]);
-  const [plansReady, setPlansReady] = useState(false);
+    void load();
+    const timer = window.setInterval(load, 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [attempt]);
 
   useEffect(() => {
     let active = true;
     api("/api/billing/public-catalog")
       .then((result) => {
         if (!active) return;
-        setPlans(Array.isArray(result?.plans) ? result.plans.filter((plan: any) => plan?.published !== false) : []);
-        setPlansReady(Boolean(result?.ok));
+        setPlans(Array.isArray(result?.plans) ? result.plans.filter((plan: Plan) => plan?.published !== false) : []);
       })
-      .catch(() => {
-        if (active) setPlansReady(false);
-      });
+      .catch(() => { if (active) setPlans([]); });
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const check = async () => {
+      try {
+        const result = await api("/api/health");
+        if (active) setServiceOk(Boolean(result.ok));
+      } catch {
+        if (active) setServiceOk(false);
+      }
+    };
+    void check();
+    const timer = window.setInterval(check, 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+
+  const retryModels = useCallback(() => setAttempt((value) => value + 1), []);
+
+  const planPreview = useMemo(() => {
+    const byName = new Map<string, Plan>();
+    for (const plan of plans) {
+      if (!plan?.name) continue;
+      const key = plan.name.trim();
+      const current = byName.get(key);
+      const currentIsMonth = String(current?.interval || "").toLowerCase() === "month";
+      const isMonth = String(plan.interval || "").toLowerCase() === "month";
+      if (!current || (isMonth && !currentIsMonth)) byName.set(key, plan);
+    }
+    return Array.from(byName.values()).slice(0, 3);
+  }, [plans]);
+
+  const catalog = (models ?? []).slice(0, 6);
+
   return (
-    <section className="home-expansion" aria-label="Información ampliada de AXYRON ATOMIC">
-      <div className="home-expansion-intro">
-        <div>
-          <p className="ref-kicker">TODO EN UN SOLO LUGAR</p>
-          <h2>Más información antes de empezar</h2>
-          <p>Conoce qué puedes hacer con AXYRON ATOMIC, cómo se conectan sus servicios y dónde continuar después de crear tu cuenta.</p>
-        </div>
-      </div>
-
-      <div className="home-expansion-grid">
-        <article className="home-info-card home-core-card">
-          <span>PRODUCTO / CIBERSEGURIDAD</span>
-          <h3>AXYRON-CYBER-CORE</h3>
-          <p>El producto de ciberseguridad de AXYRON ATOMIC. Está diseñado para ejecutarse localmente en tu equipo; la plataforma conecta tu identidad y la gestión de licencias. No es un servicio de GPU cloud por uso.</p>
-          <Link to="/auth/register">Crear cuenta para conectar Core →</Link>
-        </article>
-        <article className="home-info-card">
-          <span>01 / IA E INFERENCIA</span>
-          <h3>Elige cómo trabajar con IA</h3>
-          <p>Accede al chat, selecciona modelos disponibles y ejecuta solicitudes de inferencia desde tu espacio autenticado.</p>
-          <Link to="/app/chat">Abrir espacio de IA →</Link>
-        </article>
-        <article className="home-info-card">
-          <span>02 / CRÉDITOS</span>
-          <h3>Controla tu consumo</h3>
-          <p>Consulta tu saldo, revisa el consumo y gestiona la compra de créditos desde tu cuenta.</p>
-          <Link to="/app/credits">Ver créditos →</Link>
-        </article>
-        <article className="home-info-card">
-          <span>03 / FACTURACIÓN</span>
-          <h3>Planes y pagos</h3>
-          <p>Consulta planes publicados, suscripciones, facturas y opciones de compra disponibles para tu cuenta.</p>
-          <Link to="/app/billing">Ver facturación →</Link>
-        </article>
-        <article className="home-info-card">
-          <span>04 / DESARROLLADORES</span>
-          <h3>Construye con la plataforma</h3>
-          <p>Consulta la documentación y las interfaces disponibles para integrar AXYRON ATOMIC en tus propios proyectos.</p>
-          <Link to="/docs">Ver documentación →</Link>
-        </article>
-        <article className="home-info-card">
-          <span>05 / SOPORTE</span>
-          <h3>Ayuda cuando la necesites</h3>
-          <p>Desde tu cuenta puedes abrir solicitudes, consultar su estado y continuar la conversación con soporte.</p>
-          <Link to="/app/support">Abrir soporte →</Link>
-        </article>
-        <article className="home-info-card">
-          <span>06 / CUENTA</span>
-          <h3>Gestiona tu espacio</h3>
-          <p>Después de registrarte podrás acceder a tu cuenta, sesiones y las funciones privadas habilitadas para tu usuario.</p>
-          <Link to="/app/account">Gestionar cuenta →</Link>
-        </article>
-      </div>
-
-      <div className="home-plans-preview">
-        <div className="home-plans-heading">
-          <div>
-            <p className="ref-kicker">PLANES</p>
-            <h2>Elige el nivel que necesitas</h2>
-            <p>{plansReady && plans.length ? "Planes publicados actualmente en el catálogo comercial." : "Referencia de los niveles comerciales definidos para AXYRON ATOMIC."}</p>
+    <>
+      <section className="ax-hero" aria-labelledby="hero-title">
+        <div className="ax-wrap ax-hero-inner">
+          <div className="ax-hero-copy">
+            <p className="ax-hero-pill"><i /> Plataforma de IA en producción</p>
+            <h1 className="ax-h1" id="hero-title">Infraestructura de IA para operaciones que <span>no pueden fallar.</span></h1>
+            <p className="ax-lede">Inferencia con modelos publicados, trabajos de cómputo aislados y control real de créditos y facturación. Una cuenta, un entorno y un registro de cada operación.</p>
+            <div className="ax-hero-actions">
+              <Link to="/auth/register" className="ax-btn ax-btn--primary">Crear cuenta gratis <span className="ax-arrow">→</span></Link>
+              <Link to="/pricing" className="ax-btn ax-btn--ghost">Ver planes y precios</Link>
+            </div>
+            <ul className="ax-hero-facts">
+              <li>Identidad y sesiones protegidas</li>
+              <li>Créditos con ledger auditable</li>
+              <li>Compute con trabajos y artefactos</li>
+            </ul>
           </div>
-          <Link className="ref-outline-link" to="/pricing">Comparar planes →</Link>
-        </div>
-        <div className="home-plan-row">
-          {plans.slice(0, 6).map((plan: any) => {
-            const finalCents = Number(plan.finalPriceCents ?? plan.priceCents ?? 0);
-            const normalCents = Number(plan.normalPriceCents ?? finalCents);
-            const price = Number.isFinite(finalCents) && finalCents > 0
-              ? new Intl.NumberFormat("es-US", { style: "currency", currency: String(plan.currency || "USD"), maximumFractionDigits: 0 }).format(finalCents / 100)
-                + (String(plan.interval).toLowerCase() === "year" ? "/año" : "/mes")
-              : "Consultar";
-            return (
-              <article className="home-plan-card" key={String(plan.id || plan.name)}>
-                <span>{String(plan.name || "Plan")}</span>
-                <strong>{price}</strong>
-                {plan.offer?.label && normalCents > finalCents
-                  ? <small>{plan.offer.label} · antes {new Intl.NumberFormat("es-US", { style: "currency", currency: String(plan.currency || "USD"), maximumFractionDigits: 0 }).format(normalCents / 100)}</small>
-                  : Number(plan.includedCredits ?? 0) > 0
-                    ? <small>{Number(plan.includedCredits).toLocaleString("es-US")} créditos incluidos</small>
-                    : <small>Condiciones en el plan</small>}
-              </article>
-            );
-          })}
-        </div>
-      </div>
 
-      <div className="home-detail-band">
-        <article>
-          <span>FLUJO REAL</span>
-          <h3>De la cuenta al resultado</h3>
-          <p>Registro → selección de modelo → solicitud de inferencia → procesamiento → resultado → consumo de créditos.</p>
-        </article>
-        <article>
-          <span>TRANSPARENCIA</span>
-          <h3>Información antes de usar</h3>
-          <p>La Home muestra el catálogo público y el acceso a planes; los datos privados de saldo, facturación y operaciones se consultan dentro de tu cuenta.</p>
-        </article>
-        <article>
-          <span>SEGUIMIENTO</span>
-          <h3>Soporte y operaciones</h3>
-          <p>Si necesitas ayuda, puedes abrir una solicitud y seguir sus respuestas desde el área de soporte autenticada.</p>
-        </article>
-      </div>
-    </section>
+          <aside className="ax-console" aria-label="Estado de la plataforma">
+            <div className="ax-console-head">
+              <div className="ax-console-title"><span className="ax-console-mark">◈</span><b>CONTROL PLANE</b></div>
+              <span className={serviceOk === false ? "ax-live ax-live--down" : "ax-live"}><i />{serviceOk === null ? "COMPROBANDO" : serviceOk ? "OPERATIVO" : "DEGRADADO"}</span>
+            </div>
+            <div className="ax-console-metrics">
+              <div className="ax-metric">
+                <small>Modelos activos</small>
+                <strong>{models === null ? "—" : models.length.toLocaleString("es-ES")}</strong>
+                <span>{modelsError ? "Catálogo no disponible" : "Catálogo público"}</span>
+              </div>
+              <div className="ax-metric">
+                <small>Planes publicados</small>
+                <strong>{plans.length ? plans.length.toLocaleString("es-ES") : "—"}</strong>
+                <span>Precios vigentes</span>
+              </div>
+            </div>
+            <div className="ax-console-rows">
+              <div className="ax-console-row"><span><i className="ax-dot ax-dot--ok" /> Identidad</span><em>OAUTH 2.0</em></div>
+              <div className="ax-console-row"><span><i className="ax-dot ax-dot--ok" /> Inferencia</span><em>CATÁLOGO</em></div>
+              <div className="ax-console-row"><span><i className="ax-dot" /> Compute</span><em>WORKERS</em></div>
+              <div className="ax-console-row"><span><i className="ax-dot" /> Facturación</span><em>CRÉDITOS</em></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section className="ax-section" id="producto" aria-label="Capacidades">
+        <div className="ax-wrap">
+          <div className="ax-section-head">
+            <div>
+              <p className="ax-eyebrow">Qué resuelve</p>
+              <h2 className="ax-h2">Menos integraciones sueltas.<br />Más control operativo.</h2>
+              <p className="ax-lede">La plataforma reúne las piezas que normalmente se reparten entre cinco proveedores: acceso a modelos, ejecución, identidad, consumo y facturación.</p>
+            </div>
+            <Link to="/docs" className="ax-btn ax-btn--quiet">Leer documentación <span className="ax-arrow">→</span></Link>
+          </div>
+          <div className="ax-grid-3">
+            {CAPABILITIES.map((item) => (
+              <article className="ax-cap" key={item.title}>
+                {item.icon}
+                <h3 className="ax-h3">{item.title}</h3>
+                <p>{item.text}</p>
+                <span className="ax-cap-index">{item.index}</span>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="ax-section" aria-labelledby="platform-title">
+        <div className="ax-wrap ax-split">
+          <div>
+            <p className="ax-eyebrow">La plataforma</p>
+            <h2 className="ax-h2" id="platform-title">Todo lo que ocurre después del login.</h2>
+            <p className="ax-lede">Cada superficie tiene un propósito concreto y comparte la misma identidad, el mismo saldo y el mismo historial. Lo que ves en el panel es lo que se ejecuta en el backend.</p>
+            <div className="ax-hero-actions">
+              <Link to="/auth/register" className="ax-btn ax-btn--primary">Abrir mi cuenta <span className="ax-arrow">→</span></Link>
+              <Link to="/docs" className="ax-btn ax-btn--ghost">Ver la guía</Link>
+            </div>
+          </div>
+          <div className="ax-surface-list">
+            {SURFACES.map((surface) => (
+              <Link to={surface.to} className="ax-surface" key={surface.title}>
+                <span className="ax-surface-index">{surface.index}</span>
+                <span><h3>{surface.title}</h3><p>{surface.text}</p></span>
+                <span className="ax-surface-well" aria-hidden="true">→</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="ax-section" id="modelos" aria-labelledby="catalog-title">
+        <div className="ax-wrap">
+          <div className="ax-section-head">
+            <div>
+              <p className="ax-eyebrow">Catálogo público</p>
+              <h2 className="ax-h2" id="catalog-title">Modelos disponibles ahora.</h2>
+              <p className="ax-lede">Metadatos y tarifas de referencia publicadas directamente por la plataforma. El acceso a la ejecución requiere una sesión autenticada.</p>
+            </div>
+            <span className="ax-mono ax-muted" aria-live="polite">{models === null ? "CONSULTANDO…" : `${models.length} MODELOS`}</span>
+          </div>
+
+          {modelsError ? (
+            <div className="ax-table-state" role="status">
+              <span>El catálogo no está disponible en este momento. La plataforma sigue operativa.</span>
+              <button type="button" className="ax-btn ax-btn--ghost" onClick={retryModels}>Reintentar</button>
+            </div>
+          ) : (
+            <div className="ax-table-wrap">
+              <table className="ax-table">
+                <thead>
+                  <tr><th scope="col">Modelo</th><th scope="col">Contexto</th><th scope="col">Entrada / 1M</th><th scope="col">Salida / 1M</th></tr>
+                </thead>
+                <tbody>
+                  {catalog.length ? catalog.map((model) => (
+                    <tr key={model.id}>
+                      <td>{model.name || model.id}</td>
+                      <td>{formatContext(model.contextLength)} tokens</td>
+                      <td className="ax-num">{model.pricing ? formatRate(model.pricing.inputPerMillion) : "—"}</td>
+                      <td className="ax-num">{model.pricing ? formatRate(model.pricing.outputPerMillion) : "—"}</td>
+                    </tr>
+                  )) : (
+                    <tr><td colSpan={4} className="ax-empty">{models === null ? "Cargando catálogo…" : "Todavía no hay modelos publicados."}</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="ax-section" id="planes" aria-labelledby="plans-title">
+        <div className="ax-wrap">
+          <div className="ax-section-head">
+            <div>
+              <p className="ax-eyebrow">Planes</p>
+              <h2 className="ax-h2" id="plans-title">Elige el nivel que necesitas.</h2>
+              <p className="ax-lede">Suscripciones mensuales y anuales con créditos incluidos cuando el plan lo indica. La contratación se realiza desde tu cuenta y queda reflejada en la facturación.</p>
+            </div>
+            <Link to="/pricing" className="ax-btn ax-btn--ghost">Comparar planes <span className="ax-arrow">→</span></Link>
+          </div>
+          {planPreview.length ? (
+            <div className="ax-plans">
+              {planPreview.map((plan, index) => {
+                const price = plan.finalPriceCents ?? plan.priceCents ?? 0;
+                const normal = plan.normalPriceCents ?? price;
+                const hasOffer = normal > price;
+                return (
+                  <article className={index === 1 ? "ax-plan ax-plan--featured" : "ax-plan"} key={plan.id || plan.name}>
+                    {index === 1 && <span className="ax-plan-badge">Más elegido</span>}
+                    <h3>{plan.name}</h3>
+                    <div className="ax-plan-price">
+                      <strong>{formatMoney(price, plan.currency)}</strong>
+                      <small>/mes</small>
+                    </div>
+                    <ul>
+                      <li>{Number(plan.includedCredits || 0) > 0 ? `${Number(plan.includedCredits).toLocaleString("es-US")} créditos incluidos` : "Créditos según consumo"}</li>
+                      <li>Acceso web y móvil</li>
+                      <li>Soporte desde la cuenta</li>
+                    </ul>
+                    {hasOffer && plan.offer?.label ? <p className="ax-plan-note">{plan.offer.label} · antes {formatMoney(normal, plan.currency)}</p> : null}
+                    <Link to="/pricing" className="ax-btn ax-btn--ghost">Ver condiciones</Link>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="ax-state">
+              <h2>Catálogo comercial en preparación</h2>
+              <p>Los planes publicados aparecerán aquí automáticamente. Puedes crear tu cuenta y consultar las condiciones dentro de la plataforma.</p>
+              <div className="ax-state-actions">
+                <Link to="/pricing" className="ax-btn ax-btn--ghost">Abrir precios</Link>
+                <Link to="/auth/register" className="ax-btn ax-btn--primary">Crear cuenta</Link>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="ax-section" id="preguntas" aria-labelledby="faq-title">
+        <div className="ax-wrap ax-wrap--narrow">
+          <p className="ax-eyebrow">Preguntas frecuentes</p>
+          <h2 className="ax-h2" id="faq-title">Antes de empezar.</h2>
+          <div className="ax-faq" style={{ marginTop: "28px" }}>
+            {FAQS.map(([question, answer]) => (
+              <details key={question}>
+                <summary>{question}</summary>
+                <p>{answer}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="ax-section" aria-label="Empezar">
+        <div className="ax-wrap">
+          <div className="ax-cta">
+            <div>
+              <h2 className="ax-h2">Crea tu cuenta y abre el entorno.</h2>
+              <p>Sin tarjeta para registrarte. Consulta el catálogo, los planes y el estado del servicio antes de contratar.</p>
+            </div>
+            <Link to="/auth/register" className="ax-btn ax-btn--primary">Empezar ahora <span className="ax-arrow">→</span></Link>
+          </div>
+        </div>
+      </section>
+    </>
   );
 }

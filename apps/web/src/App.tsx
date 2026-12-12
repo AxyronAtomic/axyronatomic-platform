@@ -9,6 +9,7 @@ import { Pricing } from "./pages/Pricing";
 import { Docs } from "./pages/Docs";
 import { Account } from "./pages/Account";
 import { Support } from "./pages/Support";
+import { PublicSupport } from "./pages/PublicSupport";
 import { ComputePage } from "./pages/ComputePage";
 import { ComputeJobPage } from "./pages/ComputeJobPage";
 import { Billing } from "./pages/Billing";
@@ -18,9 +19,10 @@ import { SimplePage } from "./pages/SimplePage";
 import { api } from "./lib/api";
 
 const TITLES: Record<string, string> = {
-  "/": "AXYRON ATOMIC — AI Compute Platform",
+  "/": "AXYRON ATOMIC · Plataforma de IA, compute y facturación",
   "/pricing": "Planes y precios — AXYRON ATOMIC",
   "/docs": "Documentación — AXYRON ATOMIC",
+  "/support": "Soporte — AXYRON ATOMIC",
   "/login": "Acceso — AXYRON ATOMIC",
   "/register": "Crear cuenta — AXYRON ATOMIC",
   "/auth/login": "Acceso seguro — AXYRON ATOMIC",
@@ -41,7 +43,7 @@ const TITLES: Record<string, string> = {
   "/billing": "Facturación — AXYRON ATOMIC",
   "/admin": "Administración — AXYRON ATOMIC",
 };
-const PUBLIC_PATHS = ["/", "/pricing", "/docs", "/login", "/register", "/oauth/callback"];
+const PUBLIC_PATHS = ["/", "/pricing", "/docs", "/support", "/login", "/register", "/oauth/callback"];
 const ADMIN_HOST = "admin.axyronatomic.com";
 
 function PageMeta() {
@@ -341,6 +343,122 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
   );
 }
 
+function PublicFooter() {
+  return (
+    <footer className="ax-footer">
+      <div className="ax-wrap">
+        <div className="ax-footer-grid">
+          <div className="ax-footer-brand">
+            <Link to="/" className="ax-brand"><img src="/logo-96.png" alt="" /><span>{APP_NAME}<small>COMPUTE PLATFORM</small></span></Link>
+            <p>Plataforma de inferencia, cómputo y facturación para equipos que construyen con inteligencia artificial.</p>
+          </div>
+          <div>
+            <h4>Plataforma</h4>
+            <ul>
+              <li><Link to="/pricing">Precios</Link></li>
+              <li><Link to="/docs">Documentación</Link></li>
+              <li><a href="https://api.axyronatomic.com/api/system/live" target="_blank" rel="noopener noreferrer">Estado del sistema ↗</a></li>
+            </ul>
+          </div>
+          <div>
+            <h4>Producto</h4>
+            <ul>
+              <li><Link to="/app/chat">Inferencia</Link></li>
+              <li><Link to="/app/compute">Compute</Link></li>
+              <li><a href="https://github.com/AxyronAtomic/Axyron-Cyber-Core" target="_blank" rel="noopener noreferrer">AXYRON-CYBER-CORE ↗</a></li>
+            </ul>
+          </div>
+          <div>
+            <h4>Cuenta</h4>
+            <ul>
+              <li><Link to="/auth/login">Iniciar sesión</Link></li>
+              <li><Link to="/auth/register">Crear cuenta</Link></li>
+              <li><Link to="/support">Soporte</Link></li>
+              <li><a href="/terminos.html">Términos</a></li>
+              <li><a href="/privacidad.html">Privacidad</a></li>
+            </ul>
+          </div>
+        </div>
+        <div className="ax-footer-bottom">
+          <span>© {new Date().getFullYear()} AXYRON ATOMIC. TODOS LOS DERECHOS RESERVADOS.</span>
+          <span>IDENTITY · INFERENCE · COMPUTE · BILLING</span>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+function PublicLayout() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const location = useLocation();
+  useEffect(() => { setMenuOpen(false); }, [location.pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [menuOpen]);
+  return (
+    <div className="ax-page">
+      <header className="ax-nav">
+        <div className="ax-wrap ax-nav-inner">
+          <Link to="/" className="ax-brand" aria-label={APP_NAME}>
+            <img src="/logo-96.png" alt="" />
+            <span>{APP_NAME}<small>COMPUTE PLATFORM</small></span>
+          </Link>
+          <nav className="ax-nav-links" aria-label="Principal">
+            <NavLink to="/" end>Producto</NavLink>
+            <NavLink to="/pricing">Precios</NavLink>
+            <NavLink to="/docs">Documentación</NavLink>
+            <NavLink to="/support">Soporte</NavLink>
+          </nav>
+          <div className="ax-nav-actions">
+            <Link to="/auth/login" className="ax-nav-signin">Iniciar sesión</Link>
+            <Link to="/auth/register" className="ax-btn ax-btn--primary">Crear cuenta <span className="ax-arrow">→</span></Link>
+            <button type="button" className="ax-nav-toggle" aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+              </svg>
+            </button>
+          </div>
+        </div>
+        {menuOpen && (
+          <div className="ax-mobile-menu">
+            <div className="ax-wrap">
+              <nav aria-label="Navegación móvil">
+                <NavLink to="/" end>Producto</NavLink>
+                <NavLink to="/pricing">Precios</NavLink>
+                <NavLink to="/docs">Documentación</NavLink>
+                <NavLink to="/support">Soporte</NavLink>
+                <NavLink to="/auth/login">Iniciar sesión</NavLink>
+              </nav>
+              <Link to="/auth/register" className="ax-btn ax-btn--primary ax-btn--block">Crear cuenta gratis <span className="ax-arrow">→</span></Link>
+            </div>
+          </div>
+        )}
+      </header>
+      <main id="main" tabIndex={-1}><Outlet /></main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+function PublicNotFound() {
+  return (
+    <section className="ax-section">
+      <div className="ax-wrap--narrow">
+        <p className="ax-eyebrow">ERROR 404</p>
+        <h1 className="ax-h1">Esta página no existe.</h1>
+        <p className="ax-lede">El enlace puede haber cambiado o la sección ya no está disponible. Puedes volver al inicio o consultar la documentación.</p>
+        <div className="ax-hero-actions">
+          <Link to="/" className="ax-btn ax-btn--primary">Volver al inicio <span className="ax-arrow">→</span></Link>
+          <Link to="/docs" className="ax-btn ax-btn--ghost">Ver documentación</Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function App() {
   if (window.location.hostname === ADMIN_HOST) return <AdminHostApp />;
   return (
@@ -366,39 +484,23 @@ export function App() {
         <Route path="/verify-email" element={<AuthLayout><AuthActionPage mode="verify" /></AuthLayout>} />
         <Route path="/auth/reset-password" element={<AuthLayout><AuthActionPage mode="reset" /></AuthLayout>} />
         <Route path="/reset-password" element={<AuthLayout><AuthActionPage mode="reset" /></AuthLayout>} />
-        <Route path="*" element={
-          <div className="shell public-shell">
-            <nav className="nav public-nav" aria-label="Principal">
-              <Link to="/" className="brand"><img src="/logo.jpg" alt="" className="brand-logo" /><span>{APP_NAME}</span></Link>
-              <div className="links public-nav-links">
-                <NavLink to="/" end>Inicio</NavLink>
-                <a href="/#capacidades">Planes</a>
-                <NavLink to="/pricing">Precios</NavLink>
-                <a href="/docs">Documentación</a>
-                <a href="/#preguntas">Soporte</a>
-              </div>
-              <div className="public-nav-actions">
-                <Link to="/auth/login" className="public-nav-login">Iniciar sesión</Link>
-                <Link to="/auth/register" className="public-nav-cta">Crear cuenta <span>→</span></Link>
-              </div>
-            </nav>
-            <main id="main" tabIndex={-1}>
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/pricing" element={<Pricing />} />
-                <Route path="/docs" element={<Docs />} />
-                <Route path="/login" element={<Navigate to="/auth/login" replace />} />
-                <Route path="/register" element={<Navigate to="/auth/register" replace />} />
-                <Route path="/chat" element={<Navigate to="/app/chat" replace />} />
-                <Route path="/credits" element={<Navigate to="/app/credits" replace />} />
-                <Route path="/account" element={<Navigate to="/app/account" replace />} />
-                <Route path="/billing" element={<Navigate to="/app/billing" replace />} />
-                <Route path="/api" element={<SimplePage title="API" text="API bajo /api. Requiere autenticación para endpoints protegidos. Ver API.md." />} />
-                <Route path="*" element={<SimplePage title="404 — Página no encontrada" text="La página que buscas no existe." />} />
-              </Routes>
-            </main>
-          </div>
-        } />
+        <Route path="/login" element={<Navigate to="/auth/login" replace />} />
+        <Route path="/register" element={<Navigate to="/auth/register" replace />} />
+        <Route path="/registro" element={<Navigate to="/auth/register" replace />} />
+        <Route path="/chat" element={<Navigate to="/app/chat" replace />} />
+        <Route path="/credits" element={<Navigate to="/app/credits" replace />} />
+        <Route path="/account" element={<Navigate to="/app/account" replace />} />
+        <Route path="/billing" element={<Navigate to="/app/billing" replace />} />
+        <Route path="/dashboard" element={<Navigate to="/app/chat" replace />} />
+        <Route path="/platform-react" element={<Navigate to="/" replace />} />
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<Home />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/docs" element={<Docs />} />
+          <Route path="/support" element={<PublicSupport />} />
+          <Route path="/api" element={<SimplePage title="API" text="La API vive bajo /api. Consulta la documentación y la especificación OpenAPI." />} />
+          <Route path="*" element={<PublicNotFound />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   );

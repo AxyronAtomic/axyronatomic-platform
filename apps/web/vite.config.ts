@@ -7,22 +7,29 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL(".", import.meta.url));
 
 const cleanPages: Record<string, string> = {
-  "/": "/index.html",
-  "/login": "/login.html",
-  "/registro": "/registro.html",
-  "/dashboard": "/dashboard.html",
+  // The React shell owns every public surface. Legacy documents stay on disk
+  // for direct .html access (they 301 to the canonical route) but never win
+  // over the SPA, which is what Vite's html fallback would otherwise do.
+  "/login": "/index.html",
+  "/register": "/index.html",
+  "/registro": "/index.html",
+  "/pricing": "/index.html",
+  "/docs": "/index.html",
+  "/support": "/index.html",
+  "/oauth/callback": "/index.html",
+  "/platform-react": "/index.html",
+  // The isolated admin host keeps its dedicated static console.
   "/admin": "/admin.html",
-  "/platform-react": "/platform-react.html",
-  "/oauth/callback": "/oauth/callback/index.html",
 };
 
 const legacyPages: Record<string, string> = {
   "/index.html": "/",
-  "/login.html": "/login",
-  "/registro.html": "/registro",
-  "/dashboard.html": "/dashboard",
-  "/admin.html": "/admin",
-  "/platform-react.html": "/platform-react",
+  "/login.html": "/auth/login",
+  "/registro.html": "/auth/register",
+  "/dashboard.html": "/app/chat",
+  "/pricing.html": "/pricing",
+  "/documentacion.html": "/docs",
+  "/platform-react.html": "/",
   "/oauth/callback/index.html": "/oauth/callback",
 };
 
@@ -55,7 +62,12 @@ function cleanUrlPlugin() {
   return {
     name: "axyron-clean-page-urls",
     configureServer(server: { middlewares: Connect.Server }) {
-      server.middlewares.use(cleanUrlMiddleware);
+      // Vite installs its html fallback before plugin middleware, so prepend the
+      // rewrite to keep canonical product routes on the React shell.
+      const stack = (server.middlewares as Connect.Server & {
+        stack: Array<{ route: string; handle: Connect.HandleFunction }>;
+      }).stack;
+      stack.unshift({ route: "", handle: cleanUrlMiddleware });
     },
     configurePreviewServer(server: { middlewares: Connect.Server }) {
       // Vite preview installs its static handler before this hook; prepend the
@@ -112,7 +124,7 @@ function securityHeadersPlugin() {
         res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
         res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
         res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-        res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://jsc.mgid.com https://jsc.adskeeper.com https://*.adskeeper.com https://*.mgid.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://api.axyronatomic.com https://*.adskeeper.com https://*.mgid.com; frame-src 'self' https://*.adskeeper.com https://*.mgid.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' https://api.axyronatomic.com; upgrade-insecure-requests");
+        res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://api.axyronatomic.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' https://api.axyronatomic.com; upgrade-insecure-requests");
         next();
       };
       stack.unshift({ route: "", handle: headers });
@@ -131,21 +143,15 @@ export default defineConfig({
       },
     },
   },
-  // Keep the React application and the legacy multi-page frontend in one build.
+  // Single React application for the public site and the signed-in workspace.
+  // The isolated admin console and the legal pages stay as separate documents.
   build: {
     rollupOptions: {
       input: {
         main: resolve(root, "index.html"),
-        platformReact: resolve(root, "platform-react.html"),
-        login: resolve(root, "login.html"),
-        register: resolve(root, "registro.html"),
-        dashboard: resolve(root, "dashboard.html"),
         admin: resolve(root, "admin.html"),
-        pricing: resolve(root, "pricing.html"),
-        documentation: resolve(root, "documentacion.html"),
         terms: resolve(root, "terminos.html"),
         privacy: resolve(root, "privacidad.html"),
-        oauthCallback: resolve(root, "oauth/callback/index.html"),
       },
     },
   },
